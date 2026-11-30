@@ -6,6 +6,32 @@
 
 - [2026-09](work_log/WORK_LOG_2026-09.md)
 
+### 2026-11-30
+
+- **PR #563**: chore: resync installed Loom surfaces
+
+### 2026-11-27
+
+- **PR #562**: test: restore PEX point selection in shared Rz scratch setup
+- **PR #560**: fix: fail gm/ID sweep checks on missing device-length coverage
+- **PR #558**: test: share batch KLT envelope audit controls across three families
+- **PR #557**: fix: reject incomplete waveforms in the slew comparison
+- **PR #554**: fix(signoff): render the swing audit rule and provenance cell for swing_two_pass evidence
+- **PR #553**: feat(sim): capture and replay crossing-centred swing grids
+- **PR #552**: fix: dispatch selection pin validation via POPULATION_VALIDATORS
+- **PR #551**: test: reuse slew batch artifact setup and reset fixtures once
+- **PR #538**: feat(signoff): admit batch two-pass swing evidence via swing_raw_audit
+- **PR #528**: characterization: bind batch CMRR/PSRR envelopes behind a cmrr_psrr_klt audit
+- **Issue #561** (closed): Share the post-layout scratch fixture and restore SG13G2_PEX_POINTS after tests
+- **Issue #559** (closed): Consolidate gm/ID sanity checks so missing overdrive coverage fails the sweep
+- **Issue #556** (closed): Deduplicate generic batch klt sim negative controls and helpers in signoff/characterization/test_generate.py
+- **Issue #555** (closed): Reuse the slew waveform parser so incomplete samples fail the KLT comparison
+- **Issue #549** (closed): signoff: POPULATION_AUDITS coverage is asserted against a hard-coded set, so a new pin kind can be pinned-and-ignored
+- **Issue #548** (closed): Remove redundant fixture copies from SlewKltAudit
+- **Issue #541** (closed): Report renderer does not know swing_two_pass: audit-rule paragraph and provenance cell drop out
+- **Issue #514** (closed): Bind batch CMRR and PSRR envelopes into the cmrr-psrr characterization record
+- **Issue #505** (closed): Measure systematic CMRR and PSRR+ for the same DUT on the batch fleet
+
 ### 2026-11-26
 
 - **PR #544**: refactor: share batch klt envelope validation helpers and drop dead constants
