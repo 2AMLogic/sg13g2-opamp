@@ -240,42 +240,53 @@ def _check_klt_pair_engine(env_a: dict, env_b: dict, problems: list) -> str:
     return version
 
 
-def _load_referenced_record_csv(repo: Path, records: dict, ref_key: str, label: str, issues: list, *,
-                                expected_snapshot: tuple[str, str | None] | None = None,
-                                mismatch_msg=None) -> tuple[str | None, list[dict] | None]:
-    """Look up a referenced record in `records`, verify its pinned CSV (and
-    optionally that its `netlist_snapshot` matches `expected_snapshot` =
-    `(snapshot_rel, snap_norm)`), and parse its rows via `read_csv_rows`."""
+def _load_referenced_record_csv(repo: Path, records: dict, ref_key: str, issues: list, *,
+                                missing, pin, parse, no_record: str | None = None
+                                ) -> tuple[dict, str | None, list[dict] | None]:
+    """Look up a referenced record in `records`, verify its pinned CSV, and parse
+    its rows via `read_csv_rows`. Each caller keeps its own published wording
+    through `missing(csv)`, `pin(csv)` and `parse(csv, exc)`, which return the
+    issue text. `no_record`, when given, is the issue for an unselected record
+    (the call then returns early); otherwise an unselected record reads as one
+    with a missing CSV.
+
+    Returns `(record, csv, rows)`. `rows` is None when the CSV is missing or fails
+    its pin, and `[]` when a pinned CSV cannot be parsed, so the caller's
+    per-point checks still run and publish their diagnostics."""
     ref = records.get(ref_key)
-    if ref is None:
-        issues.append(f"{label}: {ref_key!r} is not a selected record")
-        return None, None
+    if ref is None and no_record is not None:
+        issues.append(no_record)
+        return {}, None, None
+    ref = ref or {}
     ref_csv = ref.get("csv")
     cpath = repo / ref_csv if isinstance(ref_csv, str) else None
     rows: list[dict] | None = None
     if cpath is None or not cpath.is_file():
-        issues.append(f"{label}: CSV {ref_csv} is missing" if ref_csv is not None else f"{label}: CSV is missing")
+        issues.append(missing(ref_csv))
     elif sha256_file(cpath) != ref.get("csv_sha256"):
-        issues.append(f"{label}: {ref_csv} does not match its selection pin")
+        issues.append(pin(ref_csv))
     else:
         try:
             _, rows = read_csv_rows(cpath)
         except (OSError, UnicodeDecodeError, csv.Error) as exc:
-            issues.append(f"{label}: cannot parse {ref_csv} ({exc})")
-    if expected_snapshot is not None:
-        snapshot_rel, snap_norm = expected_snapshot
-        ref_snap_rel = ref.get("netlist_snapshot")
-        ref_snap = repo / ref_snap_rel if isinstance(ref_snap_rel, str) else None
-        if ref_snap is None or not ref_snap.is_file():
-            issues.append(f"{label}: netlist_snapshot {ref_snap_rel!r} is missing")
-        elif snap_norm is not None and normalized_netlist_hash(ref_snap) != snap_norm:
-            detail = (
-                mismatch_msg(ref_snap_rel, snapshot_rel)
-                if mismatch_msg is not None
-                else f"simulated netlist {ref_snap_rel} is not the same circuit as {snapshot_rel}"
-            )
-            issues.append(f"{label}: {detail}")
-    return ref_csv, rows
+            issues.append(parse(ref_csv, exc))
+            rows = []
+    return ref, ref_csv, rows
+
+
+def _referenced_snapshot_issue(repo: Path, ref: dict, snap_norm, *, missing, mismatch) -> str | None:
+    """Return the issue text when a referenced record's `netlist_snapshot` is
+    missing (`missing(rel)`) or is not the same circuit as the selected DUT
+    (`mismatch(rel)`); `snap_norm()` yields the DUT's normalized hash (or None
+    to skip the comparison) and is evaluated only once the snapshot exists."""
+    ref_snap_rel = ref.get("netlist_snapshot")
+    ref_snap = repo / ref_snap_rel if isinstance(ref_snap_rel, str) else None
+    if ref_snap is None or not ref_snap.is_file():
+        return missing(ref_snap_rel)
+    expected = snap_norm()
+    if expected is not None and normalized_netlist_hash(ref_snap) != expected:
+        return mismatch(ref_snap_rel)
+    return None
 
 
 def _check_klt_envelope_provenance(
@@ -461,12 +472,22 @@ def _load_klt_population(repo: Path, key: str, kr: dict, expected: list, snapsho
     # or standing in for internal-node OP on the archived port-only record).
     cont_rows: dict = {}
     if cont_key is not None:
-        _, crows = _load_referenced_record_csv(
-            repo, records, cont_key, f"dc_continuity record {cont_key}", problems,
-            expected_snapshot=(snapshot_rel, snap_norm),
+        cont_label = f"dc_continuity record {cont_key}"
+        cont, _, crows = _load_referenced_record_csv(
+            repo, records, cont_key, problems,
+            missing=lambda c: f"{cont_label}: CSV is missing",
+            pin=lambda c: f"{cont_label}: {c} does not match its selection pin",
+            parse=lambda c, exc: f"{cont_label}: cannot parse {c} ({exc})",
         )
         if crows is not None:
             cont_rows = {(r.get("point_id") or "").strip(): r for r in crows}
+        issue = _referenced_snapshot_issue(
+            repo, cont, lambda: snap_norm,
+            missing=lambda rel: f"{cont_label}: netlist_snapshot is missing",
+            mismatch=lambda rel: f"{cont_label}: simulated netlist {rel} is not the same circuit as {snapshot_rel}",
+        )
+        if issue:
+            problems.append(issue)
 
     has_measurement = "measurement" in docs
     measurement = {}
@@ -706,8 +727,12 @@ def _load_sample_population(repo: Path, key: str, ms: dict, expected: list, reco
     # Av0 join: the explicitly selected deterministic record, by pin.
     join_key = ms["av0_join"]
     av0: dict[str, float] = {}
-    join_csv, jrows = _load_referenced_record_csv(
-        repo, records, join_key, f"record {key}: Av0 join record {join_key}", errors,
+    _, join_csv, jrows = _load_referenced_record_csv(
+        repo, records, join_key, errors,
+        no_record=f"record {key}: av0_join {join_key!r} is not a selected record",
+        missing=lambda c: f"record {key}: Av0 join record {c} is missing",
+        pin=lambda c: f"record {key}: Av0 join record {c} does not match its selection pin",
+        parse=lambda c, exc: f"record {key}: cannot parse Av0 join record {c} ({exc})",
     )
     if jrows is not None:
         for row in jrows:
@@ -1113,8 +1138,11 @@ def _load_cmrr_psrr_klt_population(repo: Path, key: str, ck: dict, expected: lis
     )
     control_acm0: dict[str, Decimal] = {}
     control_key = ck["control"]
-    control_csv, crows = _load_referenced_record_csv(
-        repo, records, control_key, f"record {key}: control record {control_key}", errors,
+    _, control_csv, crows = _load_referenced_record_csv(
+        repo, records, control_key, errors,
+        missing=lambda c: f"record {key}: control record {control_key!r} csv {c} is missing",
+        pin=lambda c: f"record {key}: control record {c} does not match its selection pin",
+        parse=lambda c, exc: f"record {key}: cannot parse control record {c} ({exc})",
     )
     if crows is not None:
         for row in crows:
@@ -1970,15 +1998,24 @@ def _load_offset_klt_population(repo: Path, key: str, kr: dict, expected: list, 
     # the Av0 join: the explicitly selected same-DUT open-loop record, by pin
     join_key = kr["av0_join"]
     av0: dict[str, float] = {}
-    snap_norm = normalized_netlist_hash(snap) if snap.is_file() else None
-    join_csv, jrows = _load_referenced_record_csv(
-        repo, records, join_key, f"av0_join record {join_key}", problems,
-        expected_snapshot=(snapshot_rel, snap_norm),
-        mismatch_msg=lambda ref_snap, snap_rel: (
-            f"simulated a different DUT ({ref_snap}) than record {key} ({snap_rel}) "
-            "-- an Av0 from another circuit is never joined silently"
-        ),
+    join_label = f"av0_join record {join_key}"
+    join, join_csv, jrows = _load_referenced_record_csv(
+        repo, records, join_key, problems,
+        missing=lambda c: f"{join_label}: CSV is missing",
+        pin=lambda c: f"{join_label}: {c} does not match its selection pin",
+        parse=lambda c, exc: f"{join_label}: cannot parse {c} ({exc})",
     )
+    if jrows is not None:  # the CSV passed its pin: only then is the join snapshot checked
+        issue = _referenced_snapshot_issue(
+            repo, join, lambda: normalized_netlist_hash(snap),
+            missing=lambda rel: f"{join_label}: netlist snapshot {rel!r} is missing",
+            mismatch=lambda rel: (
+                f"{join_label}: simulated a different DUT ({rel}) than "
+                f"record {key} ({snapshot_rel}) -- an Av0 from another circuit is never joined silently"
+            ),
+        )
+        if issue:
+            problems.append(issue)
     if jrows is not None:
         for row in jrows:
             jid = (row.get("point_id") or "").strip()

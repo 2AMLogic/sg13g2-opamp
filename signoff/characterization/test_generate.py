@@ -1633,6 +1633,16 @@ class CmrrMcStatistics(RawAuditCase):
         self.fx.save_selection()
         self.assert_error(self.POINT, "av0_db")
 
+    def test_unparseable_join_csv_keeps_the_per_point_diagnostics(self):
+        join = self.fx.selection["records"][self.RECORD]["mc_samples"]["av0_join"]
+        rec = self.fx.selection["records"][join]
+        path = self.fx.root / rec["csv"]
+        path.write_bytes(b"\xff")
+        rec["csv_sha256"] = generate.sha256_file(path)
+        self.fx.save_selection()
+        errors = self.assert_error(f"cannot parse Av0 join record {rec['csv']}")
+        self.assertTrue(any("no finite Av0 in the joined record" in e for e in errors), errors)
+
     def test_join_record_must_be_a_selected_record(self):
         self.fx.selection["records"][self.RECORD]["mc_samples"]["av0_join"] = "nope"
         self.fx.save_selection()
@@ -2170,6 +2180,12 @@ class KltRawAudit(KltEnvelopeAuditControlMixin, RawAuditCase):
         self.fx.set_cell("open-loop-ac-floating-inn", self.POINT, "op_pass", "0")
         self.assert_error("dc_continuity record open-loop-ac-floating-inn", "op_pass")
 
+    def test_missing_continuity_csv_keeps_its_wording(self):
+        rec = self.fx.selection["records"]["open-loop-ac-floating-inn"]
+        (self.fx.root / rec["csv"]).unlink()
+        errors = self.assert_error("dc_continuity record open-loop-ac-floating-inn: CSV is missing")
+        self.assertFalse(any("CSV " + rec["csv"] in e for e in errors), errors)
+
     def test_continuity_requires_dc_agreement(self):
         self.fx.set_cell("open-loop-ac-floating-inn", self.POINT, "vout_dc_v", "0.5")
         self.assert_error("differs from the dc_continuity record")
@@ -2688,6 +2704,15 @@ class CmrrPsrrKltAudit(KltFlatPinControlMixin, RawAuditCase):
         errors = self.assert_error("disagrees with the harness regression control")
         self.assertTrue(any("regression control" in e for e in errors), errors)
 
+    def test_unparseable_control_csv_keeps_the_per_point_diagnostics(self):
+        rec = self.fx.selection["records"]["cmrr-psrr-harness"]
+        path = self.fx.root / rec["csv"]
+        path.write_bytes(b"\xff")
+        rec["csv_sha256"] = generate.sha256_file(path)
+        self.fx.save_selection()
+        errors = self.assert_error(f"cannot parse control record {rec['csv']}")
+        self.assertTrue(any("no finite acm0_db for point" in e for e in errors), errors)
+
     def test_control_record_edit_without_repin_is_refused(self):
         path = self.fx.root / self.fx.selection["records"]["cmrr-psrr-harness"]["csv"]
         path.write_text(path.read_text(encoding="utf-8") + "\n", encoding="utf-8")
@@ -2955,6 +2980,33 @@ class OffsetKltAudit(KltEnvelopeAuditControlMixin, RawAuditCase):
         snap.write_text(snap.read_text(encoding="utf-8") + "\nRdifferent_dut vdd vss 1\n", encoding="utf-8")
         errors = self.assert_error(f"av0_join record {join}: simulated a different DUT")
         self.assertTrue(any("never joined silently" in e for e in errors), errors)
+
+    def join_record(self) -> dict:
+        return self.fx.selection["records"][self.raw()["av0_join"]]
+
+    def test_stale_join_pin_is_reported_before_the_join_snapshot_is_read(self):
+        join = self.raw()["av0_join"]
+        rec = self.join_record()
+        csv_path = self.fx.root / rec["csv"]
+        csv_path.write_text(csv_path.read_text(encoding="utf-8") + "\n", encoding="utf-8")  # no repin
+        (self.fx.root / rec["netlist_snapshot"]).write_bytes(b"\xff")
+        self.assert_error(f"av0_join record {join}: {rec['csv']} does not match its selection pin")
+
+    def test_unparseable_join_csv_keeps_the_per_point_diagnostics(self):
+        join = self.raw()["av0_join"]
+        rec = self.join_record()
+        path = self.fx.root / rec["csv"]
+        path.write_bytes(b"\xff")
+        rec["csv_sha256"] = generate.sha256_file(path)
+        self.fx.save_selection()
+        errors = self.assert_error(f"av0_join record {join}: cannot parse {rec['csv']}")
+        self.assertEqual(sum("no row in the joined record" in e for e in errors), 45, errors)
+
+    def test_missing_join_csv_keeps_its_wording(self):
+        join = self.raw()["av0_join"]
+        (self.fx.root / self.join_record()["csv"]).unlink()
+        errors = self.assert_error(f"av0_join record {join}: CSV is missing")
+        self.assertFalse(any("no row in the joined record" in e for e in errors), errors)
 
     # --- a new valid value is selectable --------------------------------------
 
