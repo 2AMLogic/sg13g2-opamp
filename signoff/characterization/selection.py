@@ -252,35 +252,47 @@ def _validate_slew_raw_selection(key: str, sr, _rec: dict, _records: dict) -> No
     _validate_raw_pins(where, sr.get("files"), SLEW_PIN_KINDS, f"{{tran, netlist}}")
 
 
-def _validate_slew_klt_selection(key: str, sk, _rec: dict, _records: dict) -> None:
-    """Shape of a record's `slew_klt` pin: the batch envelope, the request it
-    ran and the bench body, each with its sha256 (issue #501)."""
-    where = f"selection: record {key}: `slew_klt`"
-    if not isinstance(sk, dict) or sorted(sk) != ["files"]:
-        raise SelectionError(f"{where} must be an object with exactly `files`")
-    files = sk["files"]
-    if not isinstance(files, dict) or sorted(files) != sorted(SLEW_KLT_KINDS):
-        raise SelectionError(f"{where}.files must have exactly {list(SLEW_KLT_KINDS)}")
+def _validate_flat_klt_selection(key: str, pop_name: str, obj, records: dict, kinds: tuple, *,
+                                 required_kinds: tuple | None = None, ref_field: str | None = None,
+                                 ref_optional: bool = False) -> None:
+    """Shape of a flat batch-KLT pin: `files` (kind -> {path, sha256}), plus
+    an optional or required sibling reference to another selected record."""
+    where = f"selection: record {key}: `{pop_name}`"
+    if ref_field is None:
+        if not isinstance(obj, dict) or sorted(obj) != ["files"]:
+            raise SelectionError(f"{where} must be an object with exactly `files`")
+    elif ref_optional:
+        if not isinstance(obj, dict) or "files" not in obj or set(obj) - {"files", ref_field}:
+            raise SelectionError(f"{where} must be an object with `files` and optional `{ref_field}`")
+    else:
+        if not isinstance(obj, dict) or sorted(obj) != sorted(["files", ref_field]):
+            raise SelectionError(f"{where} must be an object with exactly `files` and `{ref_field}`")
+    if ref_field is not None and ref_field in obj and (obj[ref_field] not in records or obj[ref_field] == key):
+        raise SelectionError(f"{where}.{ref_field} must name another selected record")
+    files = obj["files"]
+    if required_kinds is None:
+        if not isinstance(files, dict) or sorted(files) != sorted(kinds):
+            raise SelectionError(f"{where}.files must have exactly {list(kinds)}")
+    else:
+        required = set(required_kinds)
+        if not isinstance(files, dict) or not required.issubset(files) or set(files) - set(kinds):
+            raise SelectionError(f"{where}.files must have {sorted(required)} (within {list(kinds)})")
     for kind, pin in files.items():
         if not (isinstance(pin, dict) and isinstance(pin.get("path"), str) and isinstance(pin.get("sha256"), str)):
             raise SelectionError(f"{where}.files.{kind} needs string `path` and `sha256` (a raw artifact is never named without its pin)")
+
+
+def _validate_slew_klt_selection(key: str, sk, _rec: dict, _records: dict) -> None:
+    """Shape of a record's `slew_klt` pin: the batch envelope, the request it
+    ran and the bench body, each with its sha256 (issue #501)."""
+    _validate_flat_klt_selection(key, "slew_klt", sk, _records, SLEW_KLT_KINDS)
 
 
 def _validate_cmrr_psrr_klt_selection(key: str, ck, _rec: dict, records: dict) -> None:
     """Shape of a record's `cmrr_psrr_klt` pin: both decks' envelope, request and
     bench body with their sha256, plus the harness record kept as regression
     control (issue #514)."""
-    where = f"selection: record {key}: `cmrr_psrr_klt`"
-    if not isinstance(ck, dict) or sorted(ck) != ["control", "files"]:
-        raise SelectionError(f"{where} must be an object with exactly `files` and `control`")
-    if ck["control"] not in records or ck["control"] == key:
-        raise SelectionError(f"{where}.control must name another selected record")
-    files = ck["files"]
-    if not isinstance(files, dict) or sorted(files) != sorted(CMRR_PSRR_KLT_KINDS):
-        raise SelectionError(f"{where}.files must have exactly {list(CMRR_PSRR_KLT_KINDS)}")
-    for kind, pin in files.items():
-        if not (isinstance(pin, dict) and isinstance(pin.get("path"), str) and isinstance(pin.get("sha256"), str)):
-            raise SelectionError(f"{where}.files.{kind} needs string `path` and `sha256` (a raw artifact is never named without its pin)")
+    _validate_flat_klt_selection(key, "cmrr_psrr_klt", ck, records, CMRR_PSRR_KLT_KINDS, ref_field="control")
 
 
 def _validate_swing_raw_selection(key: str, sw, _rec: dict, _records: dict) -> None:
@@ -316,18 +328,10 @@ def _validate_klt_raw_selection(key: str, kr, _rec: dict, records: dict) -> None
     """Shape of a record's `klt_raw` pin: pinned AC/OP envelopes, requests and
     bench body (plus optional `measurement`, and optional `dc_continuity` when
     comparing two configurations or standing in for a legacy port-only run)."""
-    where = f"selection: record {key}: `klt_raw`"
-    if not isinstance(kr, dict) or "files" not in kr or set(kr) - {"files", "dc_continuity"}:
-        raise SelectionError(f"{where} must be an object with `files` and optional `dc_continuity`")
-    if "dc_continuity" in kr and (kr["dc_continuity"] not in records or kr["dc_continuity"] == key):
-        raise SelectionError(f"{where}.dc_continuity must name another selected record")
-    files = kr["files"]
-    required = set(KLT_RAW_REQUIRED_KINDS)
-    if not isinstance(files, dict) or not required.issubset(files) or set(files) - set(KLT_RAW_KINDS):
-        raise SelectionError(f"{where}.files must have {sorted(required)} (within {list(KLT_RAW_KINDS)})")
-    for kind, pin in files.items():
-        if not (isinstance(pin, dict) and isinstance(pin.get("path"), str) and isinstance(pin.get("sha256"), str)):
-            raise SelectionError(f"{where}.files.{kind} needs string `path` and `sha256` (a raw artifact is never named without its pin)")
+    _validate_flat_klt_selection(
+        key, "klt_raw", kr, records, KLT_RAW_KINDS,
+        required_kinds=KLT_RAW_REQUIRED_KINDS, ref_field="dc_continuity", ref_optional=True,
+    )
 
 
 def _validate_offset_klt_raw_selection(key: str, kr, _rec: dict, records: dict) -> None:
@@ -335,17 +339,7 @@ def _validate_offset_klt_raw_selection(key: str, kr, _rec: dict, records: dict) 
     per kind (both envelopes, both requests, both circuit bodies), plus the
     selected same-DUT open-loop record the closed-loop referral joins Av0
     from."""
-    where = f"selection: record {key}: `offset_klt_raw`"
-    if not isinstance(kr, dict) or sorted(kr) != ["av0_join", "files"]:
-        raise SelectionError(f"{where} must be an object with exactly `files` and `av0_join`")
-    if kr["av0_join"] not in records or kr["av0_join"] == key:
-        raise SelectionError(f"{where}.av0_join must name another selected record")
-    files = kr["files"]
-    if not isinstance(files, dict) or sorted(files) != sorted(OFFSET_KLT_RAW_KINDS):
-        raise SelectionError(f"{where}.files must have exactly {list(OFFSET_KLT_RAW_KINDS)}")
-    for kind, pin in files.items():
-        if not (isinstance(pin, dict) and isinstance(pin.get("path"), str) and isinstance(pin.get("sha256"), str)):
-            raise SelectionError(f"{where}.files.{kind} needs string `path` and `sha256` (a raw artifact is never named without its pin)")
+    _validate_flat_klt_selection(key, "offset_klt_raw", kr, records, OFFSET_KLT_RAW_KINDS, ref_field="av0_join")
 
 
 # population key -> shape validator dispatched by `load_selection`. Every key
