@@ -1087,6 +1087,24 @@ class RawAuditCase(unittest.TestCase):
     def rawfile(self, kind):
         return self.fx.root / self.raw()["files"][kind]["path"]
 
+    @contextlib.contextmanager
+    def restore_artifacts(self, *kinds):
+        """Snapshot the named flat pinned artifacts and their selection pins,
+        and restore them on exit so subTests do not need a fresh Fixture."""
+        files = self.raw()["files"]
+        saved = []
+        for kind in kinds:
+            pin = files[kind]
+            path = self.fx.root / pin["path"]
+            saved.append((pin, path, path.read_bytes(), pin["sha256"]))
+        try:
+            yield tuple(path for _, path, _, _ in saved)
+        finally:
+            for pin, path, original, sha in saved:
+                path.write_bytes(original)
+                pin["sha256"] = sha
+            self.fx.save_selection()
+
     def edit_text(self, kind, transform, repin=True) -> None:
         path = self.rawfile(kind)
         path.write_text(transform(path.read_text(encoding="utf-8")), encoding="utf-8")
@@ -1221,22 +1239,15 @@ class PointRawPinControlMixin:
             self.fx.build()
 
 
-class KltEnvelopeAuditControlMixin:
-    """Shared controls for the flat artifact pins and envelopes of a batch audit."""
+class KltFlatPinControlMixin:
+    """Loader-agnostic controls for flat artifact pins, corner populations,
+    and DUT snapshot binding across batch KLT audit suites."""
 
     @contextlib.contextmanager
     def _artifact_subtest(self, kind):
         """Give each mutation the original artifact bytes and selection pin."""
-        with self.subTest(kind=kind):
-            pin = self.raw()["files"][kind]
-            path = self.rawfile(kind)
-            original, sha = path.read_bytes(), pin["sha256"]
-            try:
-                yield path
-            finally:
-                path.write_bytes(original)
-                pin["sha256"] = sha
-                self.fx.save_selection()
+        with self.subTest(kind=kind), self.restore_artifacts(kind) as (path,):
+            yield path
 
     def test_pinned_artifacts_without_their_audit_are_refused(self):
         self.fx.selection["records"][self.RECORD]["definition_checks"] = list(self.NON_AUDIT_CHECKS)
@@ -1299,6 +1310,23 @@ class KltEnvelopeAuditControlMixin:
             lambda d: self.corner(d).update(status="error"), f"point {self.POINT} is not a decided corner"
         )
 
+    def test_simulated_dut_must_be_the_selected_snapshot(self):
+        def stale_dut(doc):
+            closure = doc["environment"]["netlist_closure"]
+            dut = next(entry for entry in closure if Path(entry["path"]).name == "opamp_core.spice")
+            dut["sha256"] = "0" * 64
+
+        self._assert_envelope_error(stale_dut, "is not the selected netlist snapshot")
+        # A comment changes the snapshot bytes while preserving the normalized design hash.
+        snap = self.fx.root / self.fx.selection["records"][self.RECORD]["netlist_snapshot"]
+        with snap.open("a", encoding="utf-8") as snapshot:
+            snapshot.write("* touched\n")
+        self.assert_error("is not the selected netlist snapshot")
+
+
+class KltEnvelopeAuditControlMixin(KltFlatPinControlMixin):
+    """Shared controls for the flat artifact pins and envelopes of a batch audit."""
+
     def test_malformed_closure_entry_is_rejected(self):
         for kind in self.ENVELOPE_KINDS:
             with self._artifact_subtest(kind):
@@ -1355,19 +1383,6 @@ class KltEnvelopeAuditControlMixin:
                 self._assert_envelope_error(
                     mutate, f"{label} banner does not name ngspice-{version}", "contradictory simulator version"
                 )
-
-    def test_simulated_dut_must_be_the_selected_snapshot(self):
-        def stale_dut(doc):
-            closure = doc["environment"]["netlist_closure"]
-            dut = next(entry for entry in closure if Path(entry["path"]).name == "opamp_core.spice")
-            dut["sha256"] = "0" * 64
-
-        self._assert_envelope_error(stale_dut, "is not the selected netlist snapshot")
-        # A comment changes the snapshot bytes while preserving the normalized design hash.
-        snap = self.fx.root / self.fx.selection["records"][self.RECORD]["netlist_snapshot"]
-        with snap.open("a", encoding="utf-8") as snapshot:
-            snapshot.write("* touched\n")
-        self.assert_error("is not the selected netlist snapshot")
 
     def test_load_must_be_a_stated_cl(self):
         for kind in self.BENCH_BODY_KINDS:
@@ -2160,7 +2175,7 @@ class KltRawAudit(KltEnvelopeAuditControlMixin, RawAuditCase):
         self.assert_error("differs from the dc_continuity record")
 
 
-class CmrrPsrrKltAudit(RawAuditCase):
+class CmrrPsrrKltAudit(KltFlatPinControlMixin, RawAuditCase):
     """Issue #514: the cmrr-psrr record audited against the hash-pinned batch
     CMRR and PSRR direct-deck `klt sim` envelopes (definition check
     cmrr_psrr_klt_audit), with the harness record as the Acm0 regression
@@ -2171,29 +2186,10 @@ class CmrrPsrrKltAudit(RawAuditCase):
     POINT = "mos_tt_27C_1.20V"
     RAW_KEY = "cmrr_psrr_klt"
     DEFINITION_CHECK = "cmrr_psrr_klt_audit"
-
-    def edit_env(self, kind, mutate, repin=True) -> None:
-        pin = self.raw()["files"][kind]
-        path = self.fx.root / pin["path"]
-        if kind.endswith("_body"):
-            path.write_text(mutate(path.read_text(encoding="utf-8")), encoding="utf-8")
-        else:
-            doc = json.loads(path.read_text(encoding="utf-8"))
-            mutate(doc)
-            path.write_text(json.dumps(doc), encoding="utf-8")
-        if repin:
-            pin["sha256"] = generate.sha256_file(path)
-            self.fx.save_selection()
-
-    @staticmethod
-    def corner(doc, pid):
-        for c in doc["corners"]:
-            if f"{c['process']}_{c['temperature_c']}C_{c['supply_v']['vdd']:.2f}V" == pid:
-                return c
-        raise KeyError(pid)
-
-    def meas(self, doc, name, pid=None):
-        return next(m for m in self.corner(doc, pid or self.POINT)["measurements"] if m["name"] == name)
+    ALL_ARTIFACT_KINDS = REQUIRED_ARTIFACT_KINDS = common.CMRR_PSRR_KLT_KINDS
+    ENVELOPE_KINDS = ("cmrr_envelope", "psrr_envelope")
+    MISSING_ARTIFACT_LABEL = "batch cmrr-psrr artifact"
+    NON_AUDIT_CHECKS = ()
 
     def test_committed_selection_binds_the_batch_envelopes(self):
         content = self.fx.build()
@@ -2247,8 +2243,8 @@ class CmrrPsrrKltAudit(RawAuditCase):
             self.corner(doc, pid)["status"] = "fail"
             doc.update(status="fail", passed=44, failed=1)
 
-        self.edit_env("cmrr_envelope", change_cmrr)
-        self.edit_env("psrr_envelope", change_psrr)
+        self.edit_json("cmrr_envelope", change_cmrr)
+        self.edit_json("psrr_envelope", change_psrr)
         record = self.fx.selection["records"][self.RECORD]
         csv_path, md_path = (self.fx.root / record[kind] for kind in ("csv", "md"))
         csv_path.unlink()
@@ -2307,15 +2303,6 @@ class CmrrPsrrKltAudit(RawAuditCase):
         self.fx.set_cell(self.RECORD, self.POINT, "cmrr_db", str(float(self.cell("cmrr_db")) + 1))
         self.definition_error()
 
-    def test_stale_dut_hash_is_an_error(self):
-        def stale(doc):
-            for c in doc["environment"]["netlist_closure"]:
-                if c["path"].endswith("opamp_core.spice"):
-                    c["sha256"] = "0" * 64
-
-        self.edit_env("cmrr_envelope", stale)
-        self.assert_error("cmrr-psrr klt evidence", "is not the selected netlist snapshot")
-
     def test_stale_dut_hash_in_one_deck_only_is_not_the_same_run_conditions(self):
         # the PSRR envelope keeps the right DUT; only the CMRR one is stale
         def stale(doc):
@@ -2323,7 +2310,7 @@ class CmrrPsrrKltAudit(RawAuditCase):
                 if c["path"].endswith("opamp_core.spice"):
                     c["sha256"] = "1" * 64
 
-        self.edit_env("cmrr_envelope", stale)
+        self.edit_json("cmrr_envelope", stale)
         errors = self.assert_error("not the selected netlist snapshot")
         self.assertTrue(any("not the same run conditions" in e for e in errors), errors)
 
@@ -2334,7 +2321,7 @@ class CmrrPsrrKltAudit(RawAuditCase):
                 if m["name"] == "acm0_db":
                     m["spice"] = ".meas ac acm0_db find vdb(outa) at=0.01"
 
-        self.edit_env("cmrr_request", swap)
+        self.edit_json("cmrr_request", swap)
         self.assert_error("cmrr request: measurement acm0_db is")
 
     def test_relaxed_request_limit_is_an_error(self):
@@ -2343,16 +2330,14 @@ class CmrrPsrrKltAudit(RawAuditCase):
                 if m["name"] == "psrr_db":
                     m["limits"] = {"min": 0.0}
 
-        self.edit_env("psrr_request", relax)
+        self.edit_json("psrr_request", relax)
         self.assert_error("limits are", "a validity bound is never relaxed")
 
     def test_model_input_hashes_must_match_across_decks(self):
         # Keep each job consistent with its own envelope. Only the cross-deck join can fail.
         for deck in ("cmrr", "psrr"):
             for name in ("sg13g2_moslv_mod.lib", "psp103.osdi"):
-                with self.subTest(deck=deck, name=name):
-                    self.fresh()
-
+                with self.subTest(deck=deck, name=name), self.restore_artifacts(f"{deck}_envelope"):
                     def change_hash(doc):
                         env = doc["environment"]
                         manifests = [env["staged_model_inputs"], env["osdi_preload_runner_resolved"]]
@@ -2371,8 +2356,7 @@ class CmrrPsrrKltAudit(RawAuditCase):
 
     def test_unverified_request_cannot_add_a_compatibility_mode(self):
         for deck in ("cmrr", "psrr"):
-            with self.subTest(deck=deck):
-                self.fresh()
+            with self.subTest(deck=deck), self.restore_artifacts(f"{deck}_request"):
                 self.edit_json(f"{deck}_request", lambda req: req["options"]["ngspice_init"].append("set ngbehavior=hsa"))
                 self.assert_error(f"{deck} request: options.ngspice_init")
 
@@ -2380,9 +2364,7 @@ class CmrrPsrrKltAudit(RawAuditCase):
         for deck in ("cmrr", "psrr"):
             for location in ("envelope", "worker"):
                 for field, value in (("lines", ["set ngbehavior=hsa"]), ("sha256", "sha256:" + "0" * 64)):
-                    with self.subTest(deck=deck, location=location, field=field):
-                        self.fresh()
-
+                    with self.subTest(deck=deck, location=location, field=field), self.restore_artifacts(f"{deck}_envelope"):
                         def change(doc):
                             metadata = doc["environment"]
                             if location == "worker":
@@ -2429,15 +2411,20 @@ class CmrrPsrrKltAudit(RawAuditCase):
                 ("options.osdi_preload", lambda r: r["options"]["osdi_preload"].pop()),
                 ("netlist", lambda r: r.update(netlist=f"other/{body}")),
             ):
-                with self.subTest(deck=deck, field=field):
-                    self.fresh()
-                    if field == "netlist":
-                        bench = self.fx.root / self.raw()["files"][f"{deck}_body"]["path"]
-                        other = bench.parent / "other" / bench.name
-                        other.parent.mkdir()
-                        shutil.copyfile(bench, other)
-                    self.edit_json(f"{deck}_request", mutate)
-                    self.assert_error(f"{deck} request", field)
+                with self.subTest(deck=deck, field=field), self.restore_artifacts(f"{deck}_request"):
+                    other_dir = None
+                    try:
+                        if field == "netlist":
+                            bench = self.fx.root / self.raw()["files"][f"{deck}_body"]["path"]
+                            other = bench.parent / "other" / bench.name
+                            other_dir = other.parent
+                            other_dir.mkdir()
+                            shutil.copyfile(bench, other)
+                        self.edit_json(f"{deck}_request", mutate)
+                        self.assert_error(f"{deck} request", field)
+                    finally:
+                        if other_dir is not None:
+                            shutil.rmtree(other_dir)
 
     def test_direct_request_requires_the_fixed_ac_sweep_and_solver(self):
         for deck in ("cmrr", "psrr"):
@@ -2453,8 +2440,7 @@ class CmrrPsrrKltAudit(RawAuditCase):
                 ("engine_version", lambda r: r.update(engine_version="46")),
                 ("engine_version", lambda r: r.update(engine_version="47.1")),
             ):
-                with self.subTest(deck=deck, field=field):
-                    self.fresh()
+                with self.subTest(deck=deck, field=field), self.restore_artifacts(f"{deck}_request"):
                     self.edit_json(f"{deck}_request", mutate)
                     self.assert_error(f"{deck} request", field)
 
@@ -2479,9 +2465,8 @@ class CmrrPsrrKltAudit(RawAuditCase):
                 ("retry_on_convergence_error", lambda e: e["environment"].update(
                     retry_on_convergence_error={"reltol": 0.01})),
             ):
-                with self.subTest(deck=deck, field=field):
-                    self.fresh()
-                    kind = f"{deck}_envelope"
+                kind = f"{deck}_envelope"
+                with self.subTest(deck=deck, field=field), self.restore_artifacts(kind):
                     self.edit_json(kind, mutate)
                     self.assert_error(field, self.raw()["files"][kind]["path"])
 
@@ -2492,9 +2477,8 @@ class CmrrPsrrKltAudit(RawAuditCase):
                 ("process", lambda c: c["process"].pop()),
                 ("supply_v", lambda c: c["supply_v"]["vinp"].reverse()),
             ):
-                with self.subTest(deck=deck, axis=axis):
-                    self.fresh()
-                    self.edit_env(f"{deck}_request", lambda d: mutate(d["corners"]))
+                with self.subTest(deck=deck, axis=axis), self.restore_artifacts(f"{deck}_request"):
+                    self.edit_json(f"{deck}_request", lambda d: mutate(d["corners"]))
                     self.assert_error(f"{deck} request", axis)
 
     def test_request_must_select_only_nominal_pvt45(self):
@@ -2505,8 +2489,7 @@ class CmrrPsrrKltAudit(RawAuditCase):
                 ("monte_carlo", lambda r: r.update(monte_carlo={"n": 1, "seed": 23, "vary": "mismatch"})),
                 ("_explicit_points", lambda r: r.update(_explicit_points=[])),
             ):
-                with self.subTest(deck=deck, field=field):
-                    self.fresh()
+                with self.subTest(deck=deck, field=field), self.restore_artifacts(f"{deck}_request"):
                     self.edit_json(f"{deck}_request", mutate)
                     self.assert_error(f"{deck} request", field)
 
@@ -2518,9 +2501,8 @@ class CmrrPsrrKltAudit(RawAuditCase):
                 corner["monte_carlo"] = {"sample_index": 0, "seed": index + 1}
 
         for deck in ("cmrr", "psrr"):
-            with self.subTest(deck=deck):
-                self.fresh()
-                kind = f"{deck}_envelope"
+            kind = f"{deck}_envelope"
+            with self.subTest(deck=deck), self.restore_artifacts(kind):
                 self.edit_json(kind, sampled)
                 self.assert_error(self.raw()["files"][kind]["path"], "environment.monte_carlo", "corner_id")
 
@@ -2534,21 +2516,20 @@ class CmrrPsrrKltAudit(RawAuditCase):
                     m = next(m for m in doc["measurements"] if m["name"] == name)
                     m[field] = value
 
-                with self.subTest(deck=deck, side=side, field=field):
-                    self.fresh()
-                    self.edit_env(f"{deck}_{side}", alter)
+                kind = f"{deck}_{side}"
+                with self.subTest(deck=deck, side=side, field=field), self.restore_artifacts(kind):
+                    self.edit_json(kind, alter)
                     self.assert_error(name, field)
 
     def test_corner_measurement_unit_must_agree_with_request(self):
-        self.edit_env("cmrr_envelope", lambda d: self.meas(d, "acm0_db").update(unit="V"))
+        self.edit_json("cmrr_envelope", lambda d: self.meas(d, "acm0_db").update(unit="V"))
         self.assert_error(self.POINT, "acm0_db", "unit")
 
     def test_envelope_cannot_add_a_supply_to_the_requested_grid(self):
         for deck in ("cmrr", "psrr"):
-            with self.subTest(deck=deck):
-                self.fresh()
-                self.edit_env(f"{deck}_envelope",
-                              lambda d: self.corner(d, self.POINT)["supply_v"].update(vss=0.12))
+            with self.subTest(deck=deck), self.restore_artifacts(f"{deck}_envelope"):
+                self.edit_json(f"{deck}_envelope",
+                               lambda d: self.corner(d, self.POINT)["supply_v"].update(vss=0.12))
                 self.assert_error("supply_v", "vss")
 
     def test_fractional_corner_coordinates_cannot_alias_a_selected_point(self):
@@ -2561,21 +2542,20 @@ class CmrrPsrrKltAudit(RawAuditCase):
                     else:
                         c["supply_v"].update(vdd=1.204, vinp=0.602)
 
-                with self.subTest(deck=deck, field=field):
-                    self.fresh()
-                    self.edit_env(f"{deck}_envelope", alter)
+                with self.subTest(deck=deck, field=field), self.restore_artifacts(f"{deck}_envelope"):
+                    self.edit_json(f"{deck}_envelope", alter)
                     self.assert_error("outside the expected grid")
 
     def test_request_naming_another_bench_body_is_an_error(self):
-        self.edit_env("cmrr_request", lambda d: d.__setitem__("netlist", "tb_psrr_direct.body.spice"))
+        self.edit_json("cmrr_request", lambda d: d.__setitem__("netlist", "tb_psrr_direct.body.spice"))
         self.assert_error("is not the pinned bench body")
 
     def test_bench_body_not_the_simulated_one_is_an_error(self):
-        self.edit_env("psrr_body", lambda t: t + "* edited after the run\n")
+        self.edit_text("psrr_body", lambda t: t + "* edited after the run\n")
         self.assert_error("is not the pinned")
 
     def edit_simulated_body(self, deck, mutate):
-        self.edit_env(f"{deck}_body", mutate)
+        self.edit_text(f"{deck}_body", mutate)
         pin = self.raw()["files"][f"{deck}_body"]
 
         def repin_body(doc):
@@ -2584,12 +2564,11 @@ class CmrrPsrrKltAudit(RawAuditCase):
             entry["sha256"] = env["netlist_sha256"] = pin["sha256"].removeprefix("sha256:")
             doc["provenance"]["input"]["content_hash"] = pin["sha256"]
 
-        self.edit_env(f"{deck}_envelope", repin_body)
+        self.edit_json(f"{deck}_envelope", repin_body)
 
     def test_swapped_stimulus_in_a_pinned_bench_is_an_error(self):
         for deck, other in (("psrr", "cmrr"), ("cmrr", "psrr")):
-            with self.subTest(deck=deck):
-                self.fresh()
+            with self.subTest(deck=deck), self.restore_artifacts(f"{deck}_body", f"{deck}_envelope"):
                 pins = self.raw()["files"]
                 other_body = self.fx.root / pins[f"{other}_body"]["path"]
                 self.edit_simulated_body(deck, lambda _: other_body.read_text())
@@ -2598,8 +2577,7 @@ class CmrrPsrrKltAudit(RawAuditCase):
     def test_miswired_inverting_input_capacitor_is_an_error(self):
         for deck, copy_b in (("cmrr", "Ccmb innb inpb 1"), ("psrr", "Cinnb_acgnd innb vss 1")):
             for card in ("Cinna_acgnd inna vss 1", copy_b):
-                with self.subTest(deck=deck, card=card):
-                    self.fresh()
+                with self.subTest(deck=deck, card=card), self.restore_artifacts(f"{deck}_body", f"{deck}_envelope"):
                     name, node, _, _ = card.split()
                     self.edit_simulated_body(deck, lambda text: text.replace(card, f"{name} {node} vdd 1"))
                     self.assert_error(f"{deck.upper()} body: {node}")
@@ -2607,8 +2585,7 @@ class CmrrPsrrKltAudit(RawAuditCase):
     def test_bench_tolerance_override_is_an_error(self):
         for deck in ("cmrr", "psrr"):
             for setting in ("reltol=0.01", "abstol=1e-9", "vntol=1e-3"):
-                with self.subTest(deck=deck, setting=setting):
-                    self.fresh()
+                with self.subTest(deck=deck, setting=setting), self.restore_artifacts(f"{deck}_body", f"{deck}_envelope"):
                     self.edit_simulated_body(deck, lambda text: text.replace(
                         ".options tnom=27", f".options tnom=27 {setting}"))
                     self.assert_error(f"{deck.upper()} body: {setting.split('=')[0]}")
@@ -2620,8 +2597,7 @@ class CmrrPsrrKltAudit(RawAuditCase):
 
         for deck in ("cmrr", "psrr"):
             for card, disabled, diagnostic in disabled_bench_cards(deck, f"{deck} bench body: Cloada/Cloadb"):
-                with self.subTest(deck=deck, card=card):
-                    self.fresh()
+                with self.subTest(deck=deck, card=card), self.restore_artifacts(f"{deck}_body", f"{deck}_envelope"):
                     self.edit_simulated_body(deck, lambda text: text.replace(card, disabled))
                     self.assert_error(diagnostic)
 
@@ -2631,42 +2607,44 @@ class CmrrPsrrKltAudit(RawAuditCase):
             from stimulus_fixtures import halve_stimulus
 
         for source, decks in (("Vsrip", ("psrr",)), ("Vinp", ("cmrr", "psrr"))):
-            with self.subTest(source=source):
-                self.fresh()
-                pins = self.raw()["files"]
-                cells = {}
-                for deck in decks:
-                    envelope = self.fx.root / pins[f"{deck}_envelope"]["path"]
-                    halve_stimulus(self.fx.root, envelope, source)
-                    for kind in (f"{deck}_body", f"{deck}_envelope"):
-                        pins[kind]["sha256"] = generate.sha256_file(self.fx.root / pins[kind]["path"])
-                    for corner in json.loads(envelope.read_bytes())["corners"]:
-                        pid = f"{corner['process']}_{corner['temperature_c']}C_{corner['supply_v']['vdd']:.2f}V"
-                        cells.setdefault(pid, {}).update({m["name"]: m["value"] for m in corner["measurements"]})
+            kinds = tuple(f"{deck}_{part}" for deck in decks for part in ("body", "envelope"))
+            rec = self.fx.selection["records"][self.RECORD]
+            csv_path = self.fx.csv_path(self.RECORD)
+            csv_orig, csv_sha = csv_path.read_bytes(), rec["csv_sha256"]
+            with self.subTest(source=source), self.restore_artifacts(*kinds):
+                try:
+                    pins = self.raw()["files"]
+                    cells = {}
+                    for deck in decks:
+                        envelope = self.fx.root / pins[f"{deck}_envelope"]["path"]
+                        halve_stimulus(self.fx.root, envelope, source)
+                        for kind in (f"{deck}_body", f"{deck}_envelope"):
+                            pins[kind]["sha256"] = generate.sha256_file(self.fx.root / pins[kind]["path"])
+                        for corner in json.loads(envelope.read_bytes())["corners"]:
+                            pid = f"{corner['process']}_{corner['temperature_c']}C_{corner['supply_v']['vdd']:.2f}V"
+                            cells.setdefault(pid, {}).update({m["name"]: m["value"] for m in corner["measurements"]})
 
-                # Select the replayed values so the CSV agrees with the envelopes.
-                def replay_csv(lines):
-                    columns = lines[0].split(",")
-                    yield lines[0]
-                    for line in lines[1:]:
-                        row = line.split(",")
-                        for name, value in cells[row[0]].items():
-                            row[columns.index(name)] = format(value, ".9g")
-                        yield ",".join(row)
+                    # Select the replayed values so the CSV agrees with the envelopes.
+                    def replay_csv(lines):
+                        columns = lines[0].split(",")
+                        yield lines[0]
+                        for line in lines[1:]:
+                            row = line.split(",")
+                            for name, value in cells[row[0]].items():
+                                row[columns.index(name)] = format(value, ".9g")
+                            yield ",".join(row)
 
-                self.fx.rewrite_csv(self.RECORD, replay_csv)
-                self.assert_error(*(f"{deck.upper()} body: {source} must have unit AC magnitude" for deck in decks))
+                    self.fx.rewrite_csv(self.RECORD, replay_csv)
+                    self.assert_error(*(f"{deck.upper()} body: {source} must have unit AC magnitude" for deck in decks))
+                finally:
+                    csv_path.write_bytes(csv_orig)
+                    rec["csv_sha256"] = csv_sha
 
     def test_bench_load_not_stated_by_the_record_is_an_error(self):
         for load in ("5e-12", "2p"):
-            with self.subTest(load=load):
-                self.fresh()
-                self.edit_env("cmrr_body", lambda t: t.replace("Cloada outa vss 2e-12", f"Cloada outa vss {load}"))
+            with self.subTest(load=load), self.restore_artifacts("cmrr_body"):
+                self.edit_text("cmrr_body", lambda t: t.replace("Cloada outa vss 2e-12", f"Cloada outa vss {load}"))
                 self.assert_error("not one CL the record's own prose states")
-
-    def test_pinned_envelope_edited_without_repin_is_refused(self):
-        self.edit_env("psrr_envelope", lambda d: d.__setitem__("status", "fail"), repin=False)
-        self.assert_error("does not match its selection pin")
 
     def test_coverage_must_be_checked_on_each_deck(self):
         for deck in ("cmrr", "psrr"):
@@ -2674,29 +2652,17 @@ class CmrrPsrrKltAudit(RawAuditCase):
                     ("no coverage block", lambda d: d.pop("coverage")),
                     ("coverage.nothing_checked", lambda d: d["coverage"].update(nothing_checked=True)),
                     ("coverage.skipped", lambda d: d["coverage"].update(skipped=["plateau limit"]))):
-                with self.subTest(deck=deck, message=message):
-                    self.fresh()
-                    kind = f"{deck}_envelope"
+                kind = f"{deck}_envelope"
+                with self.subTest(deck=deck, message=message), self.restore_artifacts(kind):
                     self.edit_json(kind, mutate)
                     self.assert_error(self.raw()["files"][kind]["path"], message)
-
-    def test_missing_corner_is_an_error(self):
-        self.edit_env("psrr_envelope", lambda d: d["corners"].pop(0))
-        self.assert_error("no corner for point")
-
-    def test_errored_corner_is_an_error(self):
-        def err(doc):
-            self.corner(doc, self.POINT)["status"] = "error"
-
-        self.edit_env("cmrr_envelope", err)
-        self.assert_error("is not a decided corner")
 
     def test_missing_measurement_is_an_error(self):
         def drop(doc):
             c = self.corner(doc, self.POINT)
             c["measurements"] = [m for m in c["measurements"] if m["name"] != "avs0_db"]
 
-        self.edit_env("psrr_envelope", drop)
+        self.edit_json("psrr_envelope", drop)
         self.assert_error("missing or non-finite measurement")
 
     def test_missing_plateau_guard_cell_is_an_error(self):
@@ -2704,21 +2670,21 @@ class CmrrPsrrKltAudit(RawAuditCase):
             c = self.corner(doc, self.POINT)
             c["measurements"] = [m for m in c["measurements"] if m["name"] != "cmrr_plateau_delta_db"]
 
-        self.edit_env("cmrr_envelope", drop)
+        self.edit_json("cmrr_envelope", drop)
         self.assert_error("missing or non-finite measurement")
 
     def test_plateau_guard_miss_is_an_error(self):
-        self.edit_env("cmrr_envelope", lambda d: self.meas(d, "cmrr_plateau_delta_db").__setitem__("value", 0.2))
+        self.edit_json("cmrr_envelope", lambda d: self.meas(d, "cmrr_plateau_delta_db").__setitem__("value", 0.2))
         errors = self.definition_error()
         self.assertTrue(any("not a flat DC shelf" in e for e in errors), errors)
 
     def test_av0_disagreeing_between_decks_is_an_error(self):
-        self.edit_env("psrr_envelope", lambda d: self.meas(d, "av0_db").__setitem__("value", self.meas(d, "av0_db")["value"] + 0.5))
+        self.edit_json("psrr_envelope", lambda d: self.meas(d, "av0_db").__setitem__("value", self.meas(d, "av0_db")["value"] + 0.5))
         errors = self.definition_error()
         self.assertTrue(any("differ by more than" in e for e in errors), errors)
 
     def test_acm0_off_the_harness_control_is_an_error(self):
-        self.edit_env("cmrr_envelope", lambda d: self.meas(d, "acm0_db").__setitem__("value", self.meas(d, "acm0_db")["value"] + 0.5))
+        self.edit_json("cmrr_envelope", lambda d: self.meas(d, "acm0_db").__setitem__("value", self.meas(d, "acm0_db")["value"] + 0.5))
         errors = self.assert_error("disagrees with the harness regression control")
         self.assertTrue(any("regression control" in e for e in errors), errors)
 
@@ -2731,15 +2697,13 @@ class CmrrPsrrKltAudit(RawAuditCase):
         def ver(doc):
             doc["environment"]["engine_version"] = "46"
 
-        self.edit_env("cmrr_envelope", ver)
+        self.edit_json("cmrr_envelope", ver)
         self.assert_error("not the same run conditions")
 
     def test_build_and_worker_banners_must_match_the_exact_ngspice_major(self):
         for deck in ("cmrr", "psrr"):
             for source in ("engine_build", "worker"):
-                with self.subTest(deck=deck, source=source):
-                    self.fresh()
-
+                with self.subTest(deck=deck, source=source), self.restore_artifacts(f"{deck}_envelope"):
                     def change_banner(doc):
                         env = doc["environment"]
                         if source == "engine_build":
@@ -2752,14 +2716,8 @@ class CmrrPsrrKltAudit(RawAuditCase):
                     self.assert_error(source, "ngspice-47")
 
     def test_envelope_not_from_a_batch_job_is_an_error(self):
-        self.edit_env("cmrr_envelope", lambda d: d["environment"].pop("remote"))
+        self.edit_json("cmrr_envelope", lambda d: d["environment"].pop("remote"))
         self.assert_error("no environment.remote batch job")
-
-    def test_cmrr_psrr_klt_without_its_audit_is_refused(self):
-        self.fx.selection["records"][self.RECORD]["definition_checks"] = []
-        self.fx.save_selection()
-        with self.assertRaises(generate.SelectionError):
-            self.fx.build()
 
     def test_control_must_name_another_selected_record(self):
         self.raw()["control"] = self.RECORD
@@ -3588,7 +3546,7 @@ class PinnedPopulationNeedsItsAudit(unittest.TestCase):
             "klt_raw": KltRawAudit.test_pinned_artifacts_without_their_audit_are_refused,
             "offset_klt_raw": OffsetKltAudit.test_pinned_artifacts_without_their_audit_are_refused,
             "slew_klt": SlewKltAudit.test_pinned_artifacts_without_their_audit_are_refused,
-            "cmrr_psrr_klt": CmrrPsrrKltAudit.test_cmrr_psrr_klt_without_its_audit_is_refused,
+            "cmrr_psrr_klt": CmrrPsrrKltAudit.test_pinned_artifacts_without_their_audit_are_refused,
             "swing_two_pass": self.test_two_pass_swing_requires_the_swing_audit,
         }
         case_keys = {population for _, population, _ in self.CASES}
