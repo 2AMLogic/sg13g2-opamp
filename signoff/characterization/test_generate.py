@@ -3546,7 +3546,7 @@ class PinnedPopulationNeedsItsAudit(unittest.TestCase):
             "klt_raw": KltRawAudit.test_pinned_artifacts_without_their_audit_are_refused,
             "offset_klt_raw": OffsetKltAudit.test_pinned_artifacts_without_their_audit_are_refused,
             "slew_klt": SlewKltAudit.test_pinned_artifacts_without_their_audit_are_refused,
-            "cmrr_psrr_klt": CmrrPsrrKltAudit.test_cmrr_psrr_klt_without_its_audit_is_refused,
+            "cmrr_psrr_klt": CmrrPsrrKltAudit.test_pinned_artifacts_without_their_audit_are_refused,
             "swing_two_pass": self.test_two_pass_swing_requires_the_swing_audit,
         }
         case_keys = {population for _, population, _ in self.CASES}
