@@ -3576,28 +3576,26 @@ class PinnedPopulationNeedsItsAudit(unittest.TestCase):
                 set(selection.POPULATION_VALIDATORS) - set(selection.POPULATION_AUDITS),
                 {extra},
             )
-            fx = Fixture()
-            try:
-                fx.selection["records"]["slew-rate"][extra] = "not-an-object"
-                fx.save_selection()
+            selected = json.loads(SELECTION.read_text(encoding="utf-8"))
+            selected["records"]["slew-rate"][extra] = "not-an-object"
+            with tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / "selection.json"
+                path.write_text(json.dumps(selected), encoding="utf-8")
                 with self.assertRaisesRegex(generate.SelectionError, "must be an object"):
-                    fx.build()
-            finally:
-                fx.close()
+                    generate.build_content(Path(tmp), path)
 
     def test_population_without_its_audit_is_refused(self):
         for record, population, audit in self.CASES:
             with self.subTest(population=population):
-                fx = Fixture()
-                try:
-                    rec = fx.selection["records"][record]
-                    self.assertIn(population, rec)
-                    rec["definition_checks"] = [c for c in rec["definition_checks"] if c != audit]
-                    fx.save_selection()
+                selected = json.loads(SELECTION.read_text(encoding="utf-8"))
+                rec = selected["records"][record]
+                self.assertIn(population, rec)
+                rec["definition_checks"] = [c for c in rec["definition_checks"] if c != audit]
+                with tempfile.TemporaryDirectory() as tmp:
+                    path = Path(tmp) / "selection.json"
+                    path.write_text(json.dumps(selected), encoding="utf-8")
                     with self.assertRaisesRegex(generate.SelectionError, "never pinned and then ignored"):
-                        fx.build()
-                finally:
-                    fx.close()
+                        generate.build_content(Path(tmp), path)
 
     def test_two_pass_swing_requires_the_swing_audit(self):
         selected = json.loads(SELECTION.read_text(encoding="utf-8"))
@@ -3616,15 +3614,14 @@ class PinnedPopulationNeedsItsAudit(unittest.TestCase):
                 generate.load_selection(path)
 
     def test_one_audit_does_not_cover_a_second_population(self):
-        fx = Fixture()
-        try:
-            slew = fx.selection["records"]["slew-rate"]
-            slew["noise_raw"] = fx.selection["records"]["input-noise"]["noise_raw"]
-            fx.save_selection()
+        selected = json.loads(SELECTION.read_text(encoding="utf-8"))
+        slew = selected["records"]["slew-rate"]
+        slew["noise_raw"] = selected["records"]["input-noise"]["noise_raw"]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "selection.json"
+            path.write_text(json.dumps(selected), encoding="utf-8")
             with self.assertRaisesRegex(generate.SelectionError, "noise_raw_audit"):
-                fx.build()
-        finally:
-            fx.close()
+                generate.build_content(Path(tmp), path)
 
 
 class SwingRawAudit(PointRawPinControlMixin, RawAuditCase):
