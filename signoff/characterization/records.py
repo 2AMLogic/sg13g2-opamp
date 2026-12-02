@@ -128,6 +128,8 @@ def _load_pinned_klt_artifacts(
     text_kinds,
     artifact_label: str,
     errors: list,
+    *,
+    parse_float=None,
 ) -> dict | None:
     """Hash-verify and read every present pinned artifact in `kinds` (raw text
     for `text_kinds`, JSON otherwise). Returns None when any pin check or read
@@ -142,16 +144,17 @@ def _load_pinned_klt_artifacts(
         if not path.is_file():
             errors.append(f"record {key}: missing {artifact_label} {kind} {pin['path']}")
             continue
-        actual = sha256_file(path)
-        if actual != pin["sha256"]:
-            errors.append(
-                f"record {key}: {pin['path']} does not match its selection pin "
-                f"(pinned {pin['sha256']}, actual {actual}) -- re-select deliberately, never re-read silently"
-            )
-            continue
         try:
-            text = path.read_text(encoding="utf-8")
-            docs[kind] = text if kind in text_kinds else json.loads(text)
+            data = path.read_bytes()
+            actual = sha256_bytes(data)
+            if actual != pin["sha256"]:
+                errors.append(
+                    f"record {key}: {pin['path']} does not match its selection pin "
+                    f"(pinned {pin['sha256']}, actual {actual}) -- re-select deliberately, never re-read silently"
+                )
+                continue
+            text = data.decode("utf-8")
+            docs[kind] = text if kind in text_kinds else json.loads(text, parse_float=parse_float)
         except (OSError, UnicodeDecodeError, ValueError) as exc:
             errors.append(f"record {key}: cannot read {pin['path']} ({exc})")
     return None if len(errors) > n_err else docs
@@ -205,6 +208,87 @@ def _klt_optional_object(value, label: str, problems: list) -> dict:
     return {}
 
 
+def _check_klt_pdk_and_deck(env: dict, label: str, problems: list) -> None:
+    """Verify an envelope's provenance names ihp-sg13g2 and cornerMOSlv.lib at
+    the recorded models_lib_sha256."""
+    e = env.get("environment") or {}
+    prov = env.get("provenance") or {}
+    if (prov.get("pdk") or {}).get("name") != "ihp-sg13g2":
+        problems.append(f"{label}: PDK is {(prov.get('pdk') or {}).get('name')!r}, not ihp-sg13g2")
+    deck = prov.get("deck") or {}
+    if deck.get("name") != "cornerMOSlv.lib" or deck.get("content_hash") != "sha256:" + str(e.get("models_lib_sha256")):
+        problems.append(
+            f"{label}: model deck identity {deck.get('name')!r} {deck.get('content_hash')!r} "
+            "is not cornerMOSlv.lib at the recorded models_lib_sha256"
+        )
+
+
+def _check_klt_pair_engine(env_a: dict, env_b: dict, problems: list) -> str:
+    """Verify two paired batch `klt sim` envelopes ran the same identified
+    ngspice version and model deck hash, returning the version string."""
+    ea, eb = env_a["environment"], env_b["environment"]
+    if ea.get("engine") != "ngspice" or ea.get("engine") != eb.get("engine") or ea.get("engine_version") != eb.get("engine_version"):
+        problems.append(
+            f"the two envelopes disagree on the engine "
+            f"({ea.get('engine')} {ea.get('engine_version')} vs {eb.get('engine')} {eb.get('engine_version')})"
+        )
+    version = str(ea.get("engine_version") or "")
+    if not re.fullmatch(r"\d+", version):
+        problems.append(f"unreadable engine_version {ea.get('engine_version')!r}")
+    if ea.get("models_lib_sha256") != eb.get("models_lib_sha256") or not ea.get("models_lib_sha256"):
+        problems.append("the two envelopes disagree on the model deck hash")
+    return version
+
+
+def _load_referenced_record_csv(repo: Path, records: dict, ref_key: str, issues: list, *,
+                                missing, pin, parse, no_record: str | None = None
+                                ) -> tuple[dict, str | None, list[dict] | None]:
+    """Look up a referenced record in `records`, verify its pinned CSV, and parse
+    its rows via `read_csv_rows`. Each caller keeps its own published wording
+    through `missing(csv)`, `pin(csv)` and `parse(csv, exc)`, which return the
+    issue text. `no_record`, when given, is the issue for an unselected record
+    (the call then returns early); otherwise an unselected record reads as one
+    with a missing CSV.
+
+    Returns `(record, csv, rows)`. `rows` is None when the CSV is missing or fails
+    its pin, and `[]` when a pinned CSV cannot be parsed, so the caller's
+    per-point checks still run and publish their diagnostics."""
+    ref = records.get(ref_key)
+    if ref is None and no_record is not None:
+        issues.append(no_record)
+        return {}, None, None
+    ref = ref or {}
+    ref_csv = ref.get("csv")
+    cpath = repo / ref_csv if isinstance(ref_csv, str) else None
+    rows: list[dict] | None = None
+    if cpath is None or not cpath.is_file():
+        issues.append(missing(ref_csv))
+    elif sha256_file(cpath) != ref.get("csv_sha256"):
+        issues.append(pin(ref_csv))
+    else:
+        try:
+            _, rows = read_csv_rows(cpath)
+        except (OSError, UnicodeDecodeError, csv.Error) as exc:
+            issues.append(parse(ref_csv, exc))
+            rows = []
+    return ref, ref_csv, rows
+
+
+def _referenced_snapshot_issue(repo: Path, ref: dict, snap_norm, *, missing, mismatch) -> str | None:
+    """Return the issue text when a referenced record's `netlist_snapshot` is
+    missing (`missing(rel)`) or is not the same circuit as the selected DUT
+    (`mismatch(rel)`); `snap_norm()` yields the DUT's normalized hash (or None
+    to skip the comparison) and is evaluated only once the snapshot exists."""
+    ref_snap_rel = ref.get("netlist_snapshot")
+    ref_snap = repo / ref_snap_rel if isinstance(ref_snap_rel, str) else None
+    if ref_snap is None or not ref_snap.is_file():
+        return missing(ref_snap_rel)
+    expected = snap_norm()
+    if expected is not None and normalized_netlist_hash(ref_snap) != expected:
+        return mismatch(ref_snap_rel)
+    return None
+
+
 def _check_klt_envelope_provenance(
     env: dict,
     label: str,
@@ -230,15 +314,7 @@ def _check_klt_envelope_provenance(
     ):
         if banner is not None and (not isinstance(banner, str) or sorted(set(NGSPICE_RE.findall(banner))) != [version]):
             problems.append(f"{label}: {b_label} does not name ngspice-{version} (contradictory simulator version)")
-    prov = env.get("provenance") or {}
-    if (prov.get("pdk") or {}).get("name") != "ihp-sg13g2":
-        problems.append(f"{label}: PDK is {(prov.get('pdk') or {}).get('name')!r}, not ihp-sg13g2")
-    deck = prov.get("deck") or {}
-    if deck.get("name") != "cornerMOSlv.lib" or deck.get("content_hash") != "sha256:" + str(e.get("models_lib_sha256")):
-        problems.append(
-            f"{label}: model deck identity {deck.get('name')!r} {deck.get('content_hash')!r} "
-            "is not cornerMOSlv.lib at the recorded models_lib_sha256"
-        )
+    _check_klt_pdk_and_deck(env, label, problems)
     entries = e.get("netlist_closure")
     if not isinstance(entries, list):
         problems.append(f"{label}: netlist_closure must be a list")
@@ -346,14 +422,8 @@ def _load_klt_population(repo: Path, key: str, kr: dict, expected: list, snapsho
         return None
 
     ac_env, op_env = envs["ac"]["env"], envs["op"]["env"]
+    version = _check_klt_pair_engine(ac_env, op_env, problems)
     ea, eo = ac_env["environment"], op_env["environment"]
-    if ea.get("engine") != "ngspice" or ea.get("engine") != eo.get("engine") or ea.get("engine_version") != eo.get("engine_version"):
-        problems.append(f"the two envelopes disagree on the engine ({ea.get('engine')} {ea.get('engine_version')} vs {eo.get('engine')} {eo.get('engine_version')})")
-    version = str(ea.get("engine_version") or "")
-    if not re.fullmatch(r"\d+", version):
-        problems.append(f"unreadable engine_version {ea.get('engine_version')!r}")
-    if ea.get("models_lib_sha256") != eo.get("models_lib_sha256") or not ea.get("models_lib_sha256"):
-        problems.append("the two envelopes disagree on the model deck hash")
     ac_osdi = _klt_osdi_map(ac_env, "ac envelope", problems)
     op_osdi = _klt_osdi_map(op_env, "op envelope", problems)
     if ac_osdi and op_osdi and ac_osdi != op_osdi:
@@ -402,26 +472,22 @@ def _load_klt_population(repo: Path, key: str, kr: dict, expected: list, snapsho
     # or standing in for internal-node OP on the archived port-only record).
     cont_rows: dict = {}
     if cont_key is not None:
-        cont = records.get(cont_key) or {}
-        cpath = repo / cont["csv"] if isinstance(cont.get("csv"), str) else None
-        if cpath is None or not cpath.is_file():
-            problems.append(f"dc_continuity record {cont_key}: CSV is missing")
-        elif sha256_file(cpath) != cont.get("csv_sha256"):
-            problems.append(f"dc_continuity record {cont_key}: {cont['csv']} does not match its selection pin")
-        else:
-            try:
-                _, crows = read_csv_rows(cpath)
-                cont_rows = {(r.get("point_id") or "").strip(): r for r in crows}
-            except (OSError, UnicodeDecodeError, csv.Error) as exc:
-                problems.append(f"dc_continuity record {cont_key}: cannot parse {cont['csv']} ({exc})")
-        cont_snap_rel = cont.get("netlist_snapshot")
-        cont_snap = repo / cont_snap_rel if isinstance(cont_snap_rel, str) else None
-        if cont_snap is None or not cont_snap.is_file():
-            problems.append(f"dc_continuity record {cont_key}: netlist_snapshot is missing")
-        elif snap_norm is not None and normalized_netlist_hash(cont_snap) != snap_norm:
-            problems.append(
-                f"dc_continuity record {cont_key}: simulated netlist {cont_snap_rel} is not the same circuit as {snapshot_rel}"
-            )
+        cont_label = f"dc_continuity record {cont_key}"
+        cont, _, crows = _load_referenced_record_csv(
+            repo, records, cont_key, problems,
+            missing=lambda c: f"{cont_label}: CSV is missing",
+            pin=lambda c: f"{cont_label}: {c} does not match its selection pin",
+            parse=lambda c, exc: f"{cont_label}: cannot parse {c} ({exc})",
+        )
+        if crows is not None:
+            cont_rows = {(r.get("point_id") or "").strip(): r for r in crows}
+        issue = _referenced_snapshot_issue(
+            repo, cont, lambda: snap_norm,
+            missing=lambda rel: f"{cont_label}: netlist_snapshot is missing",
+            mismatch=lambda rel: f"{cont_label}: simulated netlist {rel} is not the same circuit as {snapshot_rel}",
+        )
+        if issue:
+            problems.append(issue)
 
     has_measurement = "measurement" in docs
     measurement = {}
@@ -660,38 +726,29 @@ def _load_sample_population(repo: Path, key: str, ms: dict, expected: list, reco
         points[pid] = {"n": n, "ops": ops, "acs": acs}
     # Av0 join: the explicitly selected deterministic record, by pin.
     join_key = ms["av0_join"]
-    join = records.get(join_key)
     av0: dict[str, float] = {}
-    if join is None:
-        errors.append(f"record {key}: av0_join {join_key!r} is not a selected record")
-        join_csv = None
-    else:
-        join_csv = join.get("csv")
-        jpath = repo / join_csv if isinstance(join_csv, str) else None
-        if jpath is None or not jpath.is_file():
-            errors.append(f"record {key}: Av0 join record {join_csv} is missing")
-        elif sha256_file(jpath) != join.get("csv_sha256"):
-            errors.append(f"record {key}: Av0 join record {join_csv} does not match its selection pin")
-        else:
+    _, join_csv, jrows = _load_referenced_record_csv(
+        repo, records, join_key, errors,
+        no_record=f"record {key}: av0_join {join_key!r} is not a selected record",
+        missing=lambda c: f"record {key}: Av0 join record {c} is missing",
+        pin=lambda c: f"record {key}: Av0 join record {c} does not match its selection pin",
+        parse=lambda c, exc: f"record {key}: cannot parse Av0 join record {c} ({exc})",
+    )
+    if jrows is not None:
+        for row in jrows:
+            jid = (row.get("point_id") or "").strip()
             try:
-                _, jrows = read_csv_rows(jpath)
-            except (OSError, UnicodeDecodeError, csv.Error) as exc:
-                errors.append(f"record {key}: cannot parse Av0 join record {join_csv} ({exc})")
-                jrows = []
-            for row in jrows:
-                jid = (row.get("point_id") or "").strip()
-                try:
-                    value = float(row["av0_db"])
-                except (KeyError, TypeError, ValueError):
-                    continue
-                if not math.isfinite(value):
-                    continue
-                if jid in av0:
-                    errors.append(f"record {key}: Av0 join record {join_csv}: duplicate point {jid}")
-                av0[jid] = value
-            for pid in expected_ids:
-                if pid not in av0:
-                    errors.append(f"record {key}: point {pid}: no finite Av0 in the joined record {join_csv}")
+                value = float(row["av0_db"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            if not math.isfinite(value):
+                continue
+            if jid in av0:
+                errors.append(f"record {key}: Av0 join record {join_csv}: duplicate point {jid}")
+            av0[jid] = value
+        for pid in expected_ids:
+            if pid not in av0:
+                errors.append(f"record {key}: point {pid}: no finite Av0 in the joined record {join_csv}")
     if len(errors) > n_err:
         return None
     return {
@@ -1074,49 +1131,28 @@ def _load_cmrr_psrr_klt_population(repo: Path, key: str, ck: dict, expected: lis
     contributes its Acm0 column only."""
     n_err = len(errors)
     expected_ids = [pid for pid, _ in expected]
-    docs: dict = {}
-    for kind in CMRR_PSRR_KLT_KINDS:
-        pin = ck["files"][kind]
-        path = repo / pin["path"]
-        if not path.is_file():
-            errors.append(f"record {key}: missing batch cmrr-psrr artifact {kind} {pin['path']}")
-            continue
-        try:
-            data = path.read_bytes()
-            actual = sha256_bytes(data)
-            if actual != pin["sha256"]:
-                errors.append(
-                    f"record {key}: {pin['path']} does not match its selection pin "
-                    f"(pinned {pin['sha256']}, actual {actual}) -- re-select deliberately, never re-read silently"
-                )
-                continue
-            text = data.decode("utf-8")
-            # Grade the decimal written by the simulator, including values near a floor.
-            docs[kind] = text if kind.endswith("_body") else json.loads(text, parse_float=Decimal)
-        except (OSError, UnicodeDecodeError, ValueError) as exc:
-            errors.append(f"record {key}: cannot read {pin['path']} ({exc})")
+    # Grade the decimal written by the simulator, including values near a floor.
+    docs = _load_pinned_klt_artifacts(
+        repo, key, ck["files"], CMRR_PSRR_KLT_KINDS, ("cmrr_body", "psrr_body"),
+        "batch cmrr-psrr artifact", errors, parse_float=Decimal,
+    )
     control_acm0: dict[str, Decimal] = {}
     control_key = ck["control"]
-    control = records.get(control_key) or {}
-    cpath = repo / control["csv"] if isinstance(control.get("csv"), str) else None
-    if cpath is None or not cpath.is_file():
-        errors.append(f"record {key}: control record {control_key!r} csv {control.get('csv')} is missing")
-    elif sha256_file(cpath) != control.get("csv_sha256"):
-        errors.append(f"record {key}: control record {control['csv']} does not match its selection pin")
-    else:
-        try:
-            _, crows = read_csv_rows(cpath)
-        except (OSError, UnicodeDecodeError, csv.Error) as exc:
-            errors.append(f"record {key}: cannot parse control record {control['csv']} ({exc})")
-            crows = []
+    _, control_csv, crows = _load_referenced_record_csv(
+        repo, records, control_key, errors,
+        missing=lambda c: f"record {key}: control record {control_key!r} csv {c} is missing",
+        pin=lambda c: f"record {key}: control record {c} does not match its selection pin",
+        parse=lambda c, exc: f"record {key}: cannot parse control record {c} ({exc})",
+    )
+    if crows is not None:
         for row in crows:
             value, _ = parse_decimal(row.get("acm0_db"))
             if value is not None:
                 control_acm0[(row.get("point_id") or "").strip()] = value
         for pid in expected_ids:
             if pid not in control_acm0:
-                errors.append(f"record {key}: control record {control['csv']}: no finite acm0_db for point {pid}")
-    if len(errors) > n_err:
+                errors.append(f"record {key}: control record {control_csv}: no finite acm0_db for point {pid}")
+    if docs is None or len(errors) > n_err:
         return None
     problems: list[str] = []
     decks: dict = {}
@@ -1153,12 +1189,7 @@ def _load_cmrr_psrr_klt_population(repo: Path, key: str, ck: dict, expected: lis
         stated = sorted(set(NGSPICE_RE.findall(md_text)))
         if stated and stated != [version]:
             problems.append(f"{label}: ran ngspice-{version} but the selected record's prose names {', '.join('ngspice-' + s for s in stated)}")
-        prov = env.get("provenance") or {}
-        if (prov.get("pdk") or {}).get("name") != "ihp-sg13g2":
-            problems.append(f"{label}: PDK is {(prov.get('pdk') or {}).get('name')!r}, not ihp-sg13g2")
-        deck_prov = prov.get("deck") or {}
-        if deck_prov.get("name") != "cornerMOSlv.lib" or deck_prov.get("content_hash") != "sha256:" + str(e.get("models_lib_sha256")):
-            problems.append(f"{label}: model deck identity {deck_prov.get('name')!r} {deck_prov.get('content_hash')!r} is not cornerMOSlv.lib at the recorded models_lib_sha256")
+        _check_klt_pdk_and_deck(env, label, problems)
         try:
             closure = klt_envelope.netlist_closure(env, label)
         except klt_envelope.InputError as exc:
@@ -1260,7 +1291,7 @@ def _load_cmrr_psrr_klt_population(repo: Path, key: str, ck: dict, expected: lis
         "ngspice_init": {deck: data["ngspice_init"] for deck, data in decks.items()},
         "envelopes": {"cmrr": decks["cmrr"]["envelope"], "psrr": decks["psrr"]["envelope"]},
         "cload_f": decks["cmrr"]["cload_f"],
-        "control": control_key, "control_csv": control["csv"], "control_acm0": control_acm0,
+        "control": control_key, "control_csv": control_csv, "control_acm0": control_acm0,
     }
 
 
@@ -1918,14 +1949,7 @@ def _load_offset_klt_population(repo: Path, key: str, kr: dict, expected: list, 
         return None
 
     null_env, cl_env = envs["null"]["env"], envs["cl"]["env"]
-    en, ec = null_env["environment"], cl_env["environment"]
-    if en.get("engine") != "ngspice" or en.get("engine") != ec.get("engine") or en.get("engine_version") != ec.get("engine_version"):
-        problems.append(f"the two envelopes disagree on the engine ({en.get('engine')} {en.get('engine_version')} vs {ec.get('engine')} {ec.get('engine_version')})")
-    version = str(en.get("engine_version") or "")
-    if not re.fullmatch(r"\d+", version):
-        problems.append(f"unreadable engine_version {en.get('engine_version')!r}")
-    if en.get("models_lib_sha256") != ec.get("models_lib_sha256") or not en.get("models_lib_sha256"):
-        problems.append("the two envelopes disagree on the model deck hash")
+    version = _check_klt_pair_engine(null_env, cl_env, problems)
     for kind, doc in (("null", null_env), ("cl", cl_env)):
         _check_klt_envelope_provenance(
             doc, f"{kind} envelope", version, snapshot_rel, snap_hash, kr["files"][f"{kind}_body"], problems,
@@ -1973,29 +1997,26 @@ def _load_offset_klt_population(repo: Path, key: str, kr: dict, expected: list, 
 
     # the Av0 join: the explicitly selected same-DUT open-loop record, by pin
     join_key = kr["av0_join"]
-    join = records.get(join_key) or {}
     av0: dict[str, float] = {}
-    join_csv = join.get("csv")
-    jpath = repo / join_csv if isinstance(join_csv, str) else None
-    if jpath is None or not jpath.is_file():
-        problems.append(f"av0_join record {join_key}: CSV is missing")
-    elif sha256_file(jpath) != join.get("csv_sha256"):
-        problems.append(f"av0_join record {join_key}: {join_csv} does not match its selection pin")
-    else:
-        join_snap = join.get("netlist_snapshot")
-        if isinstance(join_snap, str) and (repo / join_snap).is_file():
-            if normalized_netlist_hash(repo / join_snap) != normalized_netlist_hash(snap):
-                problems.append(
-                    f"av0_join record {join_key}: simulated a different DUT ({join_snap}) than "
-                    f"record {key} ({snapshot_rel}) -- an Av0 from another circuit is never joined silently"
-                )
-        else:
-            problems.append(f"av0_join record {join_key}: netlist snapshot {join_snap!r} is missing")
-        try:
-            _, jrows = read_csv_rows(jpath)
-        except (OSError, UnicodeDecodeError, csv.Error) as exc:
-            problems.append(f"av0_join record {join_key}: cannot parse {join_csv} ({exc})")
-            jrows = []
+    join_label = f"av0_join record {join_key}"
+    join, join_csv, jrows = _load_referenced_record_csv(
+        repo, records, join_key, problems,
+        missing=lambda c: f"{join_label}: CSV is missing",
+        pin=lambda c: f"{join_label}: {c} does not match its selection pin",
+        parse=lambda c, exc: f"{join_label}: cannot parse {c} ({exc})",
+    )
+    if jrows is not None:  # the CSV passed its pin: only then is the join snapshot checked
+        issue = _referenced_snapshot_issue(
+            repo, join, lambda: normalized_netlist_hash(snap),
+            missing=lambda rel: f"{join_label}: netlist snapshot {rel!r} is missing",
+            mismatch=lambda rel: (
+                f"{join_label}: simulated a different DUT ({rel}) than "
+                f"record {key} ({snapshot_rel}) -- an Av0 from another circuit is never joined silently"
+            ),
+        )
+        if issue:
+            problems.append(issue)
+    if jrows is not None:
         for row in jrows:
             jid = (row.get("point_id") or "").strip()
             try:
