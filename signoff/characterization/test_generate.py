@@ -313,6 +313,24 @@ class Fixture:
         if (key, column) == ("input-offset", "vos_null_v"):
             self.set_cell(key, point_id, "vos_abs_v", value.lstrip("-"))
 
+    @contextlib.contextmanager
+    def restore_csv(self, key: str):
+        """Snapshot the record's selection entry and its CSV/Markdown bytes,
+        and restore them on exit so a CSV-mutation subTest needs no fresh
+        Fixture. The entry snapshot covers `rewrite_csv`'s auto-detach of the
+        record's raw population and the repinned hashes; the Markdown bytes
+        cover `detach_klt_population`'s prose append."""
+        rec = self.selection["records"][key]
+        snapshot = json.loads(json.dumps(rec))
+        saved = [(self.root / rec[rel], (self.root / rec[rel]).read_bytes()) for rel in ("csv", "md")]
+        try:
+            yield
+        finally:
+            for path, original in saved:
+                path.write_bytes(original)
+            self.selection["records"][key] = snapshot
+            self.save_selection()
+
 
 class InPlaceEvidence:
     """The committed evidence read in place behind a private selection file.
@@ -601,29 +619,27 @@ class NegativeControls(unittest.TestCase):
             ("offset_systematic", "input-offset", "mos_tt_27C_1.20V", "vos_null_v", "-0.02190001"),  # |x| <= 21.9 mV
             ("swing_span", "output-swing", "mos_tt_27C_1.20V", "swing_span_v", "0.5709999"),  # >= 0.571 V
         ]
+        self.fx.heal_precision_rows()
+        rows = rows_by_id(self.fx.build())
+        for rid in {rid for rid, *_ in cases}:
+            self.assertEqual(rows[rid]["verdict"], "PASS", rid)
         for rid, key, pid, column, value in cases:
-            with self.subTest(row=rid, value=value):
-                fx = Fixture()
-                try:
-                    fx.heal_precision_rows()
-                    self.assertEqual(rows_by_id(fx.build())[rid]["verdict"], "PASS")
-                    fx.set_measurement(key, pid, column, value)
-                    content = fx.build()
-                    row = rows_by_id(content)[rid]
-                    self.assertEqual(row["verdict"], "FAIL")
-                    self.assertTrue(row["coverage"]["complete"])
-                    self.assertEqual(row["violating_points"], [pid])
-                    self.assertEqual(content["overall"]["verdict"], "FAIL")
-                    if key == "open-loop-ac":
-                        # Editing the corrected open-loop record (here: the
-                        # dc_gain bound) leaves the mismatch sample audit
-                        # attached and verified: the CMRR Av0 join reads
-                        # `open-loop-ac-floating-inn`, not this record.
-                        samples = content["sources"]["cmrr-mismatch"]["samples"]
-                        self.assertEqual(samples["status"], "verified")
-                        self.assertEqual((samples["files"], samples["draws"]), (45, 45 * 300))
-                finally:
-                    fx.close()
+            with self.subTest(row=rid, value=value), self.fx.restore_csv(key):
+                self.fx.set_measurement(key, pid, column, value)
+                content = self.fx.build()
+                row = rows_by_id(content)[rid]
+                self.assertEqual(row["verdict"], "FAIL")
+                self.assertTrue(row["coverage"]["complete"])
+                self.assertEqual(row["violating_points"], [pid])
+                self.assertEqual(content["overall"]["verdict"], "FAIL")
+                if key == "open-loop-ac":
+                    # Editing the corrected open-loop record (here: the
+                    # dc_gain bound) leaves the mismatch sample audit
+                    # attached and verified: the CMRR Av0 join reads
+                    # `open-loop-ac-floating-inn`, not this record.
+                    samples = content["sources"]["cmrr-mismatch"]["samples"]
+                    self.assertEqual(samples["status"], "verified")
+                    self.assertEqual((samples["files"], samples["draws"]), (45, 45 * 300))
 
     def test_removed_corner_is_incomplete_not_pass(self):
         # Drop every mos_ss point from the open-loop record: the remaining
@@ -686,15 +702,11 @@ class NegativeControls(unittest.TestCase):
 
     def test_non_finite_measurement_is_error(self):
         for bad in ("nan", "inf", "-Infinity", "", "garbage"):
-            with self.subTest(value=bad):
-                fx = Fixture()
-                try:
-                    fx.set_cell("output-swing", "mos_tt_27C_1.20V", "swing_span_v", bad)
-                    row = rows_by_id(fx.build())["swing_span"]
-                    self.assertEqual(row["verdict"], "ERROR")
-                    self.assertTrue(any("mos_tt_27C_1.20V" in e for e in row["errors"]))
-                finally:
-                    fx.close()
+            with self.subTest(value=bad), self.fx.restore_csv("output-swing"):
+                self.fx.set_cell("output-swing", "mos_tt_27C_1.20V", "swing_span_v", bad)
+                row = rows_by_id(self.fx.build())["swing_span"]
+                self.assertEqual(row["verdict"], "ERROR")
+                self.assertTrue(any("mos_tt_27C_1.20V" in e for e in row["errors"]))
 
     def test_missing_record_is_error(self):
         self.fx.csv_path("input-cmr").unlink()
@@ -1130,6 +1142,21 @@ class RawAuditCase(unittest.TestCase):
                 pin["sha256"] = sha
             self.fx.save_selection()
 
+    @contextlib.contextmanager
+    def restore_raw(self, kind, pid=None):
+        """The two-level counterpart of `restore_artifacts`: snapshot one
+        per-point raw artifact's bytes and selection pin, and restore them on
+        exit so subTests do not need a fresh Fixture."""
+        pin = self.entry(kind, pid)
+        path = self.fx.root / pin["path"]
+        saved = path.read_bytes(), pin["sha256"]
+        try:
+            yield path
+        finally:
+            path.write_bytes(saved[0])
+            pin["sha256"] = saved[1]
+            self.fx.save_selection()
+
     def edit_text(self, kind, transform, repin=True) -> None:
         path = self.rawfile(kind)
         path.write_text(transform(path.read_text(encoding="utf-8")), encoding="utf-8")
@@ -1205,27 +1232,17 @@ class PointRawPinControlMixin:
 
     def test_changed_raw_pin_without_repin_fails(self):
         for kind in self._pin_kinds():
-            with self.subTest(kind=kind):
+            with self.subTest(kind=kind), self.restore_raw(kind) as path:
                 rel = self.entry(kind)["path"]
-                path = self.fx.root / rel
-                orig = path.read_bytes()
-                try:
-                    path.write_bytes(orig + b"\n")
-                    self.assert_error(f"point {self.POINT}: {rel} does not match its selection pin")
-                finally:
-                    path.write_bytes(orig)
+                path.write_bytes(path.read_bytes() + b"\n")
+                self.assert_error(f"point {self.POINT}: {rel} does not match its selection pin")
 
     def test_missing_raw_file_fails(self):
         for kind in self._pin_kinds():
-            with self.subTest(kind=kind):
+            with self.subTest(kind=kind), self.restore_raw(kind) as path:
                 rel = self.entry(kind)["path"]
-                path = self.fx.root / rel
-                orig = path.read_bytes()
-                try:
-                    path.unlink()
-                    self.assert_error(f"point {self.POINT}: missing raw {self.RAW_NOUN} {kind} {rel}")
-                finally:
-                    path.write_bytes(orig)
+                path.unlink()
+                self.assert_error(f"point {self.POINT}: missing raw {self.RAW_NOUN} {kind} {rel}")
 
     def test_missing_point_association_fails(self):
         del self.raw()["files"][self.POINT]
@@ -1444,15 +1461,13 @@ class OffsetMcStatistics(RawAuditCase):
             ("max_vos_v", "0.040074417"),
             ("vos_total_wc_det_plus_3sigma_v", "0.042223313"),
         ):
-            with self.subTest(field=column):
-                self.fresh()
+            with self.subTest(field=column), self.fx.restore_csv(self.RECORD):
                 self.fx.set_cell(self.RECORD, self.POINT, column, fabricated)
                 self.assert_error(f"point {self.POINT} fails definition check offset_mc_statistics: {column}")
 
     def test_negative_spread_magnitude_is_rejected(self):
         for column in ("sigma_vos_v", "three_sigma_v", "vos_total_wc_det_plus_3sigma_v"):
-            with self.subTest(field=column):
-                self.fresh()
+            with self.subTest(field=column), self.fx.restore_csv(self.RECORD):
                 self.fx.set_cell(self.RECORD, self.POINT, column, "-0.026870239")
                 self.assert_error(f"{column} -0.026870239 is negative")
 
@@ -1561,8 +1576,7 @@ class CmrrMcStatistics(RawAuditCase):
         rows = {r["point_id"]: r for r in generate.read_csv_rows(self.fx.csv_path(self.RECORD))[1]}
         for field in ("acm_lin_sigma", "acm_plus_3sigma_db", "cmrr_db_mean", "cmrr_db_p01",
                       "cmrr_db_min", "cmrr_1khz_3sigma_db", "plateau_max_db"):
-            with self.subTest(field=field):
-                self.fresh()
+            with self.subTest(field=field), self.fx.restore_csv(self.RECORD):
                 old = Decimal(rows[self.POINT][field])
                 bumped = old + Decimal("0.0001") if old != 0 else Decimal("0.001")
                 self.fx.set_cell(self.RECORD, self.POINT, field, str(bumped))
@@ -1898,8 +1912,7 @@ class NoiseRawAudit(PointRawPinControlMixin, RawAuditCase):
     def test_spectrum_derived_disagreement_with_refreshed_hash_fails_only_the_spectrum_check(self):
         for field in ("vni_1khz_v_rthz", "flicker_coeff_v2", "thermal_floor_v_rthz",
                       "flicker_corner_hz", "flicker_frac_of_msq", "vni_int_crosscheck_ratio"):
-            with self.subTest(field=field):
-                self.fresh()
+            with self.subTest(field=field), self.fx.restore_csv(self.RECORD):
                 self.fx.set_cell(self.RECORD, self.POINT, field, "1.5")
                 errors = self.only_problem("spectrum", "integrated-log")
                 self.assertTrue(any(field in e and self.POINT in e for e in errors), errors)
@@ -1982,15 +1995,13 @@ class NoiseRawAudit(PointRawPinControlMixin, RawAuditCase):
 
     def test_non_finite_log_total_fails(self):
         for bad in ("nan", "inf", "1e999", "-1.0E-05", "0"):
-            with self.subTest(bad=bad):
-                self.fresh()
+            with self.subTest(bad=bad), self.restore_raw("log"):
                 self.edit_raw("log", lambda ls, bad=bad: [("NOISE_INOISE_TOTAL " + bad) if l.startswith("NOISE_INOISE_TOTAL") else l for l in ls])
                 self.assert_error(f"point {self.POINT}: invalid noise log")
 
     def test_non_finite_spectrum_sample_fails(self):
         for bad in ("nan", "inf", "1e999", "-1e-6", "0"):
-            with self.subTest(bad=bad):
-                self.fresh()
+            with self.subTest(bad=bad), self.restore_raw("spectrum"):
                 def poison(ls, bad=bad):
                     parts = ls[10].split()
                     parts[1] = bad
@@ -2085,8 +2096,7 @@ class KltRawAudit(KltEnvelopeAuditControlMixin, RawAuditCase):
 
     def test_summary_cells_follow_the_envelopes(self):
         for column, value in (("av0_db", "41.0"), ("gbw_hz", "1.0e7"), ("pm_deg", "70.0"), ("iq_a", "0.0001")):
-            with self.subTest(column=column):
-                self.fresh()
+            with self.subTest(column=column), self.fx.restore_csv(self.RECORD):
                 self.fx.set_cell(self.RECORD, self.POINT, column, value)
                 self.assert_error(f"point {self.POINT} fails definition check open_loop_klt_audit", column)
 
@@ -2140,13 +2150,13 @@ class KltRawAudit(KltEnvelopeAuditControlMixin, RawAuditCase):
                 d["environment"]["remote"]["worker_environment"]["simulator"]["version_banner"] = f"ngspice-{ver}"
             return mut
 
-        self.edit_json("ac", set_ver(45))
-        self.edit_json("op", set_ver(45))
-        self.assert_error("ngspice-45", "floor ngspice-46")
+        with self.restore_artifacts("ac", "op"):
+            self.edit_json("ac", set_ver(45))
+            self.edit_json("op", set_ver(45))
+            self.assert_error("ngspice-45", "floor ngspice-46")
 
         for ok in (46, 47):
-            with self.subTest(ok=ok):
-                self.fresh()
+            with self.subTest(ok=ok), self.restore_artifacts("ac", "op"):
                 self.edit_json("ac", set_ver(ok))
                 self.edit_json("op", set_ver(ok))
                 content = self.fx.build()
@@ -2157,7 +2167,6 @@ class KltRawAudit(KltEnvelopeAuditControlMixin, RawAuditCase):
                 self.assertIn(f"| ngspice-{ok} |", md)
 
         # Fallback when ngspice_min_major is absent: exact match against ngspice_actually_used.
-        self.fresh()
         pdk_path = self.fx.root / self.fx.selection["pdk_pin"]
         pdk = json.loads(pdk_path.read_text(encoding="utf-8"))
         del pdk["osdi_toolchain"]["ngspice_min_major"]
@@ -2820,10 +2829,6 @@ class OffsetKltAudit(KltEnvelopeAuditControlMixin, RawAuditCase):
         super().setUp()
         self.fx.select_offset_batch_record()
 
-    def fresh(self) -> None:
-        super().fresh()
-        self.fx.select_offset_batch_record()
-
     def edit_join_row(self, mutate) -> None:
         """Rewrite (and repin) one row of the joined open-loop record CSV."""
         rec = self.fx.selection["records"][self.raw()["av0_join"]]
@@ -2865,8 +2870,7 @@ class OffsetKltAudit(KltEnvelopeAuditControlMixin, RawAuditCase):
 
     def test_summary_cells_follow_the_envelopes(self):
         for column in ("vos_null_v", "vos_abs_v", "vout_cl_v", "vos_closed_loop_v"):
-            with self.subTest(column=column):
-                self.fresh()
+            with self.subTest(column=column), self.fx.restore_csv(self.RECORD):
                 self.fx.set_cell(self.RECORD, self.POINT, column, "0.005")
                 self.assert_error(f"point {self.POINT} fails definition check {self.DEFINITION_CHECK}", column)
 
@@ -3174,8 +3178,7 @@ class SlewRawAudit(PointRawPinControlMixin, RawAuditCase):
 
     def test_one_digit_beyond_serialization_fails(self):
         for field in ("sr_rise_inner_v_per_us", "vout_min_v", "vout_max_v", "window_lo_v", "window_hi_v"):
-            with self.subTest(field=field):
-                self.fresh()
+            with self.subTest(field=field), self.fx.restore_csv(self.RECORD):
                 cell = self.cell(field)
                 bumped = format(float(cell) * 1.00001 + (1e-7 if float(cell) == 0 else 0), ".6g")
                 self.fx.set_cell(self.RECORD, self.POINT, field, bumped)
@@ -3200,8 +3203,7 @@ class SlewRawAudit(PointRawPinControlMixin, RawAuditCase):
 
     def test_non_finite_and_malformed_samples_fail(self):
         for bad in (" 1.0e-07 nan ", " 1.0e-07 inf ", " nan 0.5 ", " 1.0e-07 -Infinity ", " 1.0e-07 abc ", " 1.0e-07 "):
-            with self.subTest(bad=bad):
-                self.fresh()
+            with self.subTest(bad=bad), self.restore_raw("tran"):
                 self.edit_raw("tran", lambda ls: ls[:5] + [bad] + ls[5:])
                 errors = self.assert_error(f"point {self.POINT}: invalid slew waveform")
                 self.assertTrue(any(f"{self.entry('tran')['path']}:6" in e for e in errors), errors)
@@ -3261,11 +3263,15 @@ class SlewRawAudit(PointRawPinControlMixin, RawAuditCase):
         for field, value in (("t2_ns", "301"), ("t3_ns", "560"), ("tstop_ns", "900"),
                              ("win_outer_v", "0.2"), ("win_inner_v", "0.05")):
             with self.subTest(field=field):
-                self.fresh()
-                self.raw()["config"][field] = value
-                self.fx.save_selection()
-                with self.assertRaises(generate.SelectionError):
-                    self.fx.build()
+                original = self.raw()["config"][field]
+                try:
+                    self.raw()["config"][field] = value
+                    self.fx.save_selection()
+                    with self.assertRaises(generate.SelectionError):
+                        self.fx.build()
+                finally:
+                    self.raw()["config"][field] = original
+                    self.fx.save_selection()
 
     def test_missing_config_is_refused(self):
         del self.raw()["config"]
@@ -3357,11 +3363,6 @@ class SlewKltAudit(KltEnvelopeAuditControlMixin, RawAuditCase):
         self.select_pure_batch()
         self.drop_waveform_only_columns()
 
-    def fresh_batch(self) -> None:
-        self.fresh()
-        self.select_pure_batch()
-        self.drop_waveform_only_columns()
-
     def install_batch_artifacts(self) -> None:
         pins = {}
         for kind, rel in self.FILES.items():
@@ -3417,8 +3418,7 @@ class SlewKltAudit(KltEnvelopeAuditControlMixin, RawAuditCase):
 
     def test_moved_traverse_sample_time_is_refused(self):
         for name, old, new in (("pre_rise_orel_v", "at=299n", "at=399n"), ("pre_fall_orel_v", "at=549n", "at=649n")):
-            with self.subTest(name=name):
-                self.fresh_batch()
+            with self.subTest(name=name), self.restore_artifacts("request"):
                 self.edit_request_spice(name, old, new)
                 self.assert_error(f"slew request: measurement {name} is")
 
@@ -3429,8 +3429,7 @@ class SlewKltAudit(KltEnvelopeAuditControlMixin, RawAuditCase):
             ("op_vout_rail_frac", "v(fout)", "v(fd1)"),
             ("vibias_dc_v", "v(ibias)", "v(tail)"),
         ):
-            with self.subTest(name=name):
-                self.fresh_batch()
+            with self.subTest(name=name), self.restore_artifacts("request"):
                 self.edit_request_spice(name, old, new)
                 self.assert_error(f"slew request: measurement {name} is")
 
@@ -3518,11 +3517,7 @@ class SlewKltAudit(KltEnvelopeAuditControlMixin, RawAuditCase):
         self.assert_error("ran ngspice-47 but the selected record's prose names ngspice-48")
 
     def test_unselected_report_carries_no_batch_rule(self):
-        fx = Fixture()
-        try:
-            self.assertNotIn("slew_klt_audit_rule", fx.build())
-        finally:
-            fx.close()
+        self.assertNotIn("slew_klt_audit_rule", generate.build_content(REPO, SELECTION))
 
     def test_tolerances_equal_the_compare_script(self):
         sys.path.insert(0, str(REPO / "sim" / "slew-rate" / "klt"))
@@ -3549,9 +3544,9 @@ class SlewKltAudit(KltEnvelopeAuditControlMixin, RawAuditCase):
         self.assert_error(f"point {self.POINT} fails definition check slew_klt_audit", "sr_rise_v_per_us: envelope reports 20.0")
 
     def test_tampered_worst_edge(self):
-        self.fx.set_cell(self.RECORD, self.POINT, "sr_worst_v_per_us", "9.5")
-        self.assert_error(f"point {self.POINT} fails definition check slew_worse_edge")
-        self.fresh_batch()
+        with self.fx.restore_csv(self.RECORD):
+            self.fx.set_cell(self.RECORD, self.POINT, "sr_worst_v_per_us", "9.5")
+            self.assert_error(f"point {self.POINT} fails definition check slew_worse_edge")
         # rise/fall/worst moved together: only the envelope can refuse it
         for col in ("sr_rise_v_per_us", "sr_fall_v_per_us", "sr_worst_v_per_us"):
             self.fx.set_cell(self.RECORD, self.POINT, col, "9.5")
@@ -3821,8 +3816,7 @@ class SwingRawAudit(PointRawPinControlMixin, RawAuditCase):
     def test_one_digit_beyond_serialization_fails(self):
         for field in ("vout_clip_high_v", "vout_clip_low_v", "vos_crossing_v",
                       "peak_inc_gain_v_v", "ivdd_center_a"):
-            with self.subTest(field=field):
-                self.fresh()
+            with self.subTest(field=field), self.fx.restore_csv(self.RECORD):
                 cell = self.cell(field)
                 bumped = format(float(cell) * 1.00001 + (1e-12 if float(cell) == 0 else 0), ".9g")
                 self.fx.set_cell(self.RECORD, self.POINT, field, bumped)
@@ -3860,8 +3854,7 @@ class SwingRawAudit(PointRawPinControlMixin, RawAuditCase):
         for bad in (" 1.0e-02 nan 1.0e-02 -1.8e-05 ", " 1.0e-02 inf 1.0e-02 -1.8e-05 ",
                     " nan 0.5 nan -1.8e-05 ", " 1.0e-02 0.5 1.0e-02 -Infinity ",
                     " 1.0e-02 abc 1.0e-02 -1.8e-05 ", " 1.0e-02 0.5 "):
-            with self.subTest(bad=bad):
-                self.fresh()
+            with self.subTest(bad=bad), self.restore_raw("fine_csv"):
                 self.edit_raw("fine_csv", lambda ls, bad=bad: ls[:5] + [bad] + ls[5:])
                 errors = self.assert_error(f"point {self.POINT}: invalid swing curve")
                 self.assertTrue(any(f"{self.entry('fine_csv')['path']}:6" in e for e in errors), errors)
@@ -3941,11 +3934,15 @@ class SwingRawAudit(PointRawPinControlMixin, RawAuditCase):
                              ("fine_step_v", "5e-6"), ("criterion_frac", "0.6"),
                              ("coarse_start_v", "-0.2")):
             with self.subTest(field=field):
-                self.fresh()
-                self.raw()["config"][field] = value
-                self.fx.save_selection()
-                with self.assertRaises(generate.SelectionError):
-                    self.fx.build()
+                original = self.raw()["config"][field]
+                try:
+                    self.raw()["config"][field] = value
+                    self.fx.save_selection()
+                    with self.assertRaises(generate.SelectionError):
+                        self.fx.build()
+                finally:
+                    self.raw()["config"][field] = original
+                    self.fx.save_selection()
 
     def test_missing_config_is_refused(self):
         del self.raw()["config"]
