@@ -314,6 +314,31 @@ class Fixture:
             self.set_cell(key, point_id, "vos_abs_v", value.lstrip("-"))
 
 
+class InPlaceEvidence:
+    """The committed evidence read in place behind a private selection file.
+
+    What a control needs when it changes only the selection (issue #581):
+    `build_content` resolves every record against its repo argument, so no
+    evidence is copied. Deliberately offers no `rewrite_*`/`set_*`/`detach_*`
+    editing -- a control that edits a source file needs a `Fixture`."""
+
+    def __init__(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = REPO
+        self.selection = json.loads(SELECTION.read_text(encoding="utf-8"))
+        self.selection_path = Path(self._tmp.name) / "selection.json"
+        self.save_selection()
+
+    def close(self) -> None:
+        self._tmp.cleanup()
+
+    def save_selection(self) -> None:
+        self.selection_path.write_text(json.dumps(self.selection, indent=2, ensure_ascii=False), encoding="utf-8")
+
+    def build(self) -> dict:
+        return generate.build_content(self.root, self.selection_path)
+
+
 class CommittedEvidence(unittest.TestCase):
     """The committed selection against the committed evidence."""
 
@@ -1706,16 +1731,30 @@ class CmrrPointStats(unittest.TestCase):
 
 
 class LoadCondition(unittest.TestCase):
-    """The reported CL is validated, not copied (issue #194)."""
+    """The reported CL is validated, not copied (issue #194).
+
+    Nine controls change at most the selection and build from a private
+    selection file over the committed evidence in place, copying nothing
+    (issue #581); the two that edit the source Markdown build a `Fixture`."""
 
     def setUp(self) -> None:
-        self.fx = Fixture()
+        self.adopt(InPlaceEvidence())
 
     def tearDown(self) -> None:
         self.fx.close()
 
+    def adopt(self, tree: Fixture | InPlaceEvidence) -> None:
+        self.fx = tree
+        self.selection = tree.selection
+
+    def private_tree(self) -> None:
+        """A control that edits its source Markdown cannot edit the committed
+        tree in place: give it a private copy of the evidence."""
+        self.fx.close()
+        self.adopt(Fixture())
+
     def row(self, rid: str) -> dict:
-        return next(r for r in self.fx.selection["rows"] if r["id"] == rid)
+        return next(r for r in self.selection["rows"] if r["id"] == rid)
 
     def build_row(self, rid: str) -> dict:
         self.fx.save_selection()
@@ -1755,6 +1794,7 @@ class LoadCondition(unittest.TestCase):
         self.assertEqual(self.build_row("gbw")["verdict"], "ERROR")
 
     def test_missing_source_metadata_is_disclosed_unverified(self):
+        self.private_tree()
         self.fx.detach_klt_population()  # this control is about the prose load statement alone
         md = self.fx.root / self.fx.selection["records"]["open-loop-ac"]["md"]
         md.write_text(md.read_text(encoding="utf-8").replace("CL = 2e-12 F", "load stated elsewhere"), encoding="utf-8")
@@ -1766,6 +1806,7 @@ class LoadCondition(unittest.TestCase):
         self.assertEqual(row["verdict"], "PASS")
 
     def test_source_contradicting_ratified_load_is_error(self):
+        self.private_tree()
         self.fx.detach_klt_population()
         md = self.fx.root / self.fx.selection["records"]["open-loop-ac"]["md"]
         md.write_text(md.read_text(encoding="utf-8").replace("CL = 2e-12 F", "CL = 2e-10 F"), encoding="utf-8")
