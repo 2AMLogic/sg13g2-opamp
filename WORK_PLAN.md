@@ -3,7 +3,7 @@
 This work plan reflects GitHub labels at the time shown below. The [roadmap](ROADMAP.md) describes the project's direction.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-02T08:38:41Z (snapshot; compare against live labels)_
+_Generated: 2026-12-02T20:43:53Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -11,6 +11,7 @@ Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human 
 - **#303**: docs: submit DR-0011 for two-key ratification (status flip) *(held: champion merge-risk hold)*
 - **#565**: docs(spec): reconcile PSRR/CMRR evidence citations with the AC-grounded batch record (DR-0014) *(held: champion ratification hold)*
 - **#571**: chore(loom): resync installed Loom to v0.20.70 *(held: champion merge-risk hold)*
+- **#585**: chore(loom): resync installed Loom to v0.20.69 *(held: champion merge-risk hold)*
 
 ## Very Important
 
@@ -38,7 +39,6 @@ Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human 
 Human-approved issues (`loom:issue`) ready for implementation — excluding held (`loom:blocked`/`loom:operator`/`loom:frozen`), `loom:building`, and issues with an open linked PR (native admission `OPEN_PR`; listed under Issues with Open PRs).
 
 - **#428**: sim preflight: on batch-fleet runs take OSDI identity from the runner-reported digests, not a locally built .build-manifest, then write the #325 input-cmr record
-- **#572**: Deduplicate CmrrPsrrKltAudit helpers, shared batch-pin controls, and 124 redundant Fixture() copies in signoff/characterization/test_generate.py
 
 ## Issues with Open PRs (Not Dispatchable)
 
@@ -67,7 +67,7 @@ PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-me
 - **#490**: docs: record the open TT tie measurements and replacement procedure
 - **#565**: docs(spec): reconcile PSRR/CMRR evidence citations with the AC-grounded batch record (DR-0014) — closes #539 *(held: champion ratification hold)*
 - **#571**: chore(loom): resync installed Loom to v0.20.70 *(held: champion merge-risk hold)*
-- **#573**: chore(loom): resync installed Loom to v0.20.69
+- **#585**: chore(loom): resync installed Loom to v0.20.69 *(held: champion merge-risk hold)*
 
 ## Proposed
 
@@ -99,10 +99,10 @@ _None._
 
 | Bucket | Count |
 |------|-------|
-| Operator merge-risk holds | 3 |
+| Operator merge-risk holds | 4 |
 | Very important | 2 |
 | Important | 9 |
-| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 2 |
+| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 1 |
 | In Progress (`loom:building`) | 1 |
 | Held, no other bucket | 7 |
 | PRs awaiting review | 0 |
