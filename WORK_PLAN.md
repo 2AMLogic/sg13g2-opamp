@@ -3,13 +3,14 @@
 This work plan reflects GitHub labels at the time shown below. The [roadmap](ROADMAP.md) describes the project's direction.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-03T06:42:53Z (snapshot; compare against live labels)_
+_Generated: 2026-12-03T09:15:19Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
 
 - **#303**: docs: submit DR-0011 for two-key ratification (status flip) *(held: champion merge-risk hold)*
 - **#565**: docs(spec): reconcile PSRR/CMRR evidence citations with the AC-grounded batch record (DR-0014) *(held: champion ratification hold)*
+- **#597**: chore(loom): resync installed Loom to v0.20.78 *(held: champion merge-risk hold)*
 
 ## Very Important
 
@@ -54,7 +55,7 @@ Issues currently being built (`loom:building`).
 
 PRs waiting on Judge (`loom:review-requested`).
 
-- **#597**: chore(loom): resync installed Loom to v0.20.78
+_None._
 
 ## Approved (Awaiting Merge)
 
@@ -64,6 +65,7 @@ PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-me
 - **#333**: docs(DR-0011): revision 5 restates swing as output range, discloses CMRR/gain gaps
 - **#490**: docs: record the open TT tie measurements and replacement procedure
 - **#565**: docs(spec): reconcile PSRR/CMRR evidence citations with the AC-grounded batch record (DR-0014) — closes #539 *(held: champion ratification hold)*
+- **#597**: chore(loom): resync installed Loom to v0.20.78 *(held: champion merge-risk hold)*
 
 ## Proposed
 
@@ -95,14 +97,14 @@ _None._
 
 | Bucket | Count |
 |------|-------|
-| Operator merge-risk holds | 2 |
+| Operator merge-risk holds | 3 |
 | Very important | 2 |
 | Important | 9 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 1 |
 | In Progress (`loom:building`) | 1 |
 | Held, no other bucket | 7 |
-| PRs awaiting review | 1 |
-| Approved PRs awaiting merge | 4 |
+| PRs awaiting review | 0 |
+| Approved PRs awaiting merge | 5 |
 | Curated | 13 |
 | Architect / Hermit proposals | 1 |
 | Active epics | 0 |
