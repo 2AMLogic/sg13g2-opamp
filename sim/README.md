@@ -51,7 +51,11 @@ Every `sim/<bench>/klt/compare.py` imports its grid (`PROCESSES` x
 only; negative controls in `tools/test_klt_envelope.py`). A bench keeps only its
 `MEASUREMENTS`, any per-corner check (passed as `corner_check=` or
 `reject_statuses=`), its harness loader and its comparison. A new `klt sim`
-bench imports this module instead of copying an existing `compare.py`.
+bench imports this module instead of copying an existing `compare.py`. The
+module also reads a batch envelope's runner evidence for the record lifecycle:
+`runner_osdi_digests` / `executing_jobs` (the OSDI bytes every executing job
+reports, issue #428) and `check_batch_staged_models` (the staged SPICE model
+closure against each job's attestation, #528).
 
 A change to `klt_envelope.py` must keep its regression set green:
 `tools/test_klt_envelope.py` plus every consumer suite, one `test_compare.py`
@@ -61,8 +65,9 @@ per bench — [`open-loop-ac/klt/test_compare.py`](open-loop-ac/klt/test_compare
 [`cmrr-psrr/klt/test_compare_direct.py`](cmrr-psrr/klt/test_compare_direct.py),
 [`cmrr-psrr/klt/test_shard.py`](cmrr-psrr/klt/test_shard.py),
 [`input-noise/klt/test_compare.py`](input-noise/klt/test_compare.py),
-[`input-offset/klt/test_compare.py`](input-offset/klt/test_compare.py) and
-[`slew-rate/klt/test_compare.py`](slew-rate/klt/test_compare.py) (seven
+[`input-offset/klt/test_compare.py`](input-offset/klt/test_compare.py),
+[`slew-rate/klt/test_compare.py`](slew-rate/klt/test_compare.py) and
+[`input-cmr/klt/test_compare.py`](input-cmr/klt/test_compare.py) (eight
 `E.run_cli` benches; `cmrr-psrr` carries two `compare.py` callers, so two
 suites there plus its `test_shard.py`).
 
@@ -80,13 +85,18 @@ first, then the usual open_pdks install prefixes) — every experiment's
 The pin above is configuration, not evidence. A record that carries a
 run-time identity sidecar, `records/<record-id>.env.json` (contract and
 verifier in [`tools/env_identity.py`](tools/env_identity.py), issue #191),
-pins the hashed SPICE model/include closure the run loads, the OSDI
-`.build-manifest`, the observed release marker (`.fetched-version`), the
-ngspice build and the configured `source`/`release_tag`/`variant`. Three code
-paths mint one today: `open-loop-ac/run_pvt_sweep.sh`, the native
-`input-noise/run_noise_sweep.sh` (issue #214) and the shared
-`klt sim` wrapper lifecycle (`tools/klt_run_common.sh`, used by the
-`output-swing`, `input-noise`, `cmrr-psrr` and `slew-rate` `klt/run.sh`).
+pins the hashed SPICE model/include closure the run loads, the observed
+release marker (`.fetched-version`), the ngspice build and the configured
+`source`/`release_tag`/`variant`, plus an OSDI identity that takes one of two
+forms according to **which machine simulated**: the host's OSDI
+`.build-manifest` for a local run (schema `sg13g2-opamp/env-identity/1`) or the
+fleet runner's reported digests for a batch run (schema
+`sg13g2-opamp/env-identity/2`, issue #428 -- "Batch runs" below). Three code
+paths mint a schema-1 sidecar: `open-loop-ac/run_pvt_sweep.sh`, the native
+`input-noise/run_noise_sweep.sh` (issue #214) and the local branch of the
+shared `klt sim` wrapper lifecycle (`tools/klt_run_common.sh`, used by the
+`output-swing`, `input-noise`, `cmrr-psrr` and `slew-rate` `klt/run.sh`); the
+`input-cmr` `klt/run.sh` uses the lifecycle's batch branch for its grid.
 
 **Guarantee (issue #209).** The identity is captured into private scratch
 *before the first solver launches* (`sg13g2_env_identity_begin`,
@@ -129,6 +139,62 @@ binary replaced or deleted after begin with the manifest untouched no longer
 finalizes. The sidecar schema is unchanged; sidecars minted before this check
 are still verified offline under their existing policy and carry no such
 guarantee.
+
+**Batch runs: the runner's identity (issue #428).** A `klt sim` job on the
+batch fleet is simulated by the fleet runner, not by the submitting host,
+whose `.build-manifest` describes binaries the job never loaded -- and which a
+provisioned dispatch worker does not have at all (its models come from a
+pinned artifact and are never built by `build-osdi.sh`; gating a batch record
+on that manifest held up #325 for a month). For such a record the OSDI
+identity is the runner's own report: every executing job's
+`environment.remote(.fleet[]).runner_osdi_preload`, the digests the runner's
+`klt sim` computed for the bytes it opened (klayout-tools #5562). A wrapper
+opts in by settling the backend once, before it sources preflight, with the
+one rule klt itself applies (`klt_select_backend`, [`tools/klt_backend.sh`](tools/klt_backend.sh):
+`--backend` flag > the request's `backend` field > `$KLT_SIM_BACKEND` >
+local); a batch run, or an `--attach` resume of one, then
+
+* skips the host's OSDI-manifest and ngspice guards in
+  [`preflight.sh`](preflight.sh) -- the host needs only the PDK's SPICE model
+  files, which the client stages -- and needs a klt client at or above
+  klayout-tools v0.10.0, the first release that writes those digests into the
+  envelope (an older client is refused before anything is submitted; the
+  runner is judged by its evidence, not its version);
+* captures the submitting host's SPICE model closure before the job is
+  submitted (`env_identity.py capture-staged`) and rechecks it before
+  publishing, as the local path does (#209);
+* at finalization (`env_identity.py finalize-batch`) requires the envelope to
+  say it ran on the batch backend with an identified ngspice, **every**
+  executing job to report a complete, agreeing digest block for all four
+  required models (a fleet's parent is only a summary and cannot answer for a
+  member), the staged model closure to be self-consistent (runner and worker
+  attestations against the staged bytes), every captured model file to have
+  been staged from these very bytes, and the deck the job ran -- its recorded
+  netlist closure -- to be this checkout's files. The last two binds are what
+  let an `--attach` to an older job publish a record: two reads of today's
+  files alone would say nothing about what that job used.
+
+Anything else -- a digest block that is missing, null, empty, malformed, short
+of a model, or disagrees across a fleet's members; an envelope that ran
+elsewhere than batch; a deck or model file that is not this checkout's; a
+closure that drifted -- exits 4 and publishes nothing: no sidecar, no envelope,
+no comparison. There is no bypass flag or environment override. The sidecar it
+publishes has schema `sg13g2-opamp/env-identity/2`: `observed.ngspice` is the
+engine the envelope reports for the runner, `osdi` is `{source: "runner",
+digests: {<name>.osdi: sha256}, jobs: [...], backend}` with no
+`manifest_sha256`, and `identity_sha256` binds the closure and the canonical
+digest map. `env_identity.py verify` judges it by the same `sim/pdk.json`
+policy as a schema-1 sidecar and accepts both schemas; every sidecar committed
+before issue #428 is schema 1 and verifies exactly as it did. One envelope per
+record on this path (a second envelope of the same id would carry other jobs).
+A wrapper that does not call `klt_select_backend` stays on the local path
+whatever its backend, as before. Offline controls: `tools/test_klt_envelope.py`
+(the strict digest reader, against the committed single-job, fleet and
+old-runner records), `tools/test_env_identity.py` (`BatchIdentity`),
+`tools/test_klt_run_common.py` (`BackendSelection`, `ClientFloor`,
+`IdentitySource`) and `tools/test_batch_identity_lifecycle.py` (the whole
+chain with no manifest and no simulator on PATH; the local path on the same
+tree still fails as before).
 
 **Limitation.** This is a before/after comparison, **not an immutable
 snapshot** of the PDK: a file changed and restored before the final check
@@ -232,6 +298,22 @@ manifest existed have none, so run `sim/tools/build-osdi.sh` once. Every
 experiment's `run_*.sh` preflights this before simulating. Offline tests:
 `sim/tools/test_build_osdi_manifest.py` (stub compiler and ngspice).
 
+**Two paths (issue #428).** Every harness that solves on this host keeps the
+gate above: a missing, stale or malformed manifest refuses to run (exit 3),
+and the record's OSDI identity is that manifest. A `klt sim` request that
+runs on the batch fleet does not: the runner loads its own models, so a
+wrapper that selected the batch backend (`klt_select_backend`,
+[`tools/klt_backend.sh`](tools/klt_backend.sh), before sourcing preflight)
+skips the host gate -- the client stages the PDK's SPICE model files, never
+the compiled models -- and the record's OSDI identity is the runner's
+reported digests, required for all four models at finalization ("Run-time
+PDK/model identity"). Which path applies is decided by the request's backend,
+with klt's own precedence (`--backend` > request `backend` >
+`$KLT_SIM_BACKEND` > local), and an envelope from the wrong path is refused.
+A fleet runner image and client one minor release apart refuse each other
+(`batch_runner_version_mismatch`): a client at or above v0.10.0, which this
+tree's batch path requires, needs a runner image at or above v0.10.0 too.
+
 ## Solver tolerance convention
 
 Every record in this tree is produced at **ngspice's default solver
@@ -312,6 +394,20 @@ exact pin), while `preflight.sh` stays a warn-only exact-pin check.
   spectral split. This experiment also **chose** the band
   `spec/target-spec.md`'s noise row is stated over — see its `README.md`
   "Choosing the band".
+- [`input-cmr/`](input-cmr/) — input common-mode range of the same
+  schematic over the same 45-point PVT grid (issue #325; T1 item 5 / DR
+  0006): the lower and upper common-mode bounds read at a stated criterion,
+  the bound-adjacent device state, and the limiting mechanism per point.
+  Two paths, one definition. The committed evidence today is the local
+  harness record `records/20260921-174405-65f5fb4`
+  (`run_cmr_sweep.sh`, `ngspice -b` on one host, the "Measured" ICMR row).
+  `klt/run.sh grid` is the same bench as one `klt sim` request on the batch
+  fleet -- the form the drawn-fingering re-run (#237) needs, since a dispatch
+  worker may not hand-launch the grid -- joined against that record by
+  `klt/compare.py`; its record carries the runner-reported OSDI identity of
+  "Run-time PDK/model identity" (issue #428). Once its first grid record
+  lands (tracked in #325) that record, not the local one, is the one to
+  re-mint. `klt/run.sh nominal` is a one-point local cross-check.
 - [`output-swing/`](output-swing/) — DC output swing of the same
   schematic into `CL = 2 pF` [DR-1] (no resistive load — an upper
   bound), from the open-loop differential DC transfer curve with the

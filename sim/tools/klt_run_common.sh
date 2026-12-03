@@ -15,6 +15,9 @@
 # locally), then calls, in order:
 #
 #   klt_check_client                       -> KLT_CMD, KLT_VERSION (exit 3)
+#                                          (on a batch-path run, also exits 3
+#                                          when the client is older than
+#                                          KLT_BATCH_MIN_VERSION, #428)
 #   klt_begin_record <scratch-prefix> [<record-suffix>]
 #                                          -> REPO_GIT_SHA, RECORD_ID,
 #                                             RECORDS_DIR, SCRATCH; cds to
@@ -25,7 +28,11 @@
 #                                             via sg13g2_env_identity_begin
 #                                             (issue #209; exit 3 if that
 #                                             capture fails, before any
-#                                             solver runs)
+#                                             solver runs) -- or, on a
+#                                             batch-path run, the staged
+#                                             SPICE closure via
+#                                             sg13g2_env_identity_begin_batch
+#                                             (issue #428)
 #   klt_run_request <req> <out> <err> [<klt sim args>...]
 #                                          -> runs `klt sim`; sets `incomplete`
 #                                             (new batch submissions add
@@ -42,7 +49,14 @@
 #                                             records/<id><suffix><ext>
 #                                             (<ext> default .sim.json) (+
 #                                             the <id>.env.json PDK identity
-#                                             sidecar, #191)
+#                                             sidecar, #191). On a batch-path
+#                                             run the sidecar's OSDI identity
+#                                             is the fleet runner's own
+#                                             report, read out of this
+#                                             envelope (#428; an envelope
+#                                             without a complete, agreeing
+#                                             runner digest block exits 4
+#                                             and publishes nothing)
 #   KLT_PROVENANCE_EXTRA=(key=value ...)   -> optional, placed before pdk=
 #   KLT_RECORD_EXTS=(.ac.sim.json ...)     -> optional, set before
 #                                             klt_begin_record: the destination
@@ -62,6 +76,16 @@
 #                                             sidecar (default 1). Only for a
 #                                             bench whose run.sh does not
 #                                             source sim/preflight.sh.
+#   KLT_RUNNER_IDENTITY=1                  -> set by klt_select_backend
+#                                             (tools/klt_backend.sh) BEFORE
+#                                             sim/preflight.sh is sourced, when
+#                                             the request will run on the batch
+#                                             fleet (or re-attach to a job that
+#                                             did): the identity lifecycle then
+#                                             takes its OSDI identity from the
+#                                             envelope's runner-reported digests
+#                                             and needs no host build manifest
+#                                             (#428). Default 0: a local run.
 #   KLT_COMPARE_PY=compare_direct.py       -> optional, the comparator script in
 #                                             the bench dir that validate and
 #                                             compare call (default compare.py)
@@ -113,6 +137,9 @@ KLT_PROVENANCE_EXTRA=()
 KLT_RECORD_EXTS=()
 KLT_COMPARE_ENVELOPE_ARGS=()
 KLT_IDENTITY=1
+# 0 unless klt_select_backend (tools/klt_backend.sh) set it to 1 before this
+# file was sourced: a batch-path record's identity source is the fleet runner.
+KLT_RUNNER_IDENTITY="${KLT_RUNNER_IDENTITY:-0}"
 KLT_COMPARE_PY="${KLT_COMPARE_PY:-compare.py}"
 
 # Publication primitive: sg13g2_publish_noclobber lives in
@@ -123,8 +150,13 @@ KLT_COMPARE_PY="${KLT_COMPARE_PY:-compare.py}"
 # (sg13g2_env_identity_begin/_finalize, sim/env-identity.sh) is NOT sourced
 # here: it comes from sim/preflight.sh, and offline tests provide it
 # explicitly (stubbed, or the real file against a fake PDK install).
+# klt_backend.sh (klt_resolve_backend, klt_client_meets_floor) is sourced
+# here for the same reason: a caller that never selected a backend still gets
+# the one backend rule klt_run_request needs.
 # shellcheck source=/dev/null
 source "$(dirname "${BASH_SOURCE[0]}")/../record-paths.sh"
+# shellcheck source=/dev/null
+source "$(dirname "${BASH_SOURCE[0]}")/klt_backend.sh"
 
 klt_check_client() {
   read -r -a KLT_CMD <<< "${KLT:-klt}"
@@ -134,6 +166,15 @@ klt_check_client() {
   fi
   if ! KLT_VERSION="$("${KLT_CMD[@]}" --version 2>&1)"; then
     echo "run.sh: '${KLT_CMD[*]} --version' failed: ${KLT_VERSION}" >&2
+    exit 3
+  fi
+  # Batch path (issue #428): the client writes the runner's OSDI digests into
+  # the envelope only from klayout-tools v0.10.0 on (klt_backend.sh). An older
+  # client would run the whole grid and then fail the strict identity guard at
+  # finalization; refuse here, before anything is submitted.
+  if [[ "${KLT_RUNNER_IDENTITY}" -eq 1 ]] && ! klt_client_meets_floor; then
+    echo "run.sh: this run takes its OSDI identity from the batch runner, which needs a klt client at or above klayout-tools v${KLT_BATCH_MIN_VERSION} (the runner-OSDI digest lift, klayout-tools#5562) -- '${KLT_CMD[*]} --version' reports: ${KLT_VERSION}." >&2
+    echo "run.sh: nothing was submitted. Re-run with a newer client, e.g. KLT=\"uvx --from klayout-tools==${KLT_BATCH_MIN_VERSION} klt\"." >&2
     exit 3
   fi
 }
@@ -173,8 +214,15 @@ klt_begin_record() {
   # against a fresh capture before publishing anything. A capture failure is
   # a preflight failure (exit 3, reservation released by the EXIT trap): the
   # record would claim provenance it cannot vouch for, so nothing simulates.
+  # A batch-path run (#428) captures the submitting host's SPICE closure only:
+  # those are the bytes the client stages, and the OSDI identity arrives with
+  # the envelope, from the runner.
   if [[ "${KLT_IDENTITY}" -ne 0 ]]; then
-    sg13g2_env_identity_begin "${RECORD_ID}" "${SCRATCH}/${RECORD_ID}.env.json"
+    if [[ "${KLT_RUNNER_IDENTITY}" -eq 1 ]]; then
+      sg13g2_env_identity_begin_batch "${RECORD_ID}" "${SCRATCH}/${RECORD_ID}.env.json"
+    else
+      sg13g2_env_identity_begin "${RECORD_ID}" "${SCRATCH}/${RECORD_ID}.env.json"
+    fi
   fi
 }
 
@@ -191,27 +239,29 @@ klt_release_reservation() {
 # rule 2am#6872; sim/post-layout/*.py already default capacity_wait_s=600
 # in-request). Added only to a NEW batch submission: the flag is batch-only
 # (the client rejects it for local / local-parallel), and a --attach resume
-# launches nothing, so both omit it. The effective backend is the caller's
-# --backend when given, else the request JSON's backend field (unknown ->
-# omitted, never guessed). KLT_CAPACITY_WAIT_S overrides the 600 s default;
+# launches nothing, so both omit it. The effective backend comes from the one
+# shared rule, klt_resolve_backend (tools/klt_backend.sh): the caller's
+# --backend when given, else the request JSON's backend field, else
+# $KLT_SIM_BACKEND, else local (unknown -> omitted, never guessed) -- the same
+# answer klt itself will give. KLT_CAPACITY_WAIT_S overrides the 600 s default;
 # KLT_CAPACITY_WAIT_S=0 forwards a literal zero (single attempt). A
 # caller-supplied --wait-for-capacity is forwarded verbatim, never duplicated.
+# The selection is resolved into locals: KLT_RUNNER_IDENTITY was fixed once,
+# before preflight, by the wrapper's own klt_select_backend call, and a
+# second request of another backend must not move it under the record.
 klt_run_request() {
   local req="$1" out="$2" err="$3"
   shift 3
-  local args=("$@") backend="" attach=0 have_wait=0 i
+  local args=("$@") backend attach have_wait=0 i
+  local identity="${KLT_RUNNER_IDENTITY}" backend_was="${KLT_BACKEND:-}" source_was="${KLT_BACKEND_SOURCE:-}" attach_was="${KLT_ATTACH:-0}"
+  klt_resolve_backend "${req}" "${args[@]}"
+  backend="${KLT_BACKEND}" attach="${KLT_ATTACH}"
+  KLT_RUNNER_IDENTITY="${identity}" KLT_BACKEND="${backend_was}" KLT_BACKEND_SOURCE="${source_was}" KLT_ATTACH="${attach_was}"
   for i in "${!args[@]}"; do
     case "${args[i]}" in
-      --backend)   backend="${args[i+1]:-}" ;;
-      --backend=*) backend="${args[i]#--backend=}" ;;
-      --attach|--attach=*) attach=1 ;;
       --wait-for-capacity|--wait-for-capacity=*) have_wait=1 ;;
     esac
   done
-  if [[ -z "${backend}" ]]; then
-    backend="$(python3 -c 'import json,sys
-print(json.load(open(sys.argv[1])).get("backend") or "")' "${req}" 2>/dev/null || true)"
-  fi
   local capacity_args=()
   if [[ "${backend}" == "batch" && "${attach}" -eq 0 && "${have_wait}" -eq 0 ]]; then
     capacity_args=(--wait-for-capacity "${KLT_CAPACITY_WAIT_S:-600}")
@@ -252,9 +302,19 @@ klt_write_envelope() {
   # finalized-looking records/<id>.sim.json (exit 4; the raw envelope and
   # begin capture stay in SCRATCH). A later suffixed envelope of the same
   # id reuses the first sidecar, which must equal this run's begin capture.
+  # A batch-path run (#428) instead establishes its OSDI identity from THIS
+  # envelope's runner-reported digests -- every executing job must report all
+  # four models, and the staged model closure and the deck the job ran must
+  # still be this checkout's -- and publishes a schema-2 sidecar, or exits 4
+  # with nothing published.
   if [[ "${KLT_IDENTITY}" -ne 0 ]]; then
-    sg13g2_env_identity_finalize "${RECORD_ID}" "${SCRATCH}/${RECORD_ID}.env.json" \
-      "${RECORDS_DIR}/${RECORD_ID}.env.json"
+    if [[ "${KLT_RUNNER_IDENTITY}" -eq 1 ]]; then
+      sg13g2_env_identity_finalize_batch "${RECORD_ID}" "${SCRATCH}/${RECORD_ID}.env.json" \
+               "${RECORDS_DIR}/${RECORD_ID}.env.json" "$1"
+    else
+      sg13g2_env_identity_finalize "${RECORD_ID}" "${SCRATCH}/${RECORD_ID}.env.json" \
+        "${RECORDS_DIR}/${RECORD_ID}.env.json"
+    fi
   fi
   local dest="${RECORD_ID}${RECORD_SUFFIX}${2:-.sim.json}"
   sg13g2_publish_noclobber "$1" "${RECORDS_DIR}/${dest}" || exit 4

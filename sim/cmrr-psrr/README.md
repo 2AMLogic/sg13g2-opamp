@@ -624,10 +624,18 @@ the body-level `pre_osdi`/`.lib` and the inlined DUT change no number.
 `klt/run.sh` submits the whole grid to the batch fleet as ONE request;
 **never** run the grid locally on a shared dispatch host
 (`PSRR_KLT_BACKEND=local` is for a machine where running the grid locally is
-appropriate, and is passed to klt as `--backend`). Before submitting,
-`sim/preflight.sh` and `sim/tools/build-osdi.sh --check` must pass. The
-client's `klt --version` must match the runner's major.minor
-(single-request support confirmed 2026-11-23 with client `0.9.3.dev` on
-runner `0.9.0`, #444). Tests:
+appropriate, and is passed to klt as `--backend`). This wrapper sources
+`sim/preflight.sh` unconditionally and never selects a backend before it, so
+it stays on the preflight's **local** path whatever the backend: before
+submitting, `sim/tools/build-osdi.sh --check` must pass on the submitting
+host, and the record's `.env.json` sidecar is the schema-1 build-manifest
+identity of that host -- even though the runner loads its own binaries. Mint
+these records from a host with a fresh manifest. A host without one (a
+provisioned dispatch worker) must use the runner-identity path instead
+(issue #428: `klt_select_backend` before the preflight, as
+`sim/input-cmr/klt/run.sh` does; see `sim/README.md` "Run-time PDK/model
+identity"); adopting it here is a separate change. The client's `klt
+--version` must match the runner's major.minor (single-request support
+confirmed 2026-11-23 with client `0.9.3.dev` on runner `0.9.0`, #444). Tests:
 
     python3 -m unittest discover -s sim/cmrr-psrr/klt -p 'test_*.py'

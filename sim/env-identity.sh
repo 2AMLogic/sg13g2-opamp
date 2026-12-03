@@ -9,6 +9,14 @@
 # PATH, and sg13g2_publish_noclobber (sim/record-paths.sh) for finalize,
 # which also needs a working `ngspice -v` (re-observed, issue #212).
 #
+# Batch runs (issue #428) use a second pair, sg13g2_env_identity_begin_batch
+# / sg13g2_env_identity_finalize_batch, selected by the klt wrapper when
+# KLT_RUNNER_IDENTITY=1 (tools/klt_backend.sh): the simulator is the fleet
+# runner, so the OSDI identity is the runner's own report in the envelope, not
+# this host's build manifest. That pair needs SIM_DIR, PDK_ROOT, PDK and
+# REPO_ROOT but neither NGSPICE_VERSION nor a simulator, and the finalize half
+# takes the envelope as a fourth argument. See each function's header.
+#
 # Contract (issue #209). A record's <id>.env.json sidecar describes the
 # model/include closure, OSDI build manifest, observed release marker,
 # ngspice and configured pin the run STARTED with, and it is published only
@@ -158,6 +166,74 @@ sg13g2_env_identity_finalize() {
   if [[ -e "${dest}" ]] || ! sg13g2_publish_noclobber "${begin}" "${dest}" 2>/dev/null; then
     if ! cmp -s "${begin}" "${dest}"; then
       echo "${_sg13g2_preflight_self}: could not publish the PDK identity sidecar ${dest}: it already exists with different content (records are append-only) or the publish failed; record ${record_id} not finalized." >&2
+      exit 4
+    fi
+  fi
+}
+
+# sg13g2_env_identity_begin_batch <record-id> <scratch-file>   (issue #428)
+#   The begin capture of a BATCH run (KLT_RUNNER_IDENTITY=1): the submitting
+#   host's SPICE model closure -- the bytes `klt sim` stages for the fleet
+#   runner -- into private scratch, before the job is submitted or
+#   re-attached. No `.build-manifest` and no simulator are consulted: neither
+#   ran on this host. The record's OSDI identity and its ngspice arrive with
+#   the envelope (sg13g2_env_identity_finalize_batch). As locally, a capture
+#   failure aborts with exit 3, having submitted nothing.
+sg13g2_env_identity_begin_batch() {
+  if [[ $# -ne 2 ]]; then
+    echo "${_sg13g2_preflight_self}: sg13g2_env_identity_begin_batch: expected <record-id> <scratch-file>, got $# argument(s)" >&2
+    exit 3
+  fi
+  python3 "${SIM_DIR}/tools/env_identity.py" capture-staged \
+    --pdk-root "${PDK_ROOT}" --pdk "${PDK}" --pin "${SIM_DIR}/pdk.json" \
+    --record-id "$1" --out "$2" || {
+    echo "${_sg13g2_preflight_self}: could not capture the staged SPICE model closure before submitting -- refusing to start; nothing was submitted." >&2
+    exit 3
+  }
+}
+
+# sg13g2_env_identity_finalize_batch <record-id> <begin-file> <dest> <envelope>   (issue #428)
+#   The finalize half for a batch run. The simulator was the fleet runner, so
+#   the OSDI identity is the runner's own report in <envelope>: every
+#   executing job must carry a complete, agreeing `runner_osdi_preload` for
+#   all four required models. env_identity.py finalize-batch refuses an
+#   envelope whose block is missing, null, empty, malformed, short or
+#   disagreeing, whose staged model sources or recorded netlist closure are
+#   not this checkout's, or whose submitting-host closure drifted since the
+#   begin capture -- exit 4, nothing published, the raw envelope and the
+#   begin capture kept in scratch. On success the schema-2 sidecar (runner
+#   digests bound into identity_sha256; the runner's ngspice as observed) is
+#   published no-clobber to <dest> before any envelope; an existing <dest>
+#   must be byte-identical, as for the local lifecycle. There is no bypass:
+#   a run that cannot show runner evidence cannot publish a record.
+sg13g2_env_identity_finalize_batch() {
+  if [[ $# -ne 4 ]]; then
+    echo "${_sg13g2_preflight_self}: sg13g2_env_identity_finalize_batch: expected <record-id> <begin-file> <dest> <envelope>, got $# argument(s)" >&2
+    exit 4
+  fi
+  local record_id="$1" begin="$2" dest="$3" envelope="$4" built="${2%.env.json}.env.runner.json"
+  if [[ ! -s "${begin}" ]]; then
+    echo "${_sg13g2_preflight_self}: no begin identity capture at ${begin} -- sg13g2_env_identity_begin_batch must run before the job is submitted; record ${record_id} not finalized." >&2
+    exit 4
+  fi
+  if [[ ! -s "${envelope}" ]]; then
+    echo "${_sg13g2_preflight_self}: no klt envelope at ${envelope} to read the runner's OSDI identity from; record ${record_id} not finalized." >&2
+    exit 4
+  fi
+  if [[ -z "${REPO_ROOT:-}" ]]; then
+    echo "${_sg13g2_preflight_self}: REPO_ROOT is unset -- the envelope's netlist closure cannot be bound to this checkout; record ${record_id} not finalized." >&2
+    exit 4
+  fi
+  if ! python3 "${SIM_DIR}/tools/env_identity.py" finalize-batch \
+      --before "${begin}" --envelope "${envelope}" --pdk-root "${PDK_ROOT}" --pdk "${PDK}" \
+      --pin "${SIM_DIR}/pdk.json" --record-id "${record_id}" --repo-root "${REPO_ROOT}" \
+      --out "${built}"; then
+    echo "${_sg13g2_preflight_self}: the batch envelope does not establish a runner OSDI identity for record ${record_id} -- refusing to finalize; incomplete artifacts kept for inspection, begin capture: ${begin}, envelope: ${envelope}." >&2
+    exit 4
+  fi
+  if [[ -e "${dest}" ]] || ! sg13g2_publish_noclobber "${built}" "${dest}" 2>/dev/null; then
+    if ! cmp -s "${built}" "${dest}"; then
+      echo "${_sg13g2_preflight_self}: could not publish the runner identity sidecar ${dest}: it already exists with different content (records are append-only) or the publish failed; record ${record_id} not finalized." >&2
       exit 4
     fi
   fi

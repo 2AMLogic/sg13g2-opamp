@@ -6,7 +6,13 @@
 # missing OSDI build, missing ngspice) every harness in sim/ needs before it
 # can run a single corner, plus one WARN-ONLY check (never an exit): the live
 # ngspice against sim/pdk.json's pin, per DR-0005 -- see its own block below.
-# Exports NGSPICE_VERSION for the caller, exactly as
+# Two paths (issue #428). A wrapper that will run on the batch fleet sets
+# KLT_RUNNER_IDENTITY=1 first (klt_select_backend, tools/klt_backend.sh): the
+# OSDI-manifest and ngspice guards and the trip-wire are then skipped, because
+# the simulator is the fleet runner and the record's OSDI identity is the
+# runner's own report in the envelope, not this host's build manifest. Only
+# the PDK resolution is common to both: the client stages the SPICE model
+# files from this install. Exports NGSPICE_VERSION for the caller, exactly as
 # each script did on its own before this file existed, plus
 # SG13G2_MOS_CORNERS, the PDK's MOS process-corner set every harness sweeps,
 # SG13G2_TEMPS / SG13G2_VDDS / SG13G2_CL_F (the grid's other two axes and the
@@ -63,47 +69,63 @@ if [[ -z "${PDK_ROOT:-}" || ! -d "${PDK_ROOT}/${PDK}/libs.tech/ngspice" ]]; then
   exit 3
 fi
 
-if ! "${SIM_DIR}/tools/build-osdi.sh" --check >/dev/null 2>&1; then
-  echo "${_sg13g2_preflight_self}: OSDI models missing/stale/unloadable -- run sim/tools/build-osdi.sh first:" >&2
-  "${SIM_DIR}/tools/build-osdi.sh" --check || true
-  exit 3
-fi
+if [[ "${KLT_RUNNER_IDENTITY:-0}" -eq 1 ]]; then
+  # Batch path (issue #428). KLT_RUNNER_IDENTITY=1 is set by klt_select_backend
+  # (tools/klt_backend.sh) BEFORE this file is sourced, when the request will
+  # be simulated by the batch fleet (or re-attach to a job that was). The host
+  # then needs neither built OSDI models nor ngspice: the fleet runner has its
+  # own, and the record's OSDI identity is the runner's report in the envelope
+  # (sg13g2_env_identity_finalize_batch, env-identity.sh), not this host's
+  # `.build-manifest` -- which a provisioned fleet worker does not have, since
+  # its models are installed from a pinned artifact and never built here.
+  # Requiring it gated batch records on the wrong machine (#325, #428). The
+  # SPICE model files still matter: the client stages them from this install,
+  # so PDK resolution above and the identity lifecycle below still apply.
+  NGSPICE_VERSION="n/a (simulated on the batch fleet)"
+else
+  # Local path: a harness that solves on this host needs built OSDI device
+  # models and a simulator, and the record's OSDI identity is the manifest.
+  if ! "${SIM_DIR}/tools/build-osdi.sh" --check >/dev/null 2>&1; then
+    echo "${_sg13g2_preflight_self}: OSDI models missing/stale/unloadable -- run sim/tools/build-osdi.sh first:" >&2
+    "${SIM_DIR}/tools/build-osdi.sh" --check || true
+    exit 3
+  fi
 
-command -v ngspice >/dev/null 2>&1 || { echo "${_sg13g2_preflight_self}: ngspice not on PATH." >&2; exit 3; }
-NGSPICE_VERSION="$(ngspice -v 2>&1 | sed -n '2p' | sed -E 's/^\*\* *//; s/ *:.*$//')"
+  command -v ngspice >/dev/null 2>&1 || { echo "${_sg13g2_preflight_self}: ngspice not on PATH." >&2; exit 3; }
+  NGSPICE_VERSION="$(ngspice -v 2>&1 | sed -n '2p' | sed -E 's/^\*\* *//; s/ *:.*$//')"
 
-# Pinned-ngspice trip-wire -- WARNS, never fails (issue #74).
-#
-#   sim/pdk.json's osdi_toolchain.ngspice_actually_used is the ngspice build
-#   every committed record in this tree was produced with, and the build
-#   DR-0005 (spec/decision-records/0005-ngspice-reltol-policy.md) ran its
-#   solver-tolerance screen against. That record's own follow-through notes
-#   that "a future ngspice release changing its own defaults would warrant
-#   re-running this screen" -- an obligation nothing enforced before this
-#   check, so a host ngspice upgrade was silently baked into new records.
-#
-#   The pin is read by sed, NOT by a JSON parser: nothing in sim/
-#   requires jq today and this check must not be the reason it starts to.
-#   ngspice_actually_used is the only occurrence of that key in the file, so
-#   a single-key extraction is unambiguous. Keeping the pin in its existing
-#   nested home (rather than duplicating it into a top-level key) means
-#   there is exactly one value to bump, so the check can never disagree with
-#   the fact sheet it reads.
-#
-#   DELIBERATELY NOT an `exit 3` like the three guards above. DR-0005's
-#   obligation is "re-run the screen", not "stop the fleet": every harness in
-#   sim/ sources this file, so a hard failure here would strand the whole
-#   tree on the next ngspice upgrade. Both sides are compared in the
-#   NORMALIZED form (the `ngspice -v` line-2 shape above), and an
-#   unreadable value on either side falls into the mismatch branch with a
-#   self-describing placeholder -- an unparseable version warns rather than
-#   silently matching.
-_sg13g2_ngspice_pin="$(sed -n 's/.*"ngspice_actually_used"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "${SIM_DIR}/pdk.json" 2>/dev/null | head -n 1)"
-_sg13g2_ngspice_live="${NGSPICE_VERSION}"
-[[ -n "${_sg13g2_ngspice_live}" ]] || _sg13g2_ngspice_live="(unreadable -- 'ngspice -v' line 2 did not match the expected '** ngspice-NN : ...' shape)"
-[[ -n "${_sg13g2_ngspice_pin}" ]] || _sg13g2_ngspice_pin="(unreadable -- no \"ngspice_actually_used\" string in ${SIM_DIR}/pdk.json)"
+  # Pinned-ngspice trip-wire -- WARNS, never fails (issue #74).
+  #
+  #   sim/pdk.json's osdi_toolchain.ngspice_actually_used is the ngspice build
+  #   every committed record in this tree was produced with, and the build
+  #   DR-0005 (spec/decision-records/0005-ngspice-reltol-policy.md) ran its
+  #   solver-tolerance screen against. That record's own follow-through notes
+  #   that "a future ngspice release changing its own defaults would warrant
+  #   re-running this screen" -- an obligation nothing enforced before this
+  #   check, so a host ngspice upgrade was silently baked into new records.
+  #
+  #   The pin is read by sed, NOT by a JSON parser: nothing in sim/
+  #   requires jq today and this check must not be the reason it starts to.
+  #   ngspice_actually_used is the only occurrence of that key in the file, so
+  #   a single-key extraction is unambiguous. Keeping the pin in its existing
+  #   nested home (rather than duplicating it into a top-level key) means
+  #   there is exactly one value to bump, so the check can never disagree with
+  #   the fact sheet it reads.
+  #
+  #   DELIBERATELY NOT an `exit 3` like the three guards above. DR-0005's
+  #   obligation is "re-run the screen", not "stop the fleet": every harness in
+  #   sim/ sources this file, so a hard failure here would strand the whole
+  #   tree on the next ngspice upgrade. Both sides are compared in the
+  #   NORMALIZED form (the `ngspice -v` line-2 shape above), and an
+  #   unreadable value on either side falls into the mismatch branch with a
+  #   self-describing placeholder -- an unparseable version warns rather than
+  #   silently matching.
+  _sg13g2_ngspice_pin="$(sed -n 's/.*"ngspice_actually_used"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "${SIM_DIR}/pdk.json" 2>/dev/null | head -n 1)"
+  _sg13g2_ngspice_live="${NGSPICE_VERSION}"
+  [[ -n "${_sg13g2_ngspice_live}" ]] || _sg13g2_ngspice_live="(unreadable -- 'ngspice -v' line 2 did not match the expected '** ngspice-NN : ...' shape)"
+  [[ -n "${_sg13g2_ngspice_pin}" ]] || _sg13g2_ngspice_pin="(unreadable -- no \"ngspice_actually_used\" string in ${SIM_DIR}/pdk.json)"
 
-if [[ "${_sg13g2_ngspice_live}" != "${_sg13g2_ngspice_pin}" ]]; then
+  if [[ "${_sg13g2_ngspice_live}" != "${_sg13g2_ngspice_pin}" ]]; then
   cat >&2 <<BANNER
 ${_sg13g2_preflight_self}: WARNING: ngspice does not match sim/pdk.json's pin.
 ${_sg13g2_preflight_self}:   pinned (sim/pdk.json, osdi_toolchain.ngspice_actually_used): ${_sg13g2_ngspice_pin}
@@ -118,6 +140,7 @@ ${_sg13g2_preflight_self}: WARNING ONLY -- this run continues and this check nev
 ${_sg13g2_preflight_self}: status. Either restore the pinned build, or re-run DR-0005's screen and bump
 ${_sg13g2_preflight_self}: the pin in sim/pdk.json with a decision record.
 BANNER
+  fi
 fi
 
 # sg13g2_capture_env_identity / sg13g2_env_identity_begin /

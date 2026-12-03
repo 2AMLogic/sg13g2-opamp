@@ -28,12 +28,38 @@ Sidecar contract (`sim/<bench>/records/<record-id>.env.json`), schema
 Two installs with the same release marker but different model bytes therefore
 have different `identity_sha256`. An install path alone cannot satisfy it.
 
+Batch runs (issue #428), schema `sg13g2-opamp/env-identity/2`. A `klt sim` job on
+the batch fleet is simulated by the fleet runner, not by the submitting host,
+whose `.build-manifest` describes binaries the job never loaded (and which a
+provisioned worker does not have). There the OSDI identity is the runner's
+own report: every executing job's `environment.remote(.fleet[])
+.runner_osdi_preload`, read strictly by klt_envelope.runner_osdi_digests.
+The sidecar differs from schema 1 only in `osdi` and `observed.ngspice`:
+
+  observed.ngspice     `ngspice-<major>` as the envelope reports the engine
+  osdi                 {source: "runner", digests: {<name>.osdi: sha256},
+                        jobs: [{job_id, runner_klt_version, client_klt_version}],
+                        backend: the envelope's resolved-backend block}
+  identity_sha256      sha256 over canonical JSON of {models.files,
+                        osdi_runner_sha256: osdi.digests}; `jobs` and `backend`
+                        are provenance and are not hashed.
+
+`models` is still the SUBMITTING host's closure: those are the bytes the client
+staged, so the #209 before/after check applies to them, and finalization also
+requires the envelope's recorded source hashes (what the job staged) and
+netlist-closure hashes (the deck it ran) to equal the files on disk now -- the
+binding that lets an `--attach` to an older job publish a record.
+
 CLI:
   env_identity.py capture --pdk-root R --pdk P --pin sim/pdk.json --record-id ID
                           --ngspice ngspice-46 --model cornerMOSlv.lib ... --out F
   env_identity.py verify  --sidecar F --pin sim/pdk.json [--record-id ID]
   env_identity.py compare --before F --pdk-root R --pdk P --pin sim/pdk.json
                           --ngspice ngspice-46 [--model cornerMOSlv.lib ...]
+  env_identity.py capture-staged --pdk-root R --pdk P --pin sim/pdk.json
+                          --record-id ID [--model cornerMOSlv.lib ...] --out F
+  env_identity.py finalize-batch --before F --envelope E --pdk-root R --pdk P
+                          --pin sim/pdk.json --record-id ID --repo-root ROOT --out F
 """
 
 from __future__ import annotations
@@ -46,6 +72,7 @@ import sys
 from pathlib import Path
 
 SCHEMA = "sg13g2-opamp/env-identity/1"
+SCHEMA_RUNNER = "sg13g2-opamp/env-identity/2"
 SIDECAR_SUFFIX = ".env.json"
 MODELS_SUBDIR = "libs.tech/ngspice/models"
 OSDI_MANIFEST_REL = "libs.tech/ngspice/osdi/.build-manifest"
@@ -54,6 +81,9 @@ OSDI_DIR_REL = "libs.tech/ngspice/osdi"
 # MANIFEST_SCHEMA); test_env_identity.py asserts the two agree (#218).
 OSDI_MANIFEST_SCHEMA = "1"
 REQUIRED_OSDI_MODELS = ("psp103", "psp103_nqs", "r3_cmc", "mosvar")
+# The same four models as the runner names them: the OSDI file basenames.
+REQUIRED_OSDI_FILES = tuple(f"{m}.osdi" for m in REQUIRED_OSDI_MODELS)
+OSDI_SOURCE_RUNNER = "runner"
 DEFAULT_MODELS = ("cornerMOSlv.lib", "cornerCAP.lib", "cornerRES.lib")
 _DIRECTIVE_RE = re.compile(r'^\s*\.(lib|include|inc)\s+(?:"([^"]+)"|\'([^\']+)\'|(\S+))(\s+\S+)?', re.IGNORECASE)
 _SHA_RE = re.compile(r"^[0-9a-f]{64}$")
@@ -73,11 +103,20 @@ def canonical_json(obj) -> str:
 
 
 def identity_of(models_files: list, osdi: dict) -> str:
-    """The identity digest: model closure bytes + OSDI build manifest. No paths outside the PDK root."""
+    """The identity digest: model closure bytes + the OSDI identity. No paths outside the PDK root.
+
+    Schema 1 binds the build manifest's digest (`osdi_manifest_sha256`); a
+    runner-identity sidecar binds the canonical {basename: sha256} map the
+    fleet runner reported (`osdi_runner_sha256`). The two keys differ, so a
+    manifest identity can never be confused with a runner one, and the schema 1
+    payload -- hence every committed sidecar's digest -- is unchanged."""
     payload = {
         "models": [[f["path"], f["sha256"]] for f in sorted(models_files, key=lambda f: f["path"])],
-        "osdi_manifest_sha256": osdi.get("manifest_sha256"),
     }
+    if isinstance(osdi, dict) and osdi.get("source") == OSDI_SOURCE_RUNNER:
+        payload["osdi_runner_sha256"] = {name: osdi["digests"][name] for name in sorted(osdi["digests"])}
+    else:
+        payload["osdi_manifest_sha256"] = osdi.get("manifest_sha256")
     return sha256_bytes(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8"))
 
 
@@ -153,6 +192,25 @@ def _osdi(sidecar: dict, key: str):
     return value.get(key) if isinstance(value, dict) else None
 
 
+def _closure_errors(before: dict, after: dict) -> list[str]:
+    """Closure drift between two captures: files removed, added, or re-hashed,
+    and a changed `unresolved` list (#209). Shared by the local-run compare and
+    the batch-run compare_staged, which both re-resolve the same roots."""
+    errs: list[str] = []
+    was_files, now_files = _closure(before), _closure(after)
+    for path in sorted(set(was_files) - set(now_files)):
+        errs.append(f"model file removed from the closure during the run: {path}")
+    for path in sorted(set(now_files) - set(was_files)):
+        errs.append(f"model file added to the closure during the run: {path}")
+    for path in sorted(set(was_files) & set(now_files)):
+        if was_files[path] != now_files[path]:
+            errs.append(f"model file {path} changed during the run (sha256 {was_files[path]} -> {now_files[path]})")
+    was, now = _models(before).get("unresolved"), _models(after).get("unresolved")
+    if was != now:
+        errs.append(f"model closure unresolved includes changed during the run ({was!r} -> {now!r})")
+    return errs
+
+
 def compare(before: dict, after: dict) -> list[str]:
     """Drift errors between the begin and finalize captures of one run (#209).
 
@@ -178,19 +236,7 @@ def compare(before: dict, after: dict) -> list[str]:
     was, now = _obs(before, "ngspice"), _obs(after, "ngspice")
     if was != now:
         errs.append(f"observed ngspice changed during the run ({was!r} -> {now!r})")
-
-    was_files, now_files = _closure(before), _closure(after)
-    for path in sorted(set(was_files) - set(now_files)):
-        errs.append(f"model file removed from the closure during the run: {path}")
-    for path in sorted(set(now_files) - set(was_files)):
-        errs.append(f"model file added to the closure during the run: {path}")
-    for path in sorted(set(was_files) & set(now_files)):
-        if was_files[path] != now_files[path]:
-            errs.append(f"model file {path} changed during the run (sha256 {was_files[path]} -> {now_files[path]})")
-
-    was, now = _models(before).get("unresolved"), _models(after).get("unresolved")
-    if was != now:
-        errs.append(f"model closure unresolved includes changed during the run ({was!r} -> {now!r})")
+    errs.extend(_closure_errors(before, after))
 
     for key, label in (("manifest_sha256", "OSDI build-manifest sha256"), ("manifest_schema", "OSDI manifest schema")):
         was, now = _osdi(before, key), _osdi(after, key)
@@ -313,34 +359,39 @@ def check_ngspice_version(observed, pin: dict | None, ngspice: str | None = None
     return None
 
 
-def verify(sidecar, pin: dict, record_id: str | None = None, ngspice: str | None = None) -> list[str]:
-    """Explicit provenance errors for a sidecar; empty list means verified and compatible."""
-    if not isinstance(sidecar, dict):
-        return ["sidecar is not a JSON object"]
-    if sidecar.get("schema") != SCHEMA:
-        return [f"sidecar schema is {sidecar.get('schema')!r}, expected {SCHEMA!r}"]
-    errs: list[str] = []
-    cfg, obs = sidecar.get("configured"), sidecar.get("observed")
-    models, osdi = sidecar.get("models"), sidecar.get("osdi")
-    if not isinstance(cfg, dict) or not isinstance(obs, dict) or not isinstance(models, dict) or not isinstance(osdi, dict):
-        return ["sidecar is malformed: configured/observed/models/osdi must all be objects"]
-    files = models.get("files")
-    if not isinstance(files, list) or not files or not all(
+def _files_of(models: dict) -> list | None:
+    """`models.files` when it is a well-formed non-empty [{path, sha256}] list, else None."""
+    files = models.get("files") if isinstance(models, dict) else None
+    well_formed = isinstance(files, list) and files and all(
         isinstance(f, dict) and isinstance(f.get("path"), str) and isinstance(f.get("sha256"), str) and _SHA_RE.match(f["sha256"])
         for f in files
-    ):
-        return ["sidecar is malformed: models.files must be a non-empty list of {path, sha256}"]
+    )
+    return files if well_formed else None
+
+
+def _closure_shape_errors(files: list, models: dict) -> list[str]:
+    errs: list[str] = []
     if any(f["path"].startswith("/") or ".." in Path(f["path"]).parts for f in files):
         errs.append("sidecar model paths must be relative to the PDK install root (host paths cannot define identity)")
     if models.get("unresolved"):
         errs.append(f"model closure has unresolved includes: {models['unresolved']}")
-    if not (isinstance(osdi.get("manifest_sha256"), str) and _SHA_RE.match(osdi["manifest_sha256"])):
-        errs.append("sidecar carries no OSDI build-manifest identity (osdi.manifest_sha256)")
-    if not isinstance(sidecar.get("identity_sha256"), str) or sidecar["identity_sha256"] != identity_of(files, osdi):
-        errs.append("identity_sha256 does not match the recorded model closure and OSDI manifest (tampered or corrupt)")
-    if record_id is not None and sidecar.get("record_id") != record_id:
-        errs.append(f"sidecar is bound to record {sidecar.get('record_id')!r}, not {record_id!r}")
-    # compatibility with the CURRENT configured baseline
+    return errs
+
+
+def _pin_errors(cfg: dict, obs: dict, pin: dict, ngspice: str | None) -> list[str]:
+    """Compatibility with the CURRENT configured baseline: source, release tag,
+    observed release marker and the simulator policy of `sim/pdk.json`."""
+    errs = _configured_release_errors(cfg, obs, pin)
+    ngspice_err = check_ngspice_version(obs.get("ngspice"), pin, ngspice)
+    if ngspice_err:
+        errs.append(ngspice_err)
+    return errs
+
+
+def _configured_release_errors(cfg: dict, obs: dict, pin: dict) -> list[str]:
+    """The configured `source`/`release_tag` and the observed release marker
+    against `sim/pdk.json` -- what a begin capture can already be held to."""
+    errs: list[str] = []
     for key in ("source", "release_tag"):
         if cfg.get(key) != pin.get(key):
             errs.append(f"incompatible: record was run against configured {key} {cfg.get(key)!r}, sim/pdk.json now says {pin.get(key)!r}")
@@ -349,10 +400,267 @@ def verify(sidecar, pin: dict, record_id: str | None = None, ngspice: str | None
         errs.append("sidecar carries no observed release marker (install .fetched-version)")
     elif marker != _release_of(pin.get("release_tag")):
         errs.append(f"incompatible: observed install release {marker!r} is not the configured release {pin.get('release_tag')!r}")
-    ngspice_err = check_ngspice_version(obs.get("ngspice"), pin, ngspice)
-    if ngspice_err:
-        errs.append(ngspice_err)
     return errs
+
+
+def _verify_manifest(sidecar: dict, pin: dict, record_id: str | None, ngspice: str | None) -> list[str]:
+    """Schema 1: the build-manifest identity of a run simulated on this host."""
+    errs: list[str] = []
+    cfg, obs = sidecar.get("configured"), sidecar.get("observed")
+    models, osdi = sidecar.get("models"), sidecar.get("osdi")
+    files = _files_of(models)
+    if files is None:
+        return ["sidecar is malformed: models.files must be a non-empty list of {path, sha256}"]
+    errs.extend(_closure_shape_errors(files, models))
+    if not (isinstance(osdi.get("manifest_sha256"), str) and _SHA_RE.match(osdi["manifest_sha256"])):
+        errs.append("sidecar carries no OSDI build-manifest identity (osdi.manifest_sha256)")
+    if not isinstance(sidecar.get("identity_sha256"), str) or sidecar["identity_sha256"] != identity_of(files, osdi):
+        errs.append("identity_sha256 does not match the recorded model closure and OSDI manifest (tampered or corrupt)")
+    if record_id is not None and sidecar.get("record_id") != record_id:
+        errs.append(f"sidecar is bound to record {sidecar.get('record_id')!r}, not {record_id!r}")
+    errs.extend(_pin_errors(cfg, obs, pin, ngspice))
+    return errs
+
+
+def _verify_runner(sidecar: dict, pin: dict, record_id: str | None, ngspice: str | None) -> list[str]:
+    """Schema 2 (issue #428): the runner-reported OSDI identity of a batch run.
+
+    Exactly one OSDI identity, the runner's: a non-empty `{name: sha256}` map
+    holding every required model, no build-manifest digest beside it, at least
+    one executing job, and an `identity_sha256` over the closure and that map.
+    The simulator is the one the envelope reported for the runner, judged by
+    the same `sim/pdk.json` policy as a local record."""
+    errs: list[str] = []
+    cfg, obs = sidecar.get("configured"), sidecar.get("observed")
+    models, osdi = sidecar.get("models"), sidecar.get("osdi")
+    files = _files_of(models)
+    if files is None:
+        return ["sidecar is malformed: models.files must be a non-empty list of {path, sha256}"]
+    errs.extend(_closure_shape_errors(files, models))
+    digests = osdi.get("digests")
+    if osdi.get("source") != OSDI_SOURCE_RUNNER or not isinstance(digests, dict) or not digests:
+        errs.append("sidecar carries no runner OSDI identity (osdi.source 'runner' with a non-empty osdi.digests map)")
+        digests = None
+    else:
+        if osdi.get("manifest_sha256") is not None:
+            errs.append("sidecar carries a build-manifest identity beside the runner OSDI identity (osdi.manifest_sha256 must be absent)")
+        for name, digest in sorted(digests.items(), key=lambda kv: str(kv[0])):
+            if not isinstance(name, str) or not name or not isinstance(digest, str) or not _SHA_RE.match(digest):
+                errs.append(f"osdi.digests entry {name!r} is not a {{name, sha256}} pair")
+        missing = [name for name in REQUIRED_OSDI_FILES if name not in digests]
+        if missing:
+            errs.append(f"runner OSDI identity lacks {', '.join(missing)}")
+    jobs = osdi.get("jobs")
+    if not isinstance(jobs, list) or not jobs or not all(
+        isinstance(j, dict) and isinstance(j.get("job_id"), str) and j["job_id"] for j in jobs
+    ):
+        errs.append("osdi.jobs must be a non-empty list of executing jobs, each with a job_id")
+    expected = identity_of(files, osdi) if digests is not None else None
+    if not isinstance(sidecar.get("identity_sha256"), str) or expected is None or sidecar["identity_sha256"] != expected:
+        errs.append("identity_sha256 does not match the recorded model closure and runner OSDI digests (tampered or corrupt)")
+    if record_id is not None and sidecar.get("record_id") != record_id:
+        errs.append(f"sidecar is bound to record {sidecar.get('record_id')!r}, not {record_id!r}")
+    errs.extend(_pin_errors(cfg, obs, pin, ngspice))
+    return errs
+
+
+def verify(sidecar, pin: dict, record_id: str | None = None, ngspice: str | None = None) -> list[str]:
+    """Explicit provenance errors for a sidecar; empty list means verified and compatible.
+
+    Schema 1 (build-manifest identity) and schema 2 (runner OSDI identity,
+    issue #428) are verified by their own rules; a sidecar of any other schema
+    is refused. Every sidecar committed before issue #428 is schema 1 and
+    verifies exactly as it did."""
+    if not isinstance(sidecar, dict):
+        return ["sidecar is not a JSON object"]
+    schema = sidecar.get("schema")
+    if schema not in (SCHEMA, SCHEMA_RUNNER):
+        return [f"sidecar schema is {schema!r}, expected {SCHEMA!r} or {SCHEMA_RUNNER!r}"]
+    cfg, obs = sidecar.get("configured"), sidecar.get("observed")
+    models, osdi = sidecar.get("models"), sidecar.get("osdi")
+    if not isinstance(cfg, dict) or not isinstance(obs, dict) or not isinstance(models, dict) or not isinstance(osdi, dict):
+        return ["sidecar is malformed: configured/observed/models/osdi must all be objects"]
+    check = _verify_runner if schema == SCHEMA_RUNNER else _verify_manifest
+    return check(sidecar, pin, record_id, ngspice)
+
+
+# ---------------------------------------------------------- batch runs (#428)
+def _envelope_module():
+    """sim/tools/klt_envelope.py, imported lazily: only the batch lifecycle
+    needs it, so a local-run tree that copies env_identity.py alone still works."""
+    here = str(Path(__file__).resolve().parent)
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    import klt_envelope  # noqa: E402
+    return klt_envelope
+
+
+def capture_staged(pdk_root: Path, pdk: str, pin: dict, record_id: str, models=DEFAULT_MODELS) -> dict:
+    """The begin capture of a BATCH run: the submitting host's SPICE model
+    closure -- the bytes `klt sim` stages for the fleet runner -- with the
+    configured pin and the observed release marker. Needs no `.build-manifest`
+    and no simulator: neither ran on this host. The runner's OSDI digests and
+    its ngspice arrive with the envelope (finalize_batch)."""
+    install = Path(pdk_root) / pdk
+    if not install.is_dir():
+        raise IdentityError(f"no PDK install at {install}")
+    files, unresolved = resolve_closure(install, list(models))
+    if unresolved:
+        raise IdentityError(f"model closure has unresolved includes: {unresolved}")
+    marker_file = install / ".fetched-version"
+    marker = marker_file.read_text(encoding="utf-8").strip() if marker_file.is_file() else None
+    errs = _configured_release_errors({k: pin.get(k) for k in ("source", "release_tag", "variant")}, {"release_marker": marker}, pin)
+    if errs:
+        raise IdentityError("; ".join(errs))
+    return {
+        "schema": SCHEMA_RUNNER,
+        "stage": "begin",
+        "record_id": record_id,
+        "configured": {k: pin.get(k) for k in ("source", "release_tag", "variant")},
+        "observed": {"release_marker": marker},
+        "models": {"roots": sorted(models), "files": files, "unresolved": unresolved},
+    }
+
+
+def compare_staged(before: dict, after: dict) -> list[str]:
+    """Drift between the begin capture of a batch run and a fresh capture of
+    the submitting host: the configured pin, the release marker and the model
+    closure. The OSDI identity is not compared here -- only the envelope
+    carries it."""
+    if not isinstance(before, dict) or not isinstance(after, dict):
+        return ["begin capture is not a JSON object"]
+    errs: list[str] = []
+    for key in ("source", "release_tag", "variant"):
+        was, now = _cfg(before, key), _cfg(after, key)
+        if was != now:
+            errs.append(f"configured {key} changed during the run ({was!r} -> {now!r})")
+    was, now = _obs(before, "release_marker"), _obs(after, "release_marker")
+    if was != now:
+        errs.append(f"observed release marker changed during the run ({was!r} -> {now!r})")
+    errs.extend(_closure_errors(before, after))
+    return errs
+
+
+def _file_sha256(path: Path) -> str:
+    return sha256_bytes(path.read_bytes())
+
+
+def finalize_batch(before: dict, env: dict, pdk_root: Path, pdk: str, pin: dict, repo_root: Path, record_id: str) -> dict:
+    """Build the schema-2 sidecar of a finished BATCH run, or refuse (issue #428).
+
+    `before` is the begin capture (capture_staged) taken before the job was
+    submitted or re-attached; `env` is the `klt sim` envelope it produced.
+    Everything is checked before anything is returned, so a refusal publishes
+    nothing. In order: the envelope must say it ran on the batch backend with
+    an identified ngspice; every executing job must report a complete, agreeing
+    `runner_osdi_preload` (klt_envelope.runner_osdi_digests: a missing, null,
+    empty, malformed, short or disagreeing block refuses); the staged model
+    closure must be self-consistent (runner and worker attestations against
+    the staged bytes); a fresh capture of the submitting host must equal the
+    begin capture; every captured model file must have been staged from these
+    very bytes, per the envelope's recorded source hashes; and the deck the
+    job ran -- its recorded netlist closure -- must be the repo's files as
+    they are now. The last two binds are what let an `--attach` to an older
+    job publish a record: two reads of today's files alone would say nothing
+    about what that job used.
+    """
+    E = _envelope_module()
+    label = "envelope"
+    if not isinstance(before, dict) or before.get("schema") != SCHEMA_RUNNER or before.get("stage") != "begin":
+        raise IdentityError("batch finalization needs a schema-2 begin capture (env_identity.py capture-staged)")
+    if before.get("record_id") != record_id:
+        raise IdentityError(f"begin capture is bound to record {before.get('record_id')!r}, not {record_id!r}")
+    if not isinstance(env, dict):
+        raise IdentityError("envelope is not a JSON object")
+    environment = env.get("environment")
+    if not isinstance(environment, dict):
+        raise IdentityError("envelope has no environment block")
+    backend = environment.get("backend")
+    if not isinstance(backend, dict) or backend.get("resolved") != "batch":
+        raise IdentityError(f"envelope backend is {backend!r}, not a resolved batch run -- runner OSDI identity applies to a batch run only")
+    try:
+        E.check_batch_ngspice(env, label)
+        digests = E.runner_osdi_digests(env, label, REQUIRED_OSDI_FILES)
+        jobs = E.batch_job_identity(env, label)
+        sources = E.check_batch_staged_models(env, label)
+    except E.InputError as exc:
+        raise IdentityError(str(exc)) from exc
+    roots = tuple(_models(before).get("roots") or DEFAULT_MODELS)
+    after = capture_staged(pdk_root, pdk, pin, record_id, roots)
+    errs = compare_staged(before, after)
+    for f in after["models"]["files"]:
+        name = Path(f["path"]).name
+        staged = sources.get(name)
+        if staged is None:
+            errs.append(f"model file {f['path']} was not staged for the batch job")
+        elif staged != f["sha256"]:
+            errs.append(f"model file {f['path']} was staged from different bytes than the captured closure "
+                        f"(staged source sha256 {staged}, captured {f['sha256']})")
+    netlist = env.get("netlist")
+    provenance = env.get("provenance")
+    provenance = provenance if isinstance(provenance, dict) else {}
+    recorded = environment.get("netlist_closure")
+    if not isinstance(netlist, dict) or not isinstance(recorded, list) or not recorded:
+        raise IdentityError("envelope records neither a netlist nor a netlist closure")
+    deck = netlist.get("path")
+    if not isinstance(deck, str) or not deck:
+        raise IdentityError(f"envelope netlist path is {deck!r}")
+    deck_hash = None
+    for entry in recorded:
+        if not isinstance(entry, dict) or entry.get("scope") != "repo":
+            scope = entry.get("scope") if isinstance(entry, dict) else entry
+            raise IdentityError(f"netlist_closure entry of unsupported scope {scope!r} (only repo files can be bound to this checkout)")
+        rel = entry.get("path")
+        if not isinstance(rel, str) or not rel or Path(rel).is_absolute() or ".." in Path(rel).parts:
+            raise IdentityError(f"netlist_closure entry has an unusable path {rel!r}")
+        try:
+            live = _file_sha256(Path(repo_root) / rel)
+        except OSError as exc:
+            errs.append(f"netlist_closure {rel}: not readable in this checkout ({exc.strerror or exc})")
+            continue
+        if entry.get("sha256") != live:
+            errs.append(f"netlist_closure {rel}: the job ran sha256 {entry.get('sha256')}, this checkout's file hashes {live}")
+        if rel == deck:
+            deck_hash = live
+    if deck_hash is None:
+        errs.append(f"netlist.path {deck} is not in the envelope's netlist closure")
+    recorded_input = provenance.get("input") if isinstance(provenance.get("input"), dict) else {}
+    if deck_hash is not None and recorded_input.get("content_hash") != "sha256:" + deck_hash:
+        errs.append(f"the deck the job ran (provenance.input.content_hash {recorded_input.get('content_hash')!r}) "
+                    f"is not this checkout's {deck} (sha256:{deck_hash})")
+    pdk_provenance = provenance.get("pdk") if isinstance(provenance.get("pdk"), dict) else {}
+    if pdk_provenance.get("name") != pdk or pdk_provenance.get("version") != f"fetched:{after['observed']['release_marker']}":
+        errs.append(f"the submitting install the job recorded ({pdk_provenance.get('name')!r} {pdk_provenance.get('version')!r}) "
+                    f"is not {pdk!r} fetched:{after['observed']['release_marker']}")
+    if errs:
+        raise IdentityError("the batch envelope does not match the inputs on this host -- refusing to finalize:\n  " + "\n  ".join(errs))
+    osdi = {"source": OSDI_SOURCE_RUNNER, "digests": digests, "jobs": jobs, "backend": backend}
+    side = {
+        "schema": SCHEMA_RUNNER,
+        "record_id": record_id,
+        "configured": after["configured"],
+        "observed": {"release_marker": after["observed"]["release_marker"],
+                     "ngspice": f"ngspice-{environment['engine_version']}"},
+        "models": after["models"],
+        "osdi": osdi,
+        "identity_sha256": identity_of(after["models"]["files"], osdi),
+    }
+    errs = verify(side, pin, record_id)
+    if errs:
+        raise IdentityError("the batch sidecar does not verify against sim/pdk.json:\n  " + "\n  ".join(errs))
+    return side
+
+
+def _write_new(out: Path, side: dict, what: str) -> int:
+    """Write `side` to `out`, never over an existing file (records are append-only)."""
+    if out.exists():
+        print(f"env_identity: refusing to overwrite {out}", file=sys.stderr)
+        return 1
+    out.write_text(canonical_json(side), encoding="utf-8")
+    identity = side.get("identity_sha256")
+    suffix = f"identity {identity[:12]}" if isinstance(identity, str) else what
+    print(f"env_identity: wrote {out} ({suffix})")
+    return 0
 
 
 def main(argv: list[str]) -> int:
@@ -378,6 +686,22 @@ def main(argv: list[str]) -> int:
     cmp.add_argument("--record-id", default=None)
     cmp.add_argument("--ngspice", required=True)
     cmp.add_argument("--model", action="append", default=None)
+    cs = sub.add_parser("capture-staged")
+    cs.add_argument("--pdk-root", type=Path, required=True)
+    cs.add_argument("--pdk", required=True)
+    cs.add_argument("--pin", type=Path, required=True)
+    cs.add_argument("--record-id", required=True)
+    cs.add_argument("--model", action="append", default=None)
+    cs.add_argument("--out", type=Path, required=True)
+    fb = sub.add_parser("finalize-batch")
+    fb.add_argument("--before", type=Path, required=True)
+    fb.add_argument("--envelope", type=Path, required=True)
+    fb.add_argument("--pdk-root", type=Path, required=True)
+    fb.add_argument("--pdk", required=True)
+    fb.add_argument("--pin", type=Path, required=True)
+    fb.add_argument("--record-id", required=True)
+    fb.add_argument("--repo-root", type=Path, required=True)
+    fb.add_argument("--out", type=Path, required=True)
     a = ap.parse_args(argv)
     try:
         pin = json.loads(a.pin.read_text(encoding="utf-8"))
@@ -388,12 +712,7 @@ def main(argv: list[str]) -> int:
                 for e in errs:
                     print(f"env_identity: {e}", file=sys.stderr)
                 return 1
-            if a.out.exists():
-                print(f"env_identity: refusing to overwrite {a.out}", file=sys.stderr)
-                return 1
-            a.out.write_text(canonical_json(side), encoding="utf-8")
-            print(f"env_identity: wrote {a.out} (identity {side['identity_sha256'][:12]})")
-            return 0
+            return _write_new(a.out, side, "schema 1")
         if a.cmd == "compare":
             before = json.loads(a.before.read_text(encoding="utf-8"))
             if not isinstance(before, dict):
@@ -411,6 +730,14 @@ def main(argv: list[str]) -> int:
                 return 1
             print(f"env_identity: identity unchanged since the run began (identity {after['identity_sha256'][:12]})")
             return 0
+        if a.cmd == "capture-staged":
+            side = capture_staged(a.pdk_root, a.pdk, pin, a.record_id, tuple(a.model or DEFAULT_MODELS))
+            return _write_new(a.out, side, f"staged closure, {len(side['models']['files'])} model files")
+        if a.cmd == "finalize-batch":
+            before = json.loads(a.before.read_text(encoding="utf-8"))
+            env = json.loads(a.envelope.read_text(encoding="utf-8"))
+            side = finalize_batch(before, env, a.pdk_root, a.pdk, pin, a.repo_root, a.record_id)
+            return _write_new(a.out, side, "schema 2")
         errs = verify(json.loads(a.sidecar.read_text(encoding="utf-8")), pin, a.record_id)
     except (OSError, ValueError, IdentityError) as exc:
         print(f"env_identity: {exc}", file=sys.stderr)

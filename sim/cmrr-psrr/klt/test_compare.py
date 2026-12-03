@@ -493,6 +493,7 @@ class RunnerFixture:
         "sim/cmrr-psrr/klt/compare.py",
         "sim/cmrr-psrr/klt/psrr.request.json",
         "sim/tools/klt_run_common.sh",
+        "sim/tools/klt_backend.sh",  # sourced by klt_run_common.sh (#428)
         "sim/tools/klt_envelope.py",
         "sim/record-paths.sh",
         "sim/cmrr-psrr/records/20260921-151815-707b34c.csv",
