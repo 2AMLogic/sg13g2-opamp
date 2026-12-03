@@ -3,13 +3,12 @@
 This work plan reflects GitHub labels at the time shown below. The [roadmap](ROADMAP.md) describes the project's direction.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-03T09:15:19Z (snapshot; compare against live labels)_
+_Generated: 2026-12-03T16:54:29Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
 
 - **#303**: docs: submit DR-0011 for two-key ratification (status flip) *(held: champion merge-risk hold)*
-- **#565**: docs(spec): reconcile PSRR/CMRR evidence citations with the AC-grounded batch record (DR-0014) *(held: champion ratification hold)*
 - **#597**: chore(loom): resync installed Loom to v0.20.78 *(held: champion merge-risk hold)*
 
 ## Very Important
@@ -49,7 +48,7 @@ Human-approved issues (`loom:issue`) ready for implementation — excluding held
 
 Issues currently being built (`loom:building`).
 
-- **#539**: Reconcile spec/target-spec.md §2 PSRR/CMRR prose (and the PSRR bound's basis) with the batch CMRR/PSRR evidence
+_None._
 
 ## PRs Awaiting Review
 
@@ -64,7 +63,6 @@ PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-me
 - **#303**: docs: submit DR-0011 for two-key ratification (status flip) *(held: champion merge-risk hold)*
 - **#333**: docs(DR-0011): revision 5 restates swing as output range, discloses CMRR/gain gaps
 - **#490**: docs: record the open TT tie measurements and replacement procedure
-- **#565**: docs(spec): reconcile PSRR/CMRR evidence citations with the AC-grounded batch record (DR-0014) — closes #539 *(held: champion ratification hold)*
 - **#597**: chore(loom): resync installed Loom to v0.20.78 *(held: champion merge-risk hold)*
 
 ## Proposed
@@ -83,7 +81,6 @@ Issues carrying `loom:curated`.
 - **#435**: Resubmit the 1 MΩ and 1 GΩ TT substrate-tie probes and record the results on PR #431 *(curated)* *(held)*
 - **#502**: Reproduce the input-noise spectrum audit from a batch run *(curated)* *(held)*
 - **#503**: Reproduce the output-swing audit from batch DC sweeps *(curated)* *(held)*
-- **#539**: Reconcile spec/target-spec.md §2 PSRR/CMRR prose (and the PSRR bound's basis) with the batch CMRR/PSRR evidence *(curated)*
 
 ## Proposed (Architect / Hermit)
 
@@ -97,15 +94,15 @@ _None._
 
 | Bucket | Count |
 |------|-------|
-| Operator merge-risk holds | 3 |
+| Operator merge-risk holds | 2 |
 | Very important | 2 |
 | Important | 9 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 1 |
-| In Progress (`loom:building`) | 1 |
+| In Progress (`loom:building`) | 0 |
 | Held, no other bucket | 7 |
 | PRs awaiting review | 0 |
-| Approved PRs awaiting merge | 5 |
-| Curated | 13 |
+| Approved PRs awaiting merge | 4 |
+| Curated | 12 |
 | Architect / Hermit proposals | 1 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->
