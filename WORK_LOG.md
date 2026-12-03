@@ -11,11 +11,13 @@
 
 ### 2026-12-03
 
+- **PR #604**: fix(sim): take a batch record's OSDI identity from the runner's reported digests
 - **PR #565**: docs(spec): reconcile PSRR/CMRR evidence citations with the AC-grounded batch record (DR-0014)
 - **PR #601**: fix: share offset crossing validation and skip invalid coarse points
 - **PR #596**: refactor: split characterization loaders into raw and batch KLT modules
 - **PR #595**: test: skip evidence copies for read-only characterization controls
 - **PR #590**: fix: gate offset MC negative control on all N control draws passing
+- **Issue #428** (closed): sim preflight: on batch-fleet runs take OSDI identity from the runner-reported digests, not a locally built .build-manifest, then write the #325 input-cmr record
 - **Issue #539** (closed): Reconcile spec/target-spec.md §2 PSRR/CMRR prose (and the PSRR bound's basis) with the batch CMRR/PSRR evidence
 - **Issue #600** (closed): Share the input-offset crossing parser between the coarse sweep and Monte Carlo
 - **Issue #594** (closed): Split signoff/characterization/records.py (2,071 lines) into batch-KLT, raw-artifact, and core record modules
