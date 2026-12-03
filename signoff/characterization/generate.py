@@ -35,11 +35,8 @@ import sys
 import tempfile
 from pathlib import Path
 
-# The generator is an eight-module package under signoff/characterization/
-# (issue #355); this file is its CLI entrypoint. `paths` comes first: importing
-# it IS what puts the six shared bench modules on sys.path for every sibling
-# below. HERE/DEFAULT_REPO_ROOT are defined there too, so the repo-root
-# derivation lives in exactly one place.
+# CLI entrypoint for the ten characterization modules. Import `paths` first
+# to make the shared bench modules available to every sibling.
 from paths import DEFAULT_REPO_ROOT, HERE  # noqa: F401
 from common import (
     CollisionError,
@@ -69,13 +66,17 @@ from selection import load_selection
 # sibling that holds its own `from ... import X` binding would not see it.
 # The four names test_generate.py patches (_dt, git_head, _link_no_clobber,
 # _replace_text_atomically) and every caller of them stay in this file.
-from common import KLT_RAW_KINDS, KLT_RAW_REQUIRED_KINDS, OFFSET_KLT_RAW_KINDS  # noqa: F401
+from common import (  # noqa: F401
+    KLT_RAW_KINDS,
+    KLT_RAW_REQUIRED_KINDS,
+    OFFSET_KLT_RAW_KINDS,
+    read_csv_rows,
+)
 from defchecks import (  # noqa: F401
     _cell_problem,
     _check_cmrr_linear,
     _check_slew_worse_edge,
 )
-from records import read_csv_rows  # noqa: F401
 from rows import parse_bound_clause  # noqa: F401
 
 SELECTION_REL = "signoff/characterization/selection.json"
@@ -90,7 +91,9 @@ GENERATOR_MODULE_RELS = (
     "signoff/characterization/common.py",
     "signoff/characterization/defchecks.py",
     "signoff/characterization/generate.py",
+    "signoff/characterization/klt_records.py",
     "signoff/characterization/paths.py",
+    "signoff/characterization/raw_records.py",
     "signoff/characterization/records.py",
     "signoff/characterization/render.py",
     "signoff/characterization/rows.py",

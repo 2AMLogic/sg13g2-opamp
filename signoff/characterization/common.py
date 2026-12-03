@@ -1,15 +1,14 @@
-"""Generic helpers, and the constants more than one sibling module reads.
+"""Shared constants and helpers for characterization.
 
-Split out of generate.py (issue #355). This is a dependency *leaf* of
-signoff/characterization/: it imports no sibling, and every other module may
-import it. Nothing here knows about records, rows, checks or rendering.
-
-Stdlib only; pure functions.
+This dependency leaf handles hashing, numeric parsing, CSV rows, and pinned
+references to other records and their netlist snapshots.
 """
 
 from __future__ import annotations
 
+import csv
 import hashlib
+import io
 import json
 import re
 from decimal import Decimal, InvalidOperation
@@ -192,6 +191,63 @@ def normalized_netlist_hash(path: Path) -> str:
             continue
         lines.append(line.rstrip())
     return sha256_bytes(("\n".join(lines) + "\n").encode("utf-8"))
+
+
+def read_csv_rows(path: Path) -> tuple[list[str], list[dict]]:
+    text = path.read_text(encoding="utf-8")
+    lines = [line for line in text.splitlines() if line.strip() and not line.lstrip().startswith("#")]
+    reader = csv.DictReader(io.StringIO("\n".join(lines) + "\n"))
+    header = list(reader.fieldnames or [])
+    return header, list(reader)
+
+
+def _load_referenced_record_csv(repo: Path, records: dict, ref_key: str, issues: list, *,
+                                missing, pin, parse, no_record: str | None = None
+                                ) -> tuple[dict, str | None, list[dict] | None]:
+    """Look up a referenced record in `records`, verify its pinned CSV, and parse
+    its rows via `read_csv_rows`. Each caller keeps its own published wording
+    through `missing(csv)`, `pin(csv)` and `parse(csv, exc)`, which return the
+    issue text. `no_record`, when given, is the issue for an unselected record
+    (the call then returns early); otherwise an unselected record reads as one
+    with a missing CSV.
+
+    Returns `(record, csv, rows)`. `rows` is None when the CSV is missing or fails
+    its pin, and `[]` when a pinned CSV cannot be parsed, so the caller's
+    per-point checks still run and publish their diagnostics."""
+    ref = records.get(ref_key)
+    if ref is None and no_record is not None:
+        issues.append(no_record)
+        return {}, None, None
+    ref = ref or {}
+    ref_csv = ref.get("csv")
+    cpath = repo / ref_csv if isinstance(ref_csv, str) else None
+    rows: list[dict] | None = None
+    if cpath is None or not cpath.is_file():
+        issues.append(missing(ref_csv))
+    elif sha256_file(cpath) != ref.get("csv_sha256"):
+        issues.append(pin(ref_csv))
+    else:
+        try:
+            _, rows = read_csv_rows(cpath)
+        except (OSError, UnicodeDecodeError, csv.Error) as exc:
+            issues.append(parse(ref_csv, exc))
+            rows = []
+    return ref, ref_csv, rows
+
+
+def _referenced_snapshot_issue(repo: Path, ref: dict, snap_norm, *, missing, mismatch) -> str | None:
+    """Return the issue text when a referenced record's `netlist_snapshot` is
+    missing (`missing(rel)`) or is not the same circuit as the selected DUT
+    (`mismatch(rel)`); `snap_norm()` yields the DUT's normalized hash (or None
+    to skip the comparison) and is evaluated only once the snapshot exists."""
+    ref_snap_rel = ref.get("netlist_snapshot")
+    ref_snap = repo / ref_snap_rel if isinstance(ref_snap_rel, str) else None
+    if ref_snap is None or not ref_snap.is_file():
+        return missing(ref_snap_rel)
+    expected = snap_norm()
+    if expected is not None and normalized_netlist_hash(ref_snap) != expected:
+        return mismatch(ref_snap_rel)
+    return None
 
 
 def _no_duplicate_keys(pairs):

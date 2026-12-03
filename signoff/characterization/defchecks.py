@@ -4,12 +4,9 @@ Split out of generate.py (issue #355). Each check recomputes a published cell
 from the pinned raw evidence and returns a problem string (or None);
 DEFINITION_CHECKS is the table `records.load_record` dispatches on.
 
-Depends on `common` and `paths` only. Three `klt` helpers that sat inside this
-section physically -- `_validate_klt_raw_selection`, `_klt_corner_ids`,
-`_klt_values` -- and the `_load_klt_population` loader belong to the selection
-and record families and live in `selection.py` / `records.py`; keeping them
-here would make this module depend on `records` and `rows`, which both import
-it. `_check_open_loop_klt` does stay here: it is this table's entry.
+Depends on `common` and `paths` only. For batch KLT evidence, `selection.py`
+validates the selection, `klt_records.py` loads the pinned population, and
+this module checks each point against that population.
 
 Stdlib only; pure functions.
 """
