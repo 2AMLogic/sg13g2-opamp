@@ -4,9 +4,19 @@
 
 ## Archives
 
+- [2026-10](work_log/WORK_LOG_2026-10.md)
 - [2026-09](work_log/WORK_LOG_2026-09.md)
 
 ## Entries
+
+### 2026-12-03
+
+- **PR #596**: refactor: split characterization loaders into raw and batch KLT modules
+- **PR #595**: test: skip evidence copies for read-only characterization controls
+- **PR #590**: fix: gate offset MC negative control on all N control draws passing
+- **Issue #594** (closed): Split signoff/characterization/records.py (2,071 lines) into batch-KLT, raw-artifact, and core record modules
+- **Issue #591** (closed): Use InPlaceEvidence (or no fixture) for 77 read-only and selection-only tests in signoff/characterization/test_generate.py
+- **Issue #588** (closed): Check every offset Monte Carlo control draw before reporting zero spread
 
 ### 2026-12-02
 
@@ -588,9 +598,4 @@
 - **Issue #84** (closed): signoff: bind T1 items 1, 9 and 10 to audited artifacts (klayout-tools#2718 landed)
 - **PR #62**: spec: correct NF and Gain disclosure notes per decision record 0004, Option A
 - **PR #60**: sim: stamped EM inductor model and lossy-inductor variant bench (issue #56, partial: 45-cell run blocked on fleet klt)
-
-### 2026-10-03
-
-- **Issue #71** (closed): Retire the scaffold_smoke fixture: its DRC coverage is a strict subset of opamp_core's, and nothing cites it
-- **PR #81**: Retire scaffold_smoke fixture; relocate DRC-deck negative control
 
