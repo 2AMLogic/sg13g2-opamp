@@ -510,5 +510,157 @@ class TestCompareReports(unittest.TestCase):
         self.assertEqual(E.tool_summary_lines({"row": {"tool": {}}}), [])
 
 
+class TestRunnerOsdigests(unittest.TestCase):
+    """Issue #428: the runner-reported OSDI identity of ONE batch envelope,
+    read against the committed records. The November 24 input-offset envelope
+    is the single-job positive fixture (runner klt 0.9.0 reporting all four
+    digests), the November 25 direct PSRR envelope the sharded one (five
+    fleet[] members), and the November 1 output-swing envelope -- runner klt
+    0.8.0, `runner_osdi_preload: null` -- the negative: an older runner that
+    did not report the bytes it loaded. Nothing here is evidence about the
+    circuits; only the envelope shape is read."""
+
+    REQ = ("psp103.osdi", "psp103_nqs.osdi", "r3_cmc.osdi", "mosvar.osdi")
+    SIM = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+
+    def load(self, *rel):
+        with open(os.path.join(self.SIM, *rel)) as f:
+            return json.load(f)
+
+    def setUp(self):
+        self.single = self.load("input-offset", "klt", "records", "20261124-235819-4314768.cl.sim.json")
+        self.fleet = self.load("cmrr-psrr", "klt", "records", "20261125-011604-02d78dd.direct.sim.json")
+        self.old = self.load("output-swing", "klt", "records", "20261101-010941-b7a1a86.sim.json")
+
+    def refuses(self, env, *needles):
+        with self.assertRaises(E.InputError) as cm:
+            E.runner_osdi_digests(env, "lbl", self.REQ)
+        for n in needles:
+            self.assertIn(n, str(cm.exception))
+        return str(cm.exception)
+
+    def test_single_job_positive_fixture(self):
+        remote = self.single["environment"]["remote"]
+        digests = E.runner_osdi_digests(self.single, "lbl", self.REQ)
+        self.assertEqual(digests, {e["name"]: e["sha256"] for e in remote["runner_osdi_preload"]})
+        self.assertEqual(set(digests), set(self.REQ))
+        # the client-side join corroborates the runner's own array
+        joined = {os.path.basename(e["entry"]): e["sha256"] for e in self.single["environment"]["osdi_preload_runner_resolved"]}
+        self.assertEqual(joined, digests)
+        self.assertEqual(E.batch_job_identity(self.single, "lbl"), [
+            {"job_id": "klt-sim-b835f0793166", "runner_klt_version": "0.9.0",
+             "client_klt_version": "0.9.3.dev5517+g9fff520e45e2"}])
+
+    def test_fleet_positive_fixture(self):
+        members = self.fleet["environment"]["remote"]["fleet"]
+        digests = E.runner_osdi_digests(self.fleet, "lbl", self.REQ)
+        self.assertEqual(len(members), 5)
+        for m in members:
+            self.assertEqual(digests, {e["name"]: e["sha256"] for e in m["runner_osdi_preload"]})
+        jobs = E.batch_job_identity(self.fleet, "lbl")
+        self.assertEqual([j["job_id"] for j in jobs], self.fleet["environment"]["remote"]["job_ids"])
+        self.assertEqual(len(E.executing_jobs(self.fleet, "lbl")), 5)  # the parent is a summary, not a job
+
+    def test_old_runner_without_a_digest_block_is_refused(self):
+        self.refuses(self.old, "no runner_osdi_preload")
+
+    def test_single_job_block_missing_null_empty_short_or_malformed(self):
+        def env(mutate):
+            bad = copy.deepcopy(self.single)
+            mutate(bad["environment"]["remote"])
+            return bad
+
+        def pl(j):
+            return j["runner_osdi_preload"]
+
+        self.refuses(env(lambda j: j.pop("runner_osdi_preload")), "no runner_osdi_preload")
+        self.refuses(env(lambda j: j.__setitem__("runner_osdi_preload", None)), "is null")
+        self.refuses(env(lambda j: j.__setitem__("runner_osdi_preload", [])), "is empty")
+        self.refuses(env(lambda j: j.__setitem__("runner_osdi_preload", "psp103.osdi")), "is empty")
+        self.refuses(env(lambda j: j.__setitem__("runner_osdi_preload", pl(j)[:3])), "lacks r3_cmc.osdi")
+        self.refuses(env(lambda j: j.__setitem__("runner_osdi_preload", pl(j) + [pl(j)[0]])), "duplicate file psp103.osdi")
+        self.refuses(env(lambda j: pl(j)[0].__setitem__("sha256", None)), "psp103.osdi lacks a valid sha256")
+        self.refuses(env(lambda j: pl(j)[0].pop("sha256")), "psp103.osdi lacks a valid sha256")
+        for bad in ("", "abc", "sha256:" + "a" * 64, "A" * 64, 42):
+            with self.subTest(sha256=bad):
+                self.refuses(env(lambda j, bad=bad: j.__setitem__("runner_osdi_preload", [
+                    {**e, "sha256": bad} if e is pl(j)[0] else e for e in pl(j)])),
+                    "psp103.osdi lacks a valid sha256")
+        self.refuses(env(lambda j: j.__setitem__("runner_osdi_preload", [{"name": None, "sha256": None}] + pl(j)[1:])),
+                     "missing file name")
+        self.refuses(env(lambda j: j.pop("job_id")), "without a job_id")
+        self.refuses(env(lambda j: j.__setitem__("job_id", "")), "without a job_id")
+        self.assertEqual(  # the committed fixture itself was never touched
+            self.single["environment"]["remote"]["runner_osdi_preload"][0]["sha256"][:8], "2e4299c4")
+
+    def test_client_side_join_may_only_corroborate(self):
+        def env(mutate):
+            bad = copy.deepcopy(self.single)
+            mutate(bad["environment"])
+            return bad
+
+        def joined(e):
+            return e["osdi_preload_runner_resolved"]
+
+        self.refuses(env(lambda e: joined(e)[0].__setitem__("sha256", "0" * 64)), "disagrees with the executing jobs")
+        self.refuses(env(lambda e: joined(e)[0].__setitem__("sha256", None)), "lacks a valid sha256")
+        self.refuses(env(lambda e: joined(e).append({"entry": "$PDK_ROOT/x/extra.osdi", "index": 4, "reason": "env_var",
+                                                      "sha256": joined(e)[0]["sha256"]})),
+                     "extra.osdi, which no executing job reported")
+        # absent joins are not evidence either way: the runner's own arrays stand alone
+        for drop in (lambda e: e.pop("osdi_preload_runner_resolved"), lambda e: e.__setitem__("osdi_preload_runner_resolved", None)):
+            self.assertEqual(E.runner_osdi_digests(env(drop), "lbl", self.REQ),
+                             {x["name"]: x["sha256"] for x in self.single["environment"]["remote"]["runner_osdi_preload"]})
+
+    def test_one_disagreeing_fleet_member_is_refused_however_complete_the_join(self):
+        def env(mutate):
+            bad = copy.deepcopy(self.fleet)
+            mutate(bad["environment"]["remote"])
+            return bad
+
+        def member(r, i=2):
+            return r["fleet"][i]
+
+        # the join on the parent stays complete and untouched in every case below
+        self.refuses(env(lambda r: member(r)["runner_osdi_preload"][0].__setitem__("sha256", "1" * 64)),
+                     "job klt-sim-f1c3b3f0a277", "psp103.osdi", "differs from job klt-sim-ccf5a4630ca0")
+        self.refuses(env(lambda r: member(r, 4)["runner_osdi_preload"][3].__setitem__("sha256", None)), "r3_cmc.osdi")
+        self.refuses(env(lambda r: member(r).pop("runner_osdi_preload")), "job klt-sim-f1c3b3f0a277", "no runner_osdi_preload")
+        self.refuses(env(lambda r: member(r, 1).__setitem__("runner_osdi_preload", None)), "is null")
+        self.refuses(env(lambda r: member(r, 3).__setitem__("runner_osdi_preload", [])), "is empty")
+        self.refuses(env(lambda r: member(r).__setitem__("runner_osdi_preload", member(r)["runner_osdi_preload"][:3])), "lacks r3_cmc.osdi")
+        self.refuses(env(lambda r: member(r)["runner_osdi_preload"].append(
+            {"name": "extra.osdi", "sha256": "2" * 64})), "extra.osdi", "differs from job klt-sim-ccf5a4630ca0")
+        self.refuses(env(lambda r: member(r).pop("job_id")), "without a job_id")
+        self.refuses(env(lambda r: r["fleet"].clear()), "no executing batch job")
+        self.refuses(env(lambda r: r.pop("fleet")), "without a job_id")  # a parent summary cannot answer for its members
+        self.refuses(env(lambda r: r.__setitem__("fleet", {"job_id": "x"})), "malformed fleet")
+        self.refuses(env(lambda r: r["fleet"].append("not a job")), "malformed batch job entry")
+
+    def test_envelope_without_batch_metadata_is_refused(self):
+        self.refuses({}, "missing batch job metadata")
+        self.refuses({"environment": {"remote": None}}, "missing batch job metadata")
+
+    def test_required_names_come_from_the_caller(self):
+        full = {e["name"]: e["sha256"] for e in self.single["environment"]["remote"]["runner_osdi_preload"]}
+        # the whole reported map is bound, whichever subset the caller requires
+        self.assertEqual(E.runner_osdi_digests(self.single, "lbl", ("psp103.osdi",)), full)
+        with self.assertRaises(E.InputError) as cm:
+            E.runner_osdi_digests(self.single, "lbl", ("psp103.osdi", "hbt.osdi"))
+        self.assertIn("lacks hbt.osdi", str(cm.exception))
+
+    def test_staged_model_closure_of_both_positive_fixtures_is_self_consistent(self):
+        for env in (self.single, self.fleet):
+            sources = E.check_batch_staged_models(env, "lbl")
+            self.assertEqual(len(sources), 14)
+            self.assertEqual(sources["cornerMOSlv.lib"], env["environment"]["models_lib_sha256"])
+        # a worker that attests other staged bytes than the client declares
+        bad = copy.deepcopy(self.single)
+        bad["environment"]["remote"]["worker_environment"]["model_inputs"][0]["sha256"] = "0" * 64
+        with self.assertRaises(E.InputError) as cm:
+            E.check_batch_staged_models(bad, "lbl")
+        self.assertIn("worker models", str(cm.exception))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -262,6 +262,7 @@ class Tree:
 
     def env(self, **extra) -> dict:
         env = dict(os.environ)
+        env.pop("KLT_SIM_BACKEND", None)  # a dispatch worker's host default must not leak into a control (#428)
         env.update(PATH=f"{self.bin}:{env.get('PATH', '/usr/bin:/bin')}",
                    PDK_ROOT=str(self.pdk_root), PDK=PDK, NGSPICE_VERSION=NGSPICE,
                    FAKE_TS=TS, FAKE_SHA=SHA, TMPDIR=str(self.tmp), TAG="x")

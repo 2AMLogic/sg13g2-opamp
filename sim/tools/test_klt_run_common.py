@@ -144,6 +144,9 @@ class Fixture:
 
     def env(self, **extra):
         env = dict(os.environ)
+        # A dispatch worker exports KLT_SIM_BACKEND=batch (the klt_resolve_backend
+        # env tier, #428); a control that does not name it must not inherit it.
+        env.pop("KLT_SIM_BACKEND", None)
         env.update(FAKE_TS=TS, FAKE_SHA=SHA, COMMON=str(COMMON),
                    STUB_KLT=str(self.klt), STUB_KLT_LOG=str(self.log),
                    TMPDIR=str(self.tmp), TAG="x")
@@ -631,6 +634,238 @@ class CapacityWait(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assert_wait(argv, "30")
 
+    def test_env_sourced_batch_request_gets_the_wait(self):
+        # klt resolves $KLT_SIM_BACKEND when neither a flag nor the request
+        # names a backend; the wrapper predicts the same answer (#428).
+        r, argv = self.run_stub({}, KLT_SIM_BACKEND="batch")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assert_wait(argv, "600")
+        r, argv = self.run_stub({"backend": "local"}, KLT_SIM_BACKEND="batch")
+        self.assertEqual(r.returncode, 0, r.stderr)  # the request wins over the environment
+        self.assertNotIn("--wait-for-capacity", argv)
+
+
+# Issue #428: ONE rule (klt_resolve_backend, tools/klt_backend.sh) selects the
+# effective backend -- for the wrapper, before it sources sim/preflight.sh
+# (KLT_RUNNER_IDENTITY: host build manifest or fleet runner as the record's
+# OSDI identity), and for klt_run_request (the capacity wait). klt's own
+# precedence: --backend flag > request "backend" > $KLT_SIM_BACKEND > local.
+DRIVER_SELECT = r"""
+set -euo pipefail
+source "${COMMON}"
+klt_select_backend "$@"
+echo "backend=${KLT_BACKEND} source=${KLT_BACKEND_SOURCE} attach=${KLT_ATTACH} runner=${KLT_RUNNER_IDENTITY}"
+"""
+
+# klt_run_request resolves its own request; the selection the wrapper made
+# before preflight must survive it.
+DRIVER_SELECT_THEN_RUN = r"""
+set -euo pipefail
+source "${COMMON}"
+klt_select_backend req.json --backend batch
+KLT="${STUB_KLT}"
+klt_check_client
+klt_run_request req.json "${STUB_KLT_ARGV_LOG}.out" "${STUB_KLT_ARGV_LOG}.err" --backend local
+echo "after backend=${KLT_BACKEND} source=${KLT_BACKEND_SOURCE} attach=${KLT_ATTACH} runner=${KLT_RUNNER_IDENTITY}"
+"""
+
+# Mimics a bench run.sh with the identity lifecycle preflight.sh provides,
+# stubbed to a log so a test can see WHICH identity source was chosen and
+# which arguments each half received. REFUSE=1 makes the runner finalize exit 4.
+DRIVER_IDENTITY = r"""
+set -euo pipefail
+SCRIPT_DIR="$1"; REPO_ROOT="$2"; SUFFIX="${3:-}"
+SIM_DIR="${REPO_ROOT}/sim"
+date() { echo "${FAKE_TS}"; }
+git() { echo "${FAKE_SHA}"; }
+export NGSPICE_VERSION=stub PDK=pdk PDK_ROOT="${REPO_ROOT}/nopdk"
+# shellcheck source=/dev/null
+source "${COMMON}"
+sg13g2_env_identity_begin() { echo "begin host $#" >> "${IDENTITY_LOG}"; printf '{"stub": "%s"}\n' "$1" > "$2"; }
+sg13g2_env_identity_begin_batch() { echo "begin runner $#" >> "${IDENTITY_LOG}"; printf '{"stub": "%s"}\n' "$1" > "$2"; }
+sg13g2_env_identity_finalize() {
+  echo "finalize host $#" >> "${IDENTITY_LOG}"
+  [[ -e "$3" ]] || sg13g2_publish_noclobber "$2" "$3" || exit 4
+}
+sg13g2_env_identity_finalize_batch() {
+  echo "finalize runner $# ${4##*/}" >> "${IDENTITY_LOG}"
+  [[ -z "${REFUSE:-}" ]] || exit 4
+  [[ -e "$3" ]] || sg13g2_publish_noclobber "$2" "$3" || exit 4
+}
+KLT="${STUB_KLT}"
+klt_check_client
+klt_begin_record stub "${SUFFIX}"
+out="${SCRATCH}/x.sim.json"
+klt_run_request req.json "${out}" "${SCRATCH}/x.stderr"
+klt_validate_envelope "${out}"
+klt_require_complete
+klt_write_envelope "${out}"
+klt_compare_and_finish
+"""
+
+FIELDS = ("backend", "source", "attach", "runner")
+
+
+def _selection(stdout: str) -> dict:
+    """The `backend=... source=... attach=... runner=...` line a driver prints."""
+    (line,) = [l for l in stdout.splitlines() if l.startswith(("after ", "backend="))]
+    got = dict(kv.split("=", 1) for kv in line.split()[-4:])
+    assert tuple(got) == FIELDS, line
+    return got
+
+
+class BackendSelection(unittest.TestCase):
+    def select(self, req_text, extra_args=(), **env):
+        with tempfile.TemporaryDirectory() as d:
+            fx = Fixture(d)
+            fx.driver.write_text(DRIVER_SELECT)
+            req = fx.root / "req.json"
+            req.write_text(req_text)
+            r = subprocess.run(["bash", str(fx.driver), str(req), *extra_args],
+                               env=fx.env(**env), capture_output=True, text=True, timeout=60)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            return _selection(r.stdout)
+
+    def assert_selected(self, got, backend, source, attach="0", runner="0"):
+        self.assertEqual(got, {"backend": backend, "source": source, "attach": attach, "runner": runner})
+
+    def test_local_request_keeps_the_host_identity(self):
+        self.assert_selected(self.select('{"backend": "local"}'), "local", "request")
+        self.assert_selected(self.select('{"backend": "local-parallel"}'), "local-parallel", "request")
+
+    def test_batch_request_takes_the_runner_identity(self):
+        self.assert_selected(self.select('{"backend": "batch"}'), "batch", "request", runner="1")
+
+    def test_nothing_named_is_local(self):
+        for text in ('{}', '{"backend": null}', '{"backend": ""}', 'not json'):
+            with self.subTest(request=text):
+                self.assert_selected(self.select(text), "local", "default")
+
+    def test_host_default_backend_is_consulted_after_the_request(self):
+        self.assert_selected(self.select('{}', KLT_SIM_BACKEND="batch"), "batch", "env", runner="1")
+        self.assert_selected(self.select('{}', KLT_SIM_BACKEND="local-parallel"), "local-parallel", "env")
+        self.assert_selected(self.select('{"backend": "local"}', KLT_SIM_BACKEND="batch"), "local", "request")
+        self.assert_selected(self.select('{"backend": "batch"}', KLT_SIM_BACKEND="local"), "batch", "request", runner="1")
+
+    def test_explicit_flag_overrides_the_request_both_ways(self):
+        self.assert_selected(self.select('{"backend": "batch"}', ["--backend", "local"]), "local", "flag")
+        self.assert_selected(self.select('{"backend": "local"}', ["--backend", "batch"]), "batch", "flag", runner="1")
+        self.assert_selected(self.select('{"backend": "local"}', ["--backend=batch"]), "batch", "flag", runner="1")
+        self.assert_selected(self.select('{"backend": "batch"}', ["--backend", "local"],
+                                         KLT_SIM_BACKEND="batch"), "local", "flag")
+
+    def test_attach_takes_the_runner_identity(self):
+        self.assert_selected(self.select('{"backend": "batch"}', ["--attach", "job-42"]), "batch", "request",
+                             attach="1", runner="1")
+        self.assert_selected(self.select('{"backend": "batch"}', ["--attach=job-42"]), "batch", "request",
+                             attach="1", runner="1")
+        # klt itself refuses --attach on a non-batch backend; the wrapper still knows
+        # such a record could only ever carry runner evidence.
+        self.assert_selected(self.select('{"backend": "local"}', ["--attach", "job-42"]), "local", "request",
+                             attach="1", runner="1")
+
+    def test_only_batch_leaves_the_host(self):
+        self.assert_selected(self.select('{"backend": "batch"}', ["--backend", "remote"]), "remote", "flag")
+
+    def test_run_request_does_not_move_the_selection_the_wrapper_made(self):
+        with tempfile.TemporaryDirectory() as d:
+            fx = Fixture(d)
+            fx.klt.write_text(STUB_KLT_ARGV.replace('echo "stub-klt 0"', 'echo "stub-klt 0.10.0"'))
+            fx.driver.write_text(DRIVER_SELECT_THEN_RUN)
+            (fx.root / "req.json").write_text('{"backend": "batch"}')
+            argvlog = fx.root / "argv.log"
+            r = subprocess.run(["bash", str(fx.driver)], env=fx.env(STUB_KLT_ARGV_LOG=str(argvlog)),
+                               capture_output=True, text=True, timeout=60)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assert_selected(_selection(r.stdout), "batch", "flag", runner="1")  # the wrapper's selection, not this request's
+            self.assertNotIn("--wait-for-capacity", argvlog.read_text().split())  # the request itself ran local
+
+
+class ClientFloor(unittest.TestCase):
+    """klt_check_client refuses, before anything is submitted, a batch-path run
+    whose client predates the runner-OSDI digest lift (klayout-tools v0.10.0)."""
+
+    def check(self, version, runner):
+        with tempfile.TemporaryDirectory() as d:
+            fx = Fixture(d)
+            fx.klt.write_text(STUB_KLT.replace('echo "stub-klt 0"', f'echo "{version}"'))
+            return subprocess.run(
+                ["bash", "-c", 'source "$1"; KLT_RUNNER_IDENTITY="$2"; KLT="${STUB_KLT}"; klt_check_client; echo "client ok: ${KLT_VERSION}"',
+                 "x", str(COMMON), runner],
+                env=fx.env(STUB_KLT=str(fx.klt)), capture_output=True, text=True, timeout=60)
+
+    def test_the_floor_is_the_first_release_with_the_digest_lift(self):
+        text = (TOOLS_DIR / "klt_backend.sh").read_text(encoding="utf-8")
+        self.assertIn('KLT_BATCH_MIN_VERSION="0.10.0"', text)  # v0.10.0, klayout-tools PR #5722
+        self.assertIn("9152898a", text)
+
+    def test_old_client_is_refused_on_the_batch_path_before_any_submission(self):
+        r = self.check("klt 0.9.3.dev5517+g9fff520e45e2", "1")
+        self.assertEqual(r.returncode, 3, r.stderr)
+        for needle in ("klayout-tools v0.10.0", "nothing was submitted", "0.9.3.dev5517", 'KLT="uvx --from klayout-tools==0.10.0 klt"'):
+            self.assertIn(needle, r.stderr)
+
+    def test_client_at_or_above_the_floor_passes(self):
+        for v in ("klt 0.10.0", "klt 0.10.1.dev12+g0b388b67c573", "klt 1.0.0", "klt 0.11.2", "0.10.0"):
+            with self.subTest(v=v):
+                r = self.check(v, "1")
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertIn("client ok", r.stdout)
+
+    def test_unparseable_version_does_not_meet_the_floor(self):
+        for v in ("stub-klt 0", "klt 0.10", "garbage", "klt dev"):
+            with self.subTest(v=v):
+                self.assertEqual(self.check(v, "1").returncode, 3)
+
+    def test_a_local_run_is_not_gated_by_the_client_floor(self):
+        r = self.check("stub-klt 0", "0")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("client ok", r.stdout)
+
+
+class IdentitySource(unittest.TestCase):
+    """Which identity lifecycle the shared record wrapper picks (#428)."""
+
+    def run_identity(self, driver=DRIVER_IDENTITY, **env):
+        with tempfile.TemporaryDirectory() as d:
+            fx = Fixture(d)
+            fx.klt.write_text(STUB_KLT.replace('echo "stub-klt 0"', 'echo "stub-klt 0.10.0"'))
+            fx.driver.write_text(driver)
+            log = fx.root / "identity.log"
+            r = fx.run(TAG="id", IDENTITY_LOG=str(log), **env)
+            return r, (log.read_text().splitlines() if log.exists() else []), sorted(fx.snapshot())
+
+    PUBLISHED = [f"{RID}.compare.json", f"{RID}.env.json", f"{RID}.sim.json"]
+
+    def test_local_run_uses_the_host_build_manifest_lifecycle(self):
+        r, calls, published = self.run_identity(KLT_RUNNER_IDENTITY="0")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(calls, ["begin host 2", "finalize host 3"])
+        self.assertEqual(published, self.PUBLISHED)
+
+    def test_batch_run_uses_the_runner_lifecycle_and_hands_it_the_envelope(self):
+        r, calls, published = self.run_identity(KLT_RUNNER_IDENTITY="1")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(calls, ["begin runner 2", "finalize runner 4 x.sim.json"])
+        self.assertEqual(published, self.PUBLISHED)
+
+    def test_a_refusing_runner_finalize_publishes_nothing(self):
+        r, calls, published = self.run_identity(KLT_RUNNER_IDENTITY="1", REFUSE="1")
+        self.assertEqual(r.returncode, 4, r.stderr)
+        self.assertEqual(calls, ["begin runner 2", "finalize runner 4 x.sim.json"])
+        self.assertEqual(published, [])  # no sidecar, no envelope, no comparison
+
+    def test_unselected_wrapper_defaults_to_the_host_lifecycle(self):
+        r, calls, _ = self.run_identity()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(calls[0], "begin host 2")
+
+    def test_identity_disabled_skips_both_lifecycles(self):
+        driver = DRIVER_IDENTITY.replace('klt_check_client\n', 'klt_check_client\nKLT_IDENTITY=0\n')
+        r, calls, published = self.run_identity(driver, KLT_RUNNER_IDENTITY="1")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(calls, [])
+        self.assertEqual(published, [f"{RID}.compare.json", f"{RID}.sim.json"])
 
 if __name__ == "__main__":
     unittest.main()

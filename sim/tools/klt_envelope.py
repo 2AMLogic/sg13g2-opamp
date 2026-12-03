@@ -282,6 +282,110 @@ def check_batch_model_inputs(cmrr: dict, psrr: dict) -> None:
         _check_same_hashes(left[label], right[label], f"CMRR and PSRR {label}")
 
 
+# --- runner OSDI identity of ONE batch envelope (issue #428) ---
+#
+# A record finalized from a batch run is vouched for by the fleet runner, not
+# by the submitting host: the host's own OSDI build manifest describes binaries
+# the job never loaded. The evidence is each executing job's own
+# `environment.remote(.fleet[]).runner_osdi_preload` -- the runner's `klt sim`
+# hashed the bytes it opened (klayout-tools #5562). The functions below read it
+# strictly, so sim/tools/env_identity.py can bind it into a record's sidecar.
+
+def executing_jobs(env: dict, label: str) -> list[dict]:
+    """The jobs that actually simulated a batch envelope: `environment.remote`
+    for a single job, else every `remote.fleet[]` member -- NOT the fleet's
+    parent, which is only a summary and cannot answer for a member (#428).
+
+    Every job must name itself with a non-empty `job_id`; an empty or
+    malformed fleet, or a job without an id, refuses.
+    """
+    remote = (env.get("environment") or {}).get("remote")
+    if not isinstance(remote, dict):
+        raise InputError(f"{label}: missing batch job metadata")
+    fleet = remote.get("fleet")
+    if fleet is not None and not isinstance(fleet, list):
+        raise InputError(f"{label}: malformed fleet")
+    jobs = [remote] if fleet is None else fleet
+    if not jobs:
+        raise InputError(f"{label}: no executing batch job")
+    for job in jobs:
+        if not isinstance(job, dict):
+            raise InputError(f"{label}: malformed batch job entry")
+        if not isinstance(job.get("job_id"), str) or not job["job_id"]:
+            raise InputError(f"{label}: batch job without a job_id")
+    return jobs
+
+
+def batch_job_identity(env: dict, label: str) -> list[dict]:
+    """`[{job_id, runner_klt_version, client_klt_version}]` per executing job,
+    in the envelope's order; either version is None when the runner did not
+    report it (provenance only -- it is not part of the identity digest)."""
+    executing_jobs(env, label)
+    remote = (env.get("environment") or {}).get("remote")
+    jobs = [remote] if remote.get("fleet") is None else remote["fleet"]
+    return [{"job_id": j["job_id"],
+             "runner_klt_version": j.get("runner_klt_version"),
+             "client_klt_version": j.get("client_klt_version")} for j in jobs]
+
+
+def runner_osdi_digests(env: dict, label: str, required: Sequence[str]) -> Dict[str, str]:
+    """`{basename: sha256}` of the OSDI binaries the runner loaded, or refuse.
+
+    Every executing job must report `runner_osdi_preload` (a missing key, a
+    null and an empty list each refuse with their own message); every entry
+    must carry a well-formed sha256 and a unique name; every name in
+    `required` must be present; and every job must agree -- a fleet member that
+    reports different bytes for any object refuses even when the client-side
+    join (`osdi_preload_runner_resolved[].sha256`) looks complete. That join,
+    when present, is corroborated against the runner's own arrays: it may
+    neither name an object no runner reported nor disagree with one.
+    """
+    required = tuple(required)
+    jobs = executing_jobs(env, label)
+    agreed: Optional[Dict[str, str]] = None
+    first = jobs[0]["job_id"]
+    for job in jobs:
+        job_label = f"{label} job {job['job_id']}"
+        if "runner_osdi_preload" not in job:
+            raise InputError(f"{job_label}: no runner_osdi_preload -- the runner did not report the OSDI bytes it loaded")
+        reported = job["runner_osdi_preload"]
+        if reported is None:
+            raise InputError(f"{job_label}: runner_osdi_preload is null -- the runner did not report the OSDI bytes it loaded")
+        if not isinstance(reported, list) or not reported:
+            raise InputError(f"{job_label}: runner_osdi_preload is empty")
+        hashes = _named_hashes(reported, f"{job_label} runner_osdi_preload")
+        missing = [name for name in required if name not in hashes]
+        if missing:
+            raise InputError(f"{job_label}: runner_osdi_preload lacks {', '.join(missing)}")
+        if agreed is None:
+            agreed = hashes
+            continue
+        for name in sorted(agreed.keys() | hashes.keys()):
+            if agreed.get(name) != hashes.get(name):
+                raise InputError(f"{job_label}: runner OSDI digest for {name} differs from job {first} "
+                                 f"({hashes.get(name)} vs {agreed.get(name)})")
+    assert agreed is not None
+    environment = env.get("environment") or {}
+    joined = environment.get("osdi_preload_runner_resolved")
+    if joined is not None:
+        for name, digest in osdi_hashes(environment, label).items():
+            if name not in agreed:
+                raise InputError(f"{label}: runner-resolved OSDI preload names {name}, which no executing job reported")
+            if agreed[name] != digest:
+                raise InputError(f"{label}: runner-resolved OSDI digest for {name} ({digest}) disagrees with the "
+                                 f"executing jobs ({agreed[name]})")
+    return agreed
+
+
+def check_batch_staged_models(env: dict, label: str) -> Dict[str, str]:
+    """Require the staged SPICE model closure of one batch envelope to be
+    self-consistent -- the deck and section libraries against their staged
+    sources, and every executing job's runner and worker attestation against
+    the staged bytes -- and return `{basename: source_sha256}`: the bytes, as
+    they were on the submitting host, that the client staged (#528)."""
+    return _batch_model_hashes(env, label)["model sources"]
+
+
 def exact_pvt_key(corner: dict) -> Key:
     """Require a nominal KLT corner whose ID agrees with its measured PVT coordinates."""
     supply = corner.get("supply_v") if isinstance(corner, dict) else None
