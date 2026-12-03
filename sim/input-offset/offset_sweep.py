@@ -1,17 +1,13 @@
-"""Per-draw sweep parser for run_offset_mc.sh (stdlib only, no ngspice).
+"""Locate the Vout crossing in deterministic coarse and Monte Carlo sweeps."""
 
-Classifies one draw's `Vid Vout` sweep CSV into (status, reason, vos).
-Malformed numeric tokens, non-finite samples and a non-finite interpolated
-offset are explicit FAIL reasons, never PASS and never an exception, so the
-campaign keeps scanning later draws. Offline tests: test_offset_sweep.py.
-"""
 import math
+import sys
 
 WINDOW = 0.9 * 0.1  # same per-point sanity bound as run_offset_sweep.sh
 
 
-def classify_sweep(sweep_path, target):
-    """Return (status, reason, vos_text) for the sweep file at sweep_path."""
+def find_crossing(sweep_path, target):
+    """Return (unrounded Vid, "") at the unique crossing, or (nan, reason)."""
     vid, vout = [], []
     try:
         with open(sweep_path) as f:
@@ -23,13 +19,13 @@ def classify_sweep(sweep_path, target):
                     vid.append(float(p[0]))
                     vout.append(float(p[1]))
                 except ValueError:
-                    return "FAIL", "malformed_sweep_token", "nan"
+                    return math.nan, "malformed_sweep_token"
     except OSError:
-        vid, vout = [], []
+        return math.nan, "no_sweep_file"
     if not vid:
-        return "FAIL", "no_sweep_file", "nan"
+        return math.nan, "no_sweep_file"
     if not all(math.isfinite(x) for x in vid + vout):
-        return "FAIL", "nonfinite_sweep_data", "nan"
+        return math.nan, "nonfinite_sweep_data"
     crossings = []
     for i in range(1, len(vid)):
         a, b = vout[i - 1] - target, vout[i] - target
@@ -37,9 +33,23 @@ def classify_sweep(sweep_path, target):
             frac = (target - vout[i - 1]) / (vout[i] - vout[i - 1])
             crossings.append(vid[i - 1] + frac * (vid[i] - vid[i - 1]))
     if len(crossings) != 1:
-        return "FAIL", "crossings=%d" % len(crossings), "nan"
+        return math.nan, f"crossings={len(crossings)}"
     if not math.isfinite(crossings[0]):
-        return "FAIL", "nonfinite_offset", "nan"
-    if abs(crossings[0]) >= WINDOW:
+        return math.nan, "nonfinite_offset"
+    return crossings[0], ""
+
+
+def classify_sweep(sweep_path, target):
+    """Return (status, reason, vos_text) for a Monte Carlo draw."""
+    vos, reason = find_crossing(sweep_path, target)
+    if reason:
+        return "FAIL", reason, "nan"
+    if abs(vos) >= WINDOW:
         return "FAIL", "vos_outside_window", "nan"
-    return "PASS", "", "%.9g" % crossings[0]
+    return "PASS", "", f"{vos:.9g}"
+
+
+if __name__ == "__main__":
+    # The deterministic runner grades its fine measurement against WINDOW.
+    vos, reason = find_crossing(sys.argv[1], float(sys.argv[2]))
+    print(f"{vos:.9g}", reason or "ok")

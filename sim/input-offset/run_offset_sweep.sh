@@ -161,38 +161,12 @@ for corner in "${CORNERS[@]}"; do
         continue
       fi
 
-      vos_coarse="$(python3 - "${coarse_csv}" "${vcm}" <<'PYEOF'
-import sys
-# wrdata column layout: one (scale,value) pair per requested vector, in the
-# order requested by the testbench's own wrdata line. The coarse pass
-# requests v(out) alone, so col0 = Vid (v(out)'s own scale) and
-# col1 = v(out). See sim/gm-id-characterization/README.md "wrdata column
-# layout" for this gotcha documented once for the whole tree.
-path, target = sys.argv[1], float(sys.argv[2])
-vid, vout = [], []
-for line in open(path):
-    p = line.split()
-    if len(p) < 2:
-        continue
-    vid.append(float(p[0]))
-    vout.append(float(p[1]))
-crossings = []
-for i in range(1, len(vid)):
-    a, b = vout[i - 1] - target, vout[i] - target
-    if (a <= 0 < b) or (a >= 0 > b):
-        frac = (target - vout[i - 1]) / (vout[i] - vout[i - 1])
-        crossings.append(vid[i - 1] + frac * (vid[i] - vid[i - 1]))
-if len(crossings) != 1:
-    print(f"nan {len(crossings)}")
-else:
-    print(f"{crossings[0]:.9g} 1")
-PYEOF
-)"
-      n_cross_coarse="${vos_coarse##* }"
-      vos_coarse="${vos_coarse%% *}"
-      if [[ "${vos_coarse}" == "nan" ]]; then
-        echo "run_offset_sweep.sh: ANALYSIS FAILED ${point_id} -- coarse sweep has ${n_cross_coarse} Vout=Vcm crossings (expected exactly 1), see ${coarse_csv}" >&2
-        sim_fail_points+=("${point_id}:coarse_crossings=${n_cross_coarse}")
+      # wrdata emits one (scale, value) pair per vector: here (Vid, Vout).
+      coarse_result="$(python3 "${SCRIPT_DIR}/offset_sweep.py" "${coarse_csv}" "${vcm}")"
+      read -r vos_coarse coarse_status <<<"${coarse_result}"
+      if [[ "${coarse_status}" != "ok" ]]; then
+        echo "run_offset_sweep.sh: ANALYSIS FAILED ${point_id} -- coarse ${coarse_status}, see ${coarse_csv}" >&2
+        sim_fail_points+=("${point_id}:coarse_${coarse_status}")
         continue
       fi
 
