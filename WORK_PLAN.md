@@ -3,7 +3,7 @@
 This work plan reflects GitHub labels at the time shown below. The [roadmap](ROADMAP.md) describes the project's direction.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-02T20:43:53Z (snapshot; compare against live labels)_
+_Generated: 2026-12-03T01:13:44Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -11,7 +11,7 @@ Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human 
 - **#303**: docs: submit DR-0011 for two-key ratification (status flip) *(held: champion merge-risk hold)*
 - **#565**: docs(spec): reconcile PSRR/CMRR evidence citations with the AC-grounded batch record (DR-0014) *(held: champion ratification hold)*
 - **#571**: chore(loom): resync installed Loom to v0.20.70 *(held: champion merge-risk hold)*
-- **#585**: chore(loom): resync installed Loom to v0.20.69 *(held: champion merge-risk hold)*
+- **#587**: chore(loom): resync installed Loom to v0.20.69 *(held: champion merge-risk hold)*
 
 ## Very Important
 
@@ -51,6 +51,7 @@ Human-approved issues (`loom:issue`) ready for implementation — excluding held
 Issues currently being built (`loom:building`).
 
 - **#539**: Reconcile spec/target-spec.md §2 PSRR/CMRR prose (and the PSRR bound's basis) with the batch CMRR/PSRR evidence
+- **#588**: Check every offset Monte Carlo control draw before reporting zero spread
 
 ## PRs Awaiting Review
 
@@ -67,7 +68,7 @@ PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-me
 - **#490**: docs: record the open TT tie measurements and replacement procedure
 - **#565**: docs(spec): reconcile PSRR/CMRR evidence citations with the AC-grounded batch record (DR-0014) — closes #539 *(held: champion ratification hold)*
 - **#571**: chore(loom): resync installed Loom to v0.20.70 *(held: champion merge-risk hold)*
-- **#585**: chore(loom): resync installed Loom to v0.20.69 *(held: champion merge-risk hold)*
+- **#587**: chore(loom): resync installed Loom to v0.20.69 *(held: champion merge-risk hold)*
 
 ## Proposed
 
@@ -103,7 +104,7 @@ _None._
 | Very important | 2 |
 | Important | 9 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 1 |
-| In Progress (`loom:building`) | 1 |
+| In Progress (`loom:building`) | 2 |
 | Held, no other bucket | 7 |
 | PRs awaiting review | 0 |
 | Approved PRs awaiting merge | 6 |
