@@ -362,11 +362,11 @@ NEGCTRL_PID="$(point_id_of negctrl mos_tt 27)"
 read -r NEGCTRL_N_DRAWS NEGCTRL_N_PASS NEGCTRL_MIN NEGCTRL_MAX <<< "$(awk -F, -v p="${NEGCTRL_PID}" '
   $1==p { n++; if ($9=="PASS") { np++; v = $11+0; if (np==1 || v<mn) mn=v; if (np==1 || v>mx) mx=v } }
   END { printf "%d %d %.17g %.17g", n+0, np+0, mn, mx }' "${DRAWS_CSV}")"
-if [[ "${NEGCTRL_N_DRAWS}" != "${N}" ]]; then
+if ! [ "${NEGCTRL_N_DRAWS}" -eq "${N}" ]; then
   echo "run_offset_mc.sh: NEGATIVE CONTROL FAILED -- ${NEGCTRL_N_DRAWS} control draws parsed, ${N} required -- cannot confirm zero spread over all ${N} draws. Aborting." >&2
   exit 1
 fi
-if [[ "${NEGCTRL_N_PASS}" != "${N}" ]]; then
+if ! [ "${NEGCTRL_N_PASS}" -eq "${N}" ]; then
   echo "run_offset_mc.sh: NEGATIVE CONTROL FAILED -- ${NEGCTRL_N_PASS} of ${N} control draws PASS;" >&2
   echo "run_offset_mc.sh: a failed draw is unmeasured, not zero spread -- inspect ${DRAWS_CSV}. Aborting." >&2
   exit 1

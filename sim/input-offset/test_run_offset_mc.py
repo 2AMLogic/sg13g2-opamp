@@ -72,14 +72,14 @@ class NegctrlGate(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.n = 0
 
-    def run_block(self, draws_csv, n=300, anchor="0.001"):
+    def run_block(self, draws_csv, n="300", anchor="0.001"):
         self.n += 1
         harness = pathlib.Path(self.tmp.name) / ("harness%d.sh" % self.n)
         harness.write_text(
             "#!/usr/bin/env bash\n"
             "set -euo pipefail\n"
             'VDD="1.20"\n'
-            'N="%d"\n'
+            'N="$1"\n'
             'DRAWS_CSV="%s"\n'
             'DET_ANCHOR_PID="%s"\n'
             'DET_ANCHOR_VOS="%s"\n'
@@ -87,8 +87,8 @@ class NegctrlGate(unittest.TestCase):
             "%s"
             "%s"
             "echo 'negctrl gate returned rc=0'\n"
-            % (n, draws_csv, ANCHOR_PID, anchor, point_id_of(), negctrl_block()))
-        return subprocess.run(["bash", str(harness)], capture_output=True, text=True, timeout=30)
+            % (draws_csv, ANCHOR_PID, anchor, point_id_of(), negctrl_block()))
+        return subprocess.run(["bash", str(harness), n], capture_output=True, text=True, timeout=30)
 
     def write_draws(self, rows):
         self.n += 1
@@ -109,16 +109,19 @@ class NegctrlGate(unittest.TestCase):
 
     def test_committed_control_rows_pass_with_recorded_anchor(self):
         self.assertTrue(COMMITTED_DRAWS.exists(), COMMITTED_DRAWS)
-        res = self.run_block(COMMITTED_DRAWS, n=300, anchor=committed_anchor())
-        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
-        self.assertIn("exactly zero (vos=", res.stdout)
-        self.assertIn(SUCCESS, res.stdout)
-        self.assertIn("negctrl gate returned rc=0", res.stdout)
-        for line in COMMITTED_SANITY.read_text(encoding="utf-8").splitlines():
-            if line.startswith("negctrl_anchor,"):
-                recorded_delta = re.search(r"= (\S+) V, gate", line).group(1)
+        anchor = committed_anchor()
+        sanity = COMMITTED_SANITY.read_text(encoding="utf-8")
+        delta = re.search(r"^negctrl_anchor,.*= (\S+) V, gate", sanity, re.M)
+        self.assertIsNotNone(delta, "missing recorded anchor delta")
+        for n in ("300", "+300"):
+            with self.subTest(n=n):
+                res = self.run_block(COMMITTED_DRAWS, n=n, anchor=anchor)
+                self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+                self.assertIn("exactly zero (vos=", res.stdout)
+                self.assertIn(SUCCESS, res.stdout)
+                self.assertIn("negctrl gate returned rc=0", res.stdout)
                 self.assertIn(" - %s| = %s V (gate 50e-6 V)"
-                              % (committed_anchor(), recorded_delta), res.stdout)
+                              % (anchor, delta.group(1)), res.stdout)
 
     def test_one_failed_draw_of_300_aborts_before_success_report(self):
         rows = [draw(i) for i in range(299)] + [draw(299, status="FAIL")]
