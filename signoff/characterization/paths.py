@@ -65,6 +65,6 @@ import offset_post  # noqa: E402
 
 # The seven hops above each insert at position 0, ahead of this directory. Put
 # this package back in front of them so no shared directory can shadow a
-# sibling module (common.py, defchecks.py, records.py, render.py, rows.py,
-# selection.py) by gaining a file of the same name later.
+# sibling module (common.py, defchecks.py, klt_records.py, raw_records.py,
+# records.py, render.py, rows.py, selection.py) with a file of the same name.
 sys.path.insert(0, str(HERE))
