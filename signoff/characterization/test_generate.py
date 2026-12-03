@@ -3,10 +3,11 @@
 
   python3 -m unittest discover -s signoff/characterization -v
 
-Each control copies only the inputs the committed selection names into a
-throwaway repo tree, perturbs one thing, re-pins where the perturbation is a
-*deliberate* re-selection (so the check under test is reached instead of the
-hash pin), and asserts the verdict that perturbation must produce. Needs no
+Controls that change evidence files copy the selected inputs into a throwaway
+repo tree. Selection-only controls can read committed evidence with a private
+selection file. Each control perturbs one thing, re-pins where the perturbation
+is a *deliberate* re-selection (so the check under test is reached instead of
+the hash pin), and asserts the verdict that perturbation must produce. Needs no
 ngspice and no PDK.
 """
 
@@ -353,8 +354,40 @@ class InPlaceEvidence:
     def save_selection(self) -> None:
         self.selection_path.write_text(json.dumps(self.selection, indent=2, ensure_ascii=False), encoding="utf-8")
 
+    def csv_path(self, key: str) -> Path:
+        return self.root / self.selection["records"][key]["csv"]
+
     def build(self) -> dict:
         return generate.build_content(self.root, self.selection_path)
+
+
+def in_place(test):
+    """Read committed evidence with a private selection."""
+    test.in_place = True
+    return test
+
+
+def no_fixture(test):
+    """Run without allocating an evidence fixture."""
+    test.no_fixture = True
+    return test
+
+
+class EvidenceCase(unittest.TestCase):
+    SUPPORTS_IN_PLACE = True
+
+    def setUp(self) -> None:
+        test = getattr(self, self._testMethodName)
+        if getattr(test, "no_fixture", False):
+            self.fx = None
+        elif self.SUPPORTS_IN_PLACE and getattr(test, "in_place", False):
+            self.fx = InPlaceEvidence()
+        else:
+            self.fx = Fixture()
+
+    def tearDown(self) -> None:
+        if self.fx is not None:
+            self.fx.close()
 
 
 class CommittedEvidence(unittest.TestCase):
@@ -463,14 +496,21 @@ class CommittedEvidence(unittest.TestCase):
         self.assertEqual(rc, 0, out.getvalue())
 
 
-class PdkProvenance(unittest.TestCase):
+class PdkProvenance(EvidenceCase):
     """Issue #191: selected records pin a run-time PDK/model identity sidecar."""
 
     KEY = "input-noise"
 
     def setUp(self) -> None:
-        self.fx = Fixture()
+        super().setUp()
+        if self.fx is None:
+            return
+        self.rec = self.fx.selection["records"][self.KEY]
+        self.side_rel = str(Path(self.rec["csv"]).with_suffix(".env.json"))
+        if isinstance(self.fx, InPlaceEvidence):
+            return
         self.pdk = tempfile.TemporaryDirectory()
+        self.addCleanup(self.pdk.cleanup)
         sys.path.insert(0, str(REPO / "sim" / "tools"))
         import env_identity
         import test_env_identity
@@ -478,13 +518,7 @@ class PdkProvenance(unittest.TestCase):
         self.ei = env_identity
         test_env_identity.make_install(Path(self.pdk.name))
         self.pin = json.loads((self.fx.root / self.fx.selection["pdk_pin"]).read_text(encoding="utf-8"))
-        self.rec = self.fx.selection["records"][self.KEY]
         self.record_id = Path(self.rec["csv"]).stem
-        self.side_rel = str(Path(self.rec["csv"]).with_suffix(".env.json"))
-
-    def tearDown(self) -> None:
-        self.pdk.cleanup()
-        self.fx.close()
 
     def select(self, sidecar: dict | str) -> None:
         path = self.fx.root / self.side_rel
@@ -499,6 +533,7 @@ class PdkProvenance(unittest.TestCase):
     def prov(self, content: dict, key: str | None = None) -> dict:
         return content["sources"][key or self.KEY]["pdk_provenance"]
 
+    @in_place
     def test_committed_records_without_sidecar_are_visibly_legacy(self):
         content = self.fx.build()
         env = content["environment"]["pdk_provenance"]
@@ -569,6 +604,7 @@ class PdkProvenance(unittest.TestCase):
         self.select(side)
         self.assert_provenance_error("observed install release")
 
+    @in_place
     def test_sidecar_pin_must_come_in_pairs(self):
         self.rec["env_sidecar"] = self.side_rel
         self.fx.save_selection()
@@ -581,13 +617,7 @@ class PdkProvenance(unittest.TestCase):
             self.assertEqual(generate.mint(self.fx.root, self.fx.selection_path), 1)
 
 
-class NegativeControls(unittest.TestCase):
-    def setUp(self) -> None:
-        self.fx = Fixture()
-
-    def tearDown(self) -> None:
-        self.fx.close()
-
+class NegativeControls(EvidenceCase):
     def test_fixture_reproduces_committed_verdict(self):
         content = self.fx.build()
         self.assertEqual(content["overall"]["verdict"], "FAIL")
@@ -789,6 +819,7 @@ class NegativeControls(unittest.TestCase):
         self.assertEqual(row["verdict"], "ERROR")
         self.assertTrue(any("cmrr_linear_3sigma" in e for e in row["errors"]))
 
+    @in_place
     def test_bound_must_match_ratified_spec(self):
         row = next(r for r in self.fx.selection["rows"] if r["id"] == "gbw")
         row["bound"]["value"] = "4.5"
@@ -802,26 +833,31 @@ class NegativeControls(unittest.TestCase):
         self.fx.save_selection()
         return rows_by_id(self.fx.build())[rid]
 
+    @in_place
     def test_bound_substring_of_ratified_number_is_error(self):
         row = self._verdict_after("gbw", value="4.7")  # substring of 4.74
         self.assertEqual(row["verdict"], "ERROR")
         self.assertTrue(any("whole numeric token" in e for e in row["errors"]))
 
+    @in_place
     def test_flipped_operator_is_error(self):
         row = self._verdict_after("gbw", op="<=")
         self.assertEqual(row["verdict"], "ERROR")
         self.assertTrue(any("operator" in e for e in row["errors"]))
 
+    @in_place
     def test_conflicting_unit_is_error(self):
         row = self._verdict_after("gbw", unit="kHz")
         self.assertEqual(row["verdict"], "ERROR")
         self.assertTrue(any("unit" in e for e in row["errors"]))
 
+    @no_fixture
     def test_ambiguous_or_unsupported_clause_is_error(self):
         self.assertIsNotNone(generate.parse_bound_clause("no bound here")[1])
         self.assertIsNotNone(generate.parse_bound_clause("\u2265 1 V and \u2264 2 V")[1])
         self.assertIsNotNone(generate.parse_bound_clause("\u2265 5 furlongs")[1])
 
+    @in_place
     def test_valid_clauses_parse_to_selection_bounds(self):
         for r in self.fx.selection["rows"]:
             if r.get("bound"):
@@ -845,6 +881,7 @@ class NegativeControls(unittest.TestCase):
         )
         self.assertEqual(rows_by_id(self.fx.build())["slew_rate"]["verdict"], "ERROR")
 
+    @in_place
     def test_dropping_a_ratified_row_from_selection_is_error(self):
         self.fx.selection["rows"] = [r for r in self.fx.selection["rows"] if r["id"] != "quiescent_current"]
         self.fx.save_selection()
@@ -1064,7 +1101,7 @@ class MintPublication(unittest.TestCase):
         self.assertEqual(generate.check(self.fx.root, self.fx.selection_path, None), 0)
 
 
-class RawAuditCase(unittest.TestCase):
+class RawAuditCase(EvidenceCase):
     """Shared harness for the six raw-audit suites (offset MC statistics,
     CMRR MC statistics, noise, KLT, slew, swing): the `Fixture` lifecycle
     (`setUp`/`tearDown`/`fresh`, keeping this suite's population audit
@@ -1081,12 +1118,9 @@ class RawAuditCase(unittest.TestCase):
     DEFINITION_CHECK: str = ""
 
     def setUp(self) -> None:
-        self.fx = Fixture()
-        if self.KEEP_AUDIT:
+        super().setUp()
+        if isinstance(self.fx, Fixture) and self.KEEP_AUDIT:
             setattr(self.fx, self.KEEP_AUDIT, True)
-
-    def tearDown(self) -> None:
-        self.fx.close()
 
     def fresh(self) -> None:
         self.fx.close()
@@ -1244,16 +1278,19 @@ class PointRawPinControlMixin:
                 path.unlink()
                 self.assert_error(f"point {self.POINT}: missing raw {self.RAW_NOUN} {kind} {rel}")
 
+    @in_place
     def test_missing_point_association_fails(self):
         del self.raw()["files"][self.POINT]
         self.fx.save_selection()
         self.assert_error(f"point {self.POINT}: no pinned raw {self.RAW_NOUN} {self.MISSING_PHRASE}")
 
+    @in_place
     def test_pin_outside_the_grid_fails(self):
         self.raw()["files"]["mos_tt_99C_1.20V"] = self.raw()["files"][self.POINT]
         self.fx.save_selection()
         self.assert_error(f"raw {self.RAW_NOUN} artifacts pinned for 'mos_tt_99C_1.20V', which is outside the expected grid")
 
+    @in_place
     def test_duplicate_assignment_fails(self):
         other = "mos_tt_27C_1.32V"
         self.raw()["files"][other] = json.loads(json.dumps(self.raw()["files"][self.POINT]))
@@ -1261,6 +1298,7 @@ class PointRawPinControlMixin:
         errors = self.assert_error("is pinned twice", "belongs to another point")
         self.assertTrue(any(other in e for e in errors), errors)
 
+    @in_place
     def test_unpinned_artifact_entry_is_rejected(self):
         for kind in self._pin_kinds():
             with self.subTest(kind=kind):
@@ -1274,6 +1312,7 @@ class PointRawPinControlMixin:
                     pin["sha256"] = sha
                     self.fx.save_selection()
 
+    @in_place
     def test_audit_without_pins_is_rejected(self):
         del self.fx.selection["records"][self.RECORD][self.RAW_KEY]
         self.fx.save_selection()
@@ -1291,12 +1330,14 @@ class KltFlatPinControlMixin:
         with self.subTest(kind=kind), self.restore_artifacts(kind) as (path,):
             yield path
 
+    @in_place
     def test_pinned_artifacts_without_their_audit_are_refused(self):
         self.fx.selection["records"][self.RECORD]["definition_checks"] = list(self.NON_AUDIT_CHECKS)
         self.fx.save_selection()
         with self.assertRaisesRegex(generate.SelectionError, f"{self.DEFINITION_CHECK!r} must run"):
             self.fx.build()
 
+    @in_place
     def test_audit_without_pinned_artifacts_is_refused(self):
         del self.fx.selection["records"][self.RECORD][self.RAW_KEY]
         self.fx.save_selection()
@@ -1313,6 +1354,7 @@ class KltFlatPinControlMixin:
             mapping[key] = original
             self.fx.save_selection()
 
+    @in_place
     def test_every_artifact_must_be_pinned(self):
         files = self.raw()["files"]
         for kind in self.REQUIRED_ARTIFACT_KINDS:
@@ -1443,6 +1485,7 @@ class OffsetMcStatistics(RawAuditCase):
     POINT = "mos_ss_mismatch_27C_1.20V"  # any ordinary mismatch point
     NEGCTRL = "mos_tt_negctrl_27C_1.20V"
 
+    @in_place
     def test_baseline_has_no_audit_errors(self):
         content = self.fx.build()
         self.assertEqual(self.errors(content), [])
@@ -1511,24 +1554,28 @@ class OffsetMcStatistics(RawAuditCase):
         errors = self.assert_error(f"point {self.NEGCTRL} fails definition check offset_mc_statistics")
         self.assertFalse(any(self.POINT in e for e in errors), errors)
 
+    @in_place
     def test_draws_file_may_not_be_named_without_its_hash_pin(self):
         del self.fx.selection["records"][self.RECORD]["draws_csv_sha256"]
         self.fx.save_selection()
         with self.assertRaises(generate.SelectionError):
             self.fx.build()
 
+    @in_place
     def test_draws_hash_may_not_be_named_without_its_file(self):
         del self.fx.selection["records"][self.RECORD]["draws_csv"]
         self.fx.save_selection()
         with self.assertRaisesRegex(generate.SelectionError, "draws_csv.*draws_csv_sha256"):
             self.fx.build()
 
+    @in_place
     def test_draws_path_must_be_a_string(self):
         self.fx.selection["records"][self.RECORD]["draws_csv"] = 123
         self.fx.save_selection()
         with self.assertRaisesRegex(generate.SelectionError, "`draws_csv` must be a path string"):
             self.fx.build()
 
+    @in_place
     def test_statistics_check_requires_a_draws_population(self):
         del self.fx.selection["records"][self.RECORD]["draws_csv"]
         del self.fx.selection["records"][self.RECORD]["draws_csv_sha256"]
@@ -1550,6 +1597,7 @@ class CmrrMcStatistics(RawAuditCase):
     def edit_samples(self, transform, pid=None, repin=True) -> None:
         self._edit_pinned_lines(self.entry(pid), transform, repin)
 
+    @in_place
     def test_committed_campaign_reproduces_from_pinned_samples(self):
         content = self.fx.build()
         self.assertEqual(self.errors(content), [])
@@ -1641,6 +1689,7 @@ class CmrrMcStatistics(RawAuditCase):
         (self.fx.root / self.entry()["path"]).unlink()
         self.assert_error(self.POINT, "missing sample file")
 
+    @in_place
     def test_unpinned_grid_point_is_rejected(self):
         del self.fx.selection["records"][self.RECORD]["mc_samples"]["files"][self.POINT]
         self.fx.save_selection()
@@ -1656,6 +1705,7 @@ class CmrrMcStatistics(RawAuditCase):
         self.fx.set_cell("open-loop-ac-floating-inn", self.POINT, "av0_db", "41.5")
         self.assert_error(self.POINT, "av0_db")
 
+    @in_place
     def test_join_keeps_the_provenance_the_summary_was_measured_against(self):
         # The CMRR summary states the Av0 of the superseded inn-floating
         # record; selecting the corrected open-loop record as the primary
@@ -1682,18 +1732,21 @@ class CmrrMcStatistics(RawAuditCase):
         errors = self.assert_error(f"cannot parse Av0 join record {rec['csv']}")
         self.assertTrue(any("no finite Av0 in the joined record" in e for e in errors), errors)
 
+    @in_place
     def test_join_record_must_be_a_selected_record(self):
         self.fx.selection["records"][self.RECORD]["mc_samples"]["av0_join"] = "nope"
         self.fx.save_selection()
         with self.assertRaises(generate.SelectionError):
             self.fx.build()
 
+    @in_place
     def test_sample_file_may_not_be_named_without_its_pin(self):
         del self.entry()["sha256"]
         self.fx.save_selection()
         with self.assertRaises(generate.SelectionError):
             self.fx.build()
 
+    @in_place
     def test_statistics_check_requires_pinned_samples(self):
         del self.fx.selection["records"][self.RECORD]["mc_samples"]
         self.fx.save_selection()
@@ -1877,6 +1930,7 @@ class NoiseRawAudit(PointRawPinControlMixin, RawAuditCase):
 
     # --- committed evidence -------------------------------------------------
 
+    @in_place
     def test_committed_population_audits_offline(self):
         content = self.fx.build()
         self.assertEqual(self.errors(content), [])
@@ -1886,11 +1940,13 @@ class NoiseRawAudit(PointRawPinControlMixin, RawAuditCase):
         self.assertTrue(raw["pins_sha256"].startswith("sha256:"))
         self.assertIn("noise_raw_audit", content["sources"][self.RECORD]["definition_checks"])
 
+    @in_place
     def test_report_exposes_audit_status_and_rule(self):
         content = self.fx.build()
         self.assertIn("Input-noise raw-evidence audit", content["noise_audit_rule"])
         self.assertIn("pinned log+spectrum pairs", generate.render_markdown(generate.make_report(content, "20260101-000000-abcd", self.fx.root)))
 
+    @in_place
     def test_shared_module_reproduces_every_committed_cell(self):
         import noise_post
         for row in generate.read_csv_rows(self.fx.csv_path(self.RECORD))[1]:
@@ -1962,6 +2018,7 @@ class NoiseRawAudit(PointRawPinControlMixin, RawAuditCase):
                 self.fx.set_cell(self.RECORD, self.POINT, column, "abc")
                 self.assert_error(f"[{tag}]")
 
+    @no_fixture
     def test_undefined_quantity_must_serialize_as_nan(self):
         import noise_post
         cell = lambda c, v, **kw: generate._cell_problem("x", c, noise_post.serialize(v), "pinned spectrum", 6, **kw)
@@ -1974,6 +2031,7 @@ class NoiseRawAudit(PointRawPinControlMixin, RawAuditCase):
 
     # --- raw artifact problems (all point-specific) -------------------------
 
+    @in_place
     def test_duplicate_json_key_is_a_selection_error(self):
         text = self.fx.selection_path.read_text(encoding="utf-8")
         needle = f'"{self.POINT}": {{"log"'
@@ -2032,12 +2090,14 @@ class NoiseRawAudit(PointRawPinControlMixin, RawAuditCase):
         self.edit_raw("spectrum", stretch)
         self.assert_error(f"point {self.POINT}: invalid noise spectrum", "grid point 0 is")
 
+    @in_place
     def test_band_must_match_the_documented_band(self):
         self.fx.selection["records"][self.RECORD]["noise_raw"]["band"]["points"] = 41
         self.fx.save_selection()
         with self.assertRaises(generate.SelectionError):
             self.fx.build()
 
+    @no_fixture
     def test_runner_uses_the_shared_module(self):
         runner = (REPO / "sim" / "input-noise" / "run_noise_sweep.sh").read_text(encoding="utf-8")
         self.assertIn("noise_post.py", runner)
@@ -2065,6 +2125,7 @@ class KltRawAudit(KltEnvelopeAuditControlMixin, RawAuditCase):
 
     # --- committed evidence -------------------------------------------------
 
+    @in_place
     def test_committed_evidence_verifies_all_45_points(self):
         content = self.fx.build()
         self.assertEqual(self.errors(content), [])
@@ -2074,6 +2135,7 @@ class KltRawAudit(KltEnvelopeAuditControlMixin, RawAuditCase):
         self.assertEqual((src["valid_points"], src["ngspice"]), (45, "ngspice-46"))
         self.assertEqual(src["pdk_provenance"]["status"], "legacy-unverified")
 
+    @in_place
     def test_corrected_rows_are_graded_from_the_new_record(self):
         rows = rows_by_id(self.fx.build())
         self.assertEqual(rows["dc_gain"]["source"]["record"], self.RECORD)
@@ -2087,6 +2149,7 @@ class KltRawAudit(KltEnvelopeAuditControlMixin, RawAuditCase):
             self.assertEqual((row["verdict"], row["measured_worst"]["point"], row["measured_worst"]["value"]),
                              ("PASS", point, value), rid)
 
+    @in_place
     def test_report_exposes_audit_rule_and_status(self):
         content = self.fx.build()
         self.assertIn("Open-loop `klt sim` raw-evidence audit", content["klt_audit_rule"])
@@ -2102,6 +2165,7 @@ class KltRawAudit(KltEnvelopeAuditControlMixin, RawAuditCase):
 
     # --- selection shape ----------------------------------------------------
 
+    @in_place
     def test_continuity_record_must_be_another_selected_record(self):
         for name in ("nope", self.RECORD):
             with self.subTest(name=name):
@@ -2257,6 +2321,7 @@ class CmrrPsrrKltAudit(KltFlatPinControlMixin, RawAuditCase):
     MISSING_ARTIFACT_LABEL = "batch cmrr-psrr artifact"
     NON_AUDIT_CHECKS = ()
 
+    @in_place
     def test_committed_selection_binds_the_batch_envelopes(self):
         content = self.fx.build()
         self.assertEqual(self.errors(content), [])
@@ -2283,6 +2348,7 @@ class CmrrPsrrKltAudit(KltFlatPinControlMixin, RawAuditCase):
         self.assertEqual(rows["cmrr_systematic"]["verdict"], "PASS")
         self.assertTrue(rows["psrr"]["load"].startswith("CL = 2 pF"), rows["psrr"]["load"])
 
+    @in_place
     def test_cmrr_db_is_the_av0_minus_acm0_difference_in_db(self):
         doc = json.loads((REPO / self.raw()["files"]["cmrr_envelope"]["path"]).read_text(encoding="utf-8"))
         want = self.meas(doc, "av0_db")["value"] - self.meas(doc, "acm0_db")["value"]
@@ -2352,6 +2418,7 @@ class CmrrPsrrKltAudit(KltFlatPinControlMixin, RawAuditCase):
         self.assertEqual(worst["value"], precise)
         self.assertEqual(Decimal(worst["raw_margin"]), Decimal(precise) - Decimal("1.87"))
 
+    @in_place
     def test_harness_record_stays_selected_as_the_control(self):
         self.assertIn("cmrr-psrr-harness", self.fx.selection["records"])
         self.assertEqual(self.raw()["control"], "cmrr-psrr-harness")
@@ -2794,12 +2861,14 @@ class CmrrPsrrKltAudit(KltFlatPinControlMixin, RawAuditCase):
         self.edit_json("cmrr_envelope", lambda d: d["environment"].pop("remote"))
         self.assert_error("no environment.remote batch job")
 
+    @in_place
     def test_control_must_name_another_selected_record(self):
         self.raw()["control"] = self.RECORD
         self.fx.save_selection()
         with self.assertRaises(generate.SelectionError):
             self.fx.build()
 
+    @in_place
     def test_unselected_report_carries_no_cmrr_psrr_rule(self):
         self.fx.selection["records"][self.RECORD].pop("cmrr_psrr_klt")
         self.fx.selection["records"][self.RECORD]["definition_checks"] = []
@@ -2814,6 +2883,7 @@ class OffsetKltAudit(KltEnvelopeAuditControlMixin, RawAuditCase):
     follows from the pinned artifacts (definition check offset_klt_audit,
     the shared offset_post derivation)."""
 
+    SUPPORTS_IN_PLACE = False  # Selecting the batch record rewrites the inventory.
     RECORD = "input-offset"
     POINT = "mos_tt_27C_1.20V"
     RAW_KEY = "offset_klt_raw"
@@ -2827,7 +2897,8 @@ class OffsetKltAudit(KltEnvelopeAuditControlMixin, RawAuditCase):
 
     def setUp(self) -> None:
         super().setUp()
-        self.fx.select_offset_batch_record()
+        if self.fx is not None:
+            self.fx.select_offset_batch_record()
 
     def edit_join_row(self, mutate) -> None:
         """Rewrite (and repin) one row of the joined open-loop record CSV."""
@@ -3129,6 +3200,7 @@ class SlewRawAudit(PointRawPinControlMixin, RawAuditCase):
 
     # --- committed evidence -------------------------------------------------
 
+    @in_place
     def test_committed_population_rederives_offline(self):
         content = self.fx.build()
         self.assertEqual(self.errors(content), [])
@@ -3138,12 +3210,14 @@ class SlewRawAudit(PointRawPinControlMixin, RawAuditCase):
         self.assertEqual(len(content["sources"][self.RECORD]["definition_checks"]), 2)
         self.assertEqual(content["sources"][self.RECORD]["valid_points"], 45)
 
+    @in_place
     def test_report_exposes_audit_rule_and_status(self):
         content = self.fx.build()
         self.assertIn("Slew-rate raw-evidence audit", content["slew_audit_rule"])
         md = generate.render_markdown(generate.make_report(content, "20260101-000000-abcd", self.fx.root))
         self.assertIn("pinned waveform+netlist pairs", md)
 
+    @in_place
     def test_every_committed_cell_is_the_shared_serialization(self):
         for pid in sorted(self.raw()["files"]):
             path = REPO / self.raw()["files"][pid]["tran"]["path"]
@@ -3259,6 +3333,7 @@ class SlewRawAudit(PointRawPinControlMixin, RawAuditCase):
 
     # --- measurement configuration -------------------------------------------
 
+    @in_place
     def test_selection_config_mismatch_is_refused(self):
         for field, value in (("t2_ns", "301"), ("t3_ns", "560"), ("tstop_ns", "900"),
                              ("win_outer_v", "0.2"), ("win_inner_v", "0.05")):
@@ -3273,6 +3348,7 @@ class SlewRawAudit(PointRawPinControlMixin, RawAuditCase):
                     self.raw()["config"][field] = original
                     self.fx.save_selection()
 
+    @in_place
     def test_missing_config_is_refused(self):
         del self.raw()["config"]
         self.fx.save_selection()
@@ -3301,6 +3377,7 @@ class SlewRawAudit(PointRawPinControlMixin, RawAuditCase):
 
     # --- the shared module -----------------------------------------------------
 
+    @no_fixture
     def test_measure_is_nan_without_crossings_and_worst_edge_ignores_one_nan(self):
         t = [i * 1e-9 for i in range(800)]
         m = slew_post.measure(t, [0.6] * 800, 0.6, 0.15, 0.075, 300e-9, 550e-9, 800e-9)
@@ -3311,6 +3388,7 @@ class SlewRawAudit(PointRawPinControlMixin, RawAuditCase):
         self.assertEqual(slew_post.serialize(float("nan")), "nan")
         self.assertEqual(slew_post.serialize(0.1 + 0.2), "0.3")
 
+    @no_fixture
     def test_runner_uses_the_shared_module_and_its_constants(self):
         runner = (REPO / "sim" / "slew-rate" / "run_slew_sweep.sh").read_text(encoding="utf-8")
         self.assertIn("slew_post.py", runner)
@@ -3319,6 +3397,7 @@ class SlewRawAudit(PointRawPinControlMixin, RawAuditCase):
                          ("T3_NS", "t3_ns"), ("TSTOP_NS", "tstop_ns")):
             self.assertIn(f'{var}="{slew_post.CONFIG[key]}"' if var.startswith("WIN") else f"{var}={slew_post.CONFIG[key]}\n", runner)
 
+    @in_place
     def test_cli_matches_the_committed_summary(self):
         row = next(r for r in generate.read_csv_rows(self.fx.csv_path(self.RECORD))[1] if r["point_id"] == self.POINT)
         out = subprocess.run(
@@ -3342,6 +3421,7 @@ class SlewKltAudit(KltEnvelopeAuditControlMixin, RawAuditCase):
     slew_klt_audit. The committed selection still pins the local waveforms;
     these tests select the committed same-DUT envelope in a fixture copy."""
 
+    SUPPORTS_IN_PLACE = False  # Batch setup rewrites the selected slew CSV.
     RECORD = "slew-rate"
     POINT = "mos_tt_27C_1.20V"
     RAW_KEY = "slew_klt"
@@ -3360,6 +3440,8 @@ class SlewKltAudit(KltEnvelopeAuditControlMixin, RawAuditCase):
 
     def setUp(self) -> None:
         super().setUp()
+        if self.fx is None:
+            return
         self.select_pure_batch()
         self.drop_waveform_only_columns()
 
@@ -3433,6 +3515,7 @@ class SlewKltAudit(KltEnvelopeAuditControlMixin, RawAuditCase):
                 self.edit_request_spice(name, old, new)
                 self.assert_error(f"slew request: measurement {name} is")
 
+    @no_fixture
     def test_every_limited_measurement_has_a_pinned_definition(self):
         self.assertLessEqual(set(common.SLEW_KLT_LIMITS), set(common.SLEW_KLT_SPICE))
 
@@ -3516,9 +3599,11 @@ class SlewKltAudit(KltEnvelopeAuditControlMixin, RawAuditCase):
         self.fx.save_selection()
         self.assert_error("ran ngspice-47 but the selected record's prose names ngspice-48")
 
+    @no_fixture
     def test_unselected_report_carries_no_batch_rule(self):
         self.assertNotIn("slew_klt_audit_rule", generate.build_content(REPO, SELECTION))
 
+    @no_fixture
     def test_tolerances_equal_the_compare_script(self):
         sys.path.insert(0, str(REPO / "sim" / "slew-rate" / "klt"))
         import compare  # noqa: E402
@@ -3764,6 +3849,7 @@ class SwingRawAudit(PointRawPinControlMixin, RawAuditCase):
 
     # --- committed evidence -------------------------------------------------
 
+    @in_place
     def test_committed_population_rederives_offline(self):
         content = self.fx.build()
         self.assertEqual(self.errors(content), [])
@@ -3772,6 +3858,7 @@ class SwingRawAudit(PointRawPinControlMixin, RawAuditCase):
         self.assertEqual(content["sources"][self.RECORD]["definition_checks"], ["swing_raw_audit"])
         self.assertEqual(content["sources"][self.RECORD]["valid_points"], 45)
 
+    @in_place
     def test_report_exposes_audit_rule_and_status(self):
         content = self.fx.build()
         self.assertIn("Output-swing raw-evidence audit", content["swing_audit_rule"])
@@ -3779,6 +3866,7 @@ class SwingRawAudit(PointRawPinControlMixin, RawAuditCase):
         self.assertIn("pinned coarse/fine curve+netlist sets", md)
         self.assertIn("swing_post.py", md)
 
+    @in_place
     def test_every_committed_cell_is_the_shared_serialization(self):
         for pid in sorted(self.raw()["files"]):
             coarse, fine, _ = self.recompute(pid)
@@ -3787,6 +3875,7 @@ class SwingRawAudit(PointRawPinControlMixin, RawAuditCase):
             for field, expect in self.recomputed_cells(coarse, fine).items():
                 self.assertEqual(row[field], expect, (pid, field))
 
+    @in_place
     def test_netlist_vdd_and_vcm_cells_follow_the_netlists(self):
         coarse, fine, rc = self.recompute()
         row = next(r for r in generate.read_csv_rows(self.fx.csv_path(self.RECORD))[1]
@@ -3929,6 +4018,7 @@ class SwingRawAudit(PointRawPinControlMixin, RawAuditCase):
 
     # --- measurement configuration -------------------------------------------
 
+    @in_place
     def test_selection_config_mismatch_is_refused(self):
         for field, value in (("coarse_step_v", "490e-6"), ("fine_halfspan_v", "20e-3"),
                              ("fine_step_v", "5e-6"), ("criterion_frac", "0.6"),
@@ -3944,6 +4034,7 @@ class SwingRawAudit(PointRawPinControlMixin, RawAuditCase):
                     self.raw()["config"][field] = original
                     self.fx.save_selection()
 
+    @in_place
     def test_missing_config_is_refused(self):
         del self.raw()["config"]
         self.fx.save_selection()
@@ -3997,6 +4088,7 @@ class SwingRawAudit(PointRawPinControlMixin, RawAuditCase):
 
     # --- the shared module and runner ------------------------------------------
 
+    @no_fixture
     def test_runner_uses_the_shared_module_and_its_constants(self):
         runner = (REPO / "sim" / "output-swing" / "run_swing_sweep.sh").read_text(encoding="utf-8")
         self.assertIn("swing_post.py", runner)
@@ -4007,6 +4099,7 @@ class SwingRawAudit(PointRawPinControlMixin, RawAuditCase):
                          ("FINE_STEP", "fine_step_v"), ("CRITERION_FRAC", "criterion_frac")):
             self.assertIn(f'{var}="{swing_post.CONFIG[key]}"', runner)
 
+    @in_place
     def test_cli_matches_the_committed_summary(self):
         row = next(r for r in generate.read_csv_rows(self.fx.csv_path(self.RECORD))[1]
                    if r["point_id"] == self.POINT)
@@ -4403,6 +4496,7 @@ class SchematicOpenLoopAndVersionPolicy(RawAuditCase):
         self.assertGreater(hit_rows, 0)
         self.assertEqual([e for e in content["errors"] if "rejected by sim/pdk.json" in e], [])
 
+    @in_place
     def test_port_only_op_without_dc_continuity_is_rejected(self):
         del self.raw()["dc_continuity"]
         self.fx.save_selection()
