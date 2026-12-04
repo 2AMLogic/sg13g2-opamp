@@ -3,13 +3,13 @@
 This work plan reflects GitHub labels at the time shown below. The [roadmap](ROADMAP.md) describes the project's direction.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-04T05:38:23Z (snapshot; compare against live labels)_
+_Generated: 2026-12-04T07:27:35Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
 
 - **#303**: docs: submit DR-0011 for two-key ratification (status flip) *(held: champion merge-risk hold)*
-- **#607**: chore(loom): resync installed Loom to v0.20.84 *(held: champion merge-risk hold)*
+- **#609**: chore(loom): resync installed Loom to v0.20.86 *(held: champion merge-risk hold)*
 
 ## Very Important
 
@@ -37,6 +37,7 @@ Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human 
 Human-approved issues (`loom:issue`) ready for implementation — excluding held (`loom:blocked`/`loom:operator`/`loom:frozen`), `loom:building`, and issues with an open linked PR (native admission `OPEN_PR`; listed under Issues with Open PRs).
 
 - **#503**: Reproduce the output-swing audit from batch DC sweeps
+- **#610**: Reuse the committed report in six read-only characterization tests
 
 ## Issues with Open PRs (Not Dispatchable)
 
@@ -63,7 +64,7 @@ PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-me
 - **#303**: docs: submit DR-0011 for two-key ratification (status flip) *(held: champion merge-risk hold)*
 - **#333**: docs(DR-0011): revision 5 restates swing as output range, discloses CMRR/gain gaps
 - **#490**: docs: record the open TT tie measurements and replacement procedure
-- **#607**: chore(loom): resync installed Loom to v0.20.84 *(held: champion merge-risk hold)*
+- **#609**: chore(loom): resync installed Loom to v0.20.86 *(held: champion merge-risk hold)*
 
 ## Proposed
 
@@ -97,7 +98,7 @@ _None._
 | Operator merge-risk holds | 2 |
 | Very important | 2 |
 | Important | 9 |
-| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 1 |
+| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 2 |
 | In Progress (`loom:building`) | 0 |
 | Held, no other bucket | 7 |
 | PRs awaiting review | 0 |
