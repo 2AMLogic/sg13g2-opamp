@@ -11,8 +11,11 @@
 
 ### 2026-12-04
 
+- **PR #618**: refactor(sim): share the output-swing audit cell mapping between batch and signoff
+- **PR #614**: fix(sim): use batch runner identity and klt receipt digest in swing grid
 - **PR #615**: test: reuse committed report in noise, slew, and swing audit checks
 - **PR #613**: chore(loom): resync installed Loom to v0.20.87
+- **Issue #617** (closed): Share the output-swing audit column mapping between batch and signoff
 - **Issue #610** (closed): Reuse the committed report in six read-only characterization tests
 
 ### 2026-12-03
