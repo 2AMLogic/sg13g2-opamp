@@ -479,6 +479,59 @@ class CommittedEvidence(unittest.TestCase):
         self.assertIn("never gates a verdict", rule)
         self.assertTrue(any("#101" in c for c in self.content["caveats"]))
 
+    def test_committed_raw_populations_audit_offline(self):
+        errors = list(self.content["errors"])
+        for row in self.content["rows"]:
+            errors.extend(row["errors"])
+        self.assertEqual(errors, [])
+
+        for bench, raw_key in (
+            ("input-noise", "noise_raw"),
+            ("slew-rate", "slew_raw"),
+            ("output-swing", "swing_raw"),
+        ):
+            with self.subTest(bench=bench):
+                source = self.content["sources"][bench]
+                raw = source[raw_key]
+                self.assertEqual((raw["status"], raw["points"]), ("verified", 45))
+                if bench == "input-noise":
+                    self.assertTrue(raw["pins_sha256"].startswith("sha256:"))
+                    self.assertIn("noise_raw_audit", source["definition_checks"])
+                elif bench == "slew-rate":
+                    self.assertIn("slew_raw_audit", source["definition_checks"])
+                    self.assertEqual(len(source["definition_checks"]), 2)
+                    self.assertEqual(source["valid_points"], 45)
+                else:
+                    self.assertEqual(source["definition_checks"], ["swing_raw_audit"])
+                    self.assertEqual(source["valid_points"], 45)
+
+    def test_report_exposes_raw_audit_rules_and_status(self):
+        md = generate.render_markdown(generate.make_report(self.content, "20260101-000000-abcd", REPO))
+        for bench, rule_key, rule_fragment, md_fragments in (
+            (
+                "input-noise",
+                "noise_audit_rule",
+                "Input-noise raw-evidence audit",
+                ("pinned log+spectrum pairs",),
+            ),
+            (
+                "slew-rate",
+                "slew_audit_rule",
+                "Slew-rate raw-evidence audit",
+                ("pinned waveform+netlist pairs",),
+            ),
+            (
+                "output-swing",
+                "swing_audit_rule",
+                "Output-swing raw-evidence audit",
+                ("pinned coarse/fine curve+netlist sets", "swing_post.py"),
+            ),
+        ):
+            with self.subTest(bench=bench):
+                self.assertIn(rule_fragment, self.content[rule_key])
+                for fragment in md_fragments:
+                    self.assertIn(fragment, md)
+
     def test_reproduction_is_deterministic_apart_from_metadata(self):
         again = generate.build_content(REPO, SELECTION)
         self.assertEqual(generate.canonical_json(self.content), generate.canonical_json(again))
@@ -1931,22 +1984,6 @@ class NoiseRawAudit(PointRawPinControlMixin, RawAuditCase):
     # --- committed evidence -------------------------------------------------
 
     @in_place
-    def test_committed_population_audits_offline(self):
-        content = self.fx.build()
-        self.assertEqual(self.errors(content), [])
-        raw = content["sources"][self.RECORD]["noise_raw"]
-        self.assertEqual(raw["status"], "verified")
-        self.assertEqual(raw["points"], 45)
-        self.assertTrue(raw["pins_sha256"].startswith("sha256:"))
-        self.assertIn("noise_raw_audit", content["sources"][self.RECORD]["definition_checks"])
-
-    @in_place
-    def test_report_exposes_audit_status_and_rule(self):
-        content = self.fx.build()
-        self.assertIn("Input-noise raw-evidence audit", content["noise_audit_rule"])
-        self.assertIn("pinned log+spectrum pairs", generate.render_markdown(generate.make_report(content, "20260101-000000-abcd", self.fx.root)))
-
-    @in_place
     def test_shared_module_reproduces_every_committed_cell(self):
         import noise_post
         for row in generate.read_csv_rows(self.fx.csv_path(self.RECORD))[1]:
@@ -3201,23 +3238,6 @@ class SlewRawAudit(PointRawPinControlMixin, RawAuditCase):
     # --- committed evidence -------------------------------------------------
 
     @in_place
-    def test_committed_population_rederives_offline(self):
-        content = self.fx.build()
-        self.assertEqual(self.errors(content), [])
-        raw = content["sources"][self.RECORD]["slew_raw"]
-        self.assertEqual((raw["status"], raw["points"]), ("verified", 45))
-        self.assertIn("slew_raw_audit", content["sources"][self.RECORD]["definition_checks"])
-        self.assertEqual(len(content["sources"][self.RECORD]["definition_checks"]), 2)
-        self.assertEqual(content["sources"][self.RECORD]["valid_points"], 45)
-
-    @in_place
-    def test_report_exposes_audit_rule_and_status(self):
-        content = self.fx.build()
-        self.assertIn("Slew-rate raw-evidence audit", content["slew_audit_rule"])
-        md = generate.render_markdown(generate.make_report(content, "20260101-000000-abcd", self.fx.root))
-        self.assertIn("pinned waveform+netlist pairs", md)
-
-    @in_place
     def test_every_committed_cell_is_the_shared_serialization(self):
         for pid in sorted(self.raw()["files"]):
             path = REPO / self.raw()["files"][pid]["tran"]["path"]
@@ -3848,23 +3868,6 @@ class SwingRawAudit(PointRawPinControlMixin, RawAuditCase):
         }
 
     # --- committed evidence -------------------------------------------------
-
-    @in_place
-    def test_committed_population_rederives_offline(self):
-        content = self.fx.build()
-        self.assertEqual(self.errors(content), [])
-        raw = content["sources"][self.RECORD]["swing_raw"]
-        self.assertEqual((raw["status"], raw["points"]), ("verified", 45))
-        self.assertEqual(content["sources"][self.RECORD]["definition_checks"], ["swing_raw_audit"])
-        self.assertEqual(content["sources"][self.RECORD]["valid_points"], 45)
-
-    @in_place
-    def test_report_exposes_audit_rule_and_status(self):
-        content = self.fx.build()
-        self.assertIn("Output-swing raw-evidence audit", content["swing_audit_rule"])
-        md = generate.render_markdown(generate.make_report(content, "20260101-000000-abcd", self.fx.root))
-        self.assertIn("pinned coarse/fine curve+netlist sets", md)
-        self.assertIn("swing_post.py", md)
 
     @in_place
     def test_every_committed_cell_is_the_shared_serialization(self):
