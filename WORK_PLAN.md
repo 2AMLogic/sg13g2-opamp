@@ -3,7 +3,7 @@
 This work plan reflects GitHub labels at the time shown below. The [roadmap](ROADMAP.md) describes the project's direction.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-04T07:27:35Z (snapshot; compare against live labels)_
+_Generated: 2026-12-04T09:13:09Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -36,8 +36,7 @@ Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human 
 
 Human-approved issues (`loom:issue`) ready for implementation — excluding held (`loom:blocked`/`loom:operator`/`loom:frozen`), `loom:building`, and issues with an open linked PR (native admission `OPEN_PR`; listed under Issues with Open PRs).
 
-- **#503**: Reproduce the output-swing audit from batch DC sweeps
-- **#610**: Reuse the committed report in six read-only characterization tests
+_None._
 
 ## Issues with Open PRs (Not Dispatchable)
 
@@ -49,7 +48,8 @@ Human-approved issues (`loom:issue`) ready for implementation — excluding held
 
 Issues currently being built (`loom:building`).
 
-_None._
+- **#503**: Reproduce the output-swing audit from batch DC sweeps
+- **#610**: Reuse the committed report in six read-only characterization tests
 
 ## PRs Awaiting Review
 
@@ -98,8 +98,8 @@ _None._
 | Operator merge-risk holds | 2 |
 | Very important | 2 |
 | Important | 9 |
-| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 2 |
-| In Progress (`loom:building`) | 0 |
+| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
+| In Progress (`loom:building`) | 2 |
 | Held, no other bucket | 7 |
 | PRs awaiting review | 0 |
 | Approved PRs awaiting merge | 4 |
