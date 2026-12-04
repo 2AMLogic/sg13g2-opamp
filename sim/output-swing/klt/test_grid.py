@@ -3,6 +3,7 @@ import csv
 import hashlib
 import json
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -12,6 +13,7 @@ from unittest.mock import patch
 import compare
 import grid
 import two_pass
+from batch_fixtures import OSDI
 
 HERE = Path(__file__).resolve().parent
 PID = "mos_tt_27C_1.20V"
@@ -38,6 +40,49 @@ class SwingGrid(unittest.TestCase):
         dut = compare.E.sha256_file(HERE.parent / "netlist-snapshots" / RECORD / grid.DUT.name)
         self.assertEqual(compare.swing_baseline(HERE.parent, dut).stem, RECORD)
         self.assertIsNone(compare.swing_baseline(HERE.parent, "0" * 64))
+
+    def test_grid_mode_selects_batch_runner_identity_before_preflight(self):
+        # A provisioned batch worker has the PDK model files but no host OSDI
+        # .build-manifest and needs no local ngspice (issue #428).
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            pdk_root = root / "pdk"
+            (pdk_root / "ihp-sg13g2" / "libs.tech" / "ngspice").mkdir(parents=True)
+            klt_stub = root / "klt"
+            klt_stub.write_text('#!/usr/bin/env bash\necho "klt ${STUB_KLT_VERSION:-0.10.0}"\n')
+            klt_stub.chmod(0o755)
+            base_env = {
+                "PATH": f"{root}:/usr/bin:/bin",
+                "PDK_ROOT": str(pdk_root),
+                "PDK": "ihp-sg13g2",
+                "KLT": str(klt_stub),
+            }
+            # Grid mode passes preflight without .build-manifest or ngspice and
+            # reaches the interrupted-bundle guard for a nonexistent run id.
+            r = subprocess.run(
+                ["bash", str(HERE / "run.sh"), "grid", "20261204-000000-deadbeef"],
+                env=base_env, capture_output=True, text=True, timeout=30,
+            )
+            self.assertEqual(r.returncode, 3, r.stderr)
+            self.assertNotIn("OSDI models", r.stderr)
+            self.assertIn("need an interrupted bundle", r.stderr)
+
+            # Grid mode enforces the batch client floor (>= 0.10.0) before submit.
+            r_old = subprocess.run(
+                ["bash", str(HERE / "run.sh"), "grid", "20261204-000000-deadbeef"],
+                env={**base_env, "STUB_KLT_VERSION": "0.9.2"},
+                capture_output=True, text=True, timeout=30,
+            )
+            self.assertEqual(r_old.returncode, 3, r_old.stderr)
+            self.assertIn("klayout-tools v0.10.0", r_old.stderr)
+
+            # Nominal (local) mode still demands local OSDI models/manifest.
+            r_nom = subprocess.run(
+                ["bash", str(HERE / "run.sh"), "nominal"],
+                env=base_env, capture_output=True, text=True, timeout=30,
+            )
+            self.assertEqual(r_nom.returncode, 3, r_nom.stderr)
+            self.assertIn("OSDI models missing/stale/unloadable", r_nom.stderr)
 
 
 class ArchivedCurves(unittest.TestCase):
@@ -79,9 +124,10 @@ class ArchivedCurves(unittest.TestCase):
         self.emit("fine")
 
     def submit(self, phase):
-        # klt --submit-only uses the canonical request digest without capacity flags.
+        # klt --submit-only drops an empty `batch: {}` block before hashing.
         req = grid.read(self.bundle / f"{phase}.request.json")
-        digest = hashlib.sha256(json.dumps(req, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+        hashed = {k: v for k, v in req.items() if not (k == "batch" and v == {})}
+        digest = hashlib.sha256(json.dumps(hashed, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
         out = self.bundle / phase
         out.mkdir()
         grid.write(out / "batch-receipt.json", {"job_id": f"{self.bundle.name}-{phase}", "request_sha256": digest})
@@ -89,6 +135,13 @@ class ArchivedCurves(unittest.TestCase):
     def emit(self, phase):
         req = grid.read(self.bundle / f"{phase}.request.json")
         env = grid.read(HERE / "records/20261101-010941-b7a1a86.sim.json")
+        # The archived envelope predates runner OSDI reporting. Give both
+        # fixture jobs the same synthetic runner attestations and resolved list.
+        env["environment"]["remote"]["runner_osdi_preload"] = [
+            {"name": name, "sha256": digest} for name, digest in OSDI.items()
+        ]
+        for item in env["environment"]["osdi_preload_runner_resolved"]:
+            item["sha256"] = OSDI[Path(item["entry"]).name]
         env["environment"]["netlist_sha256"] = compare.E.sha256_file(self.bundle / grid.BENCH)
         for item in env["environment"]["netlist_closure"]:
             retained = self.bundle / item["path"]
@@ -275,6 +328,23 @@ class SwingGridControls(ArchivedCurves):
             with self.assertRaisesRegex(compare.InputError, "submission receipt"):
                 grid.extract(self.bundle, phase)
 
+    def test_submission_job_drops_empty_batch_block_like_klt(self):
+        # klt's receipt_request_sha256 drops an empty `batch: {}` block
+        # (klayout-tools#5194). Verify the on-disk coarse request carries it
+        # and submission_job rejects a receipt hashed with it still present.
+        req = grid.read(self.bundle / "coarse.request.json")
+        self.assertEqual(req["batch"], {})
+        self.assertEqual(grid.submission_job(self.bundle, "coarse"), f"{self.bundle.name}-coarse")
+        with_empty_batch = hashlib.sha256(
+            json.dumps(req, sort_keys=True, separators=(",", ":")).encode()
+        ).hexdigest()
+        receipt_path = self.bundle / "coarse" / "batch-receipt.json"
+        receipt = grid.read(receipt_path)
+        self.assertNotEqual(receipt["request_sha256"], with_empty_batch)
+        grid.write(receipt_path, dict(receipt, request_sha256=with_empty_batch))
+        with self.assertRaisesRegex(compare.InputError, "submission receipt"):
+            grid.submission_job(self.bundle, "coarse")
+
     def test_result_job_and_submit_receipt_are_required(self):
         path = self.bundle / "fine.sim.json"
         envelope = grid.read(path)
@@ -307,6 +377,53 @@ class SwingGridControls(ArchivedCurves):
         evidence = grid.read(self.bundle / f"{PID}_fine.json")
         self.assertEqual(evidence["client_engine_sha256"], "a" * 64)
         self.assertEqual(evidence["worker_version_banner"], banner)
+        self.assertEqual(grid.finish(self.bundle, replay=True), 0)
+
+    def test_off_host_client_digest_is_optional_and_independent_of_worker(self):
+        for phase, client_digest in (("coarse", "c" * 64), ("fine", None)):
+            path = self.bundle / f"{phase}.sim.json"
+            envelope = grid.read(path)
+            env = envelope["environment"]
+            env["client_engine_build"] = {"binary_sha256": client_digest}
+            worker = env["remote"]["worker_environment"]["simulator"]
+            worker["binary_sha256"] = "b" * 64
+            env["engine_build"].update(binary_sha256="b" * 64, version_banner=worker["version_banner"])
+            grid.write(path, envelope)
+        self.assertEqual(grid.finish(self.bundle, grid.ROOT / "fine"), 0)
+        coarse = grid.read(self.bundle / f"{PID}_coarse.json")
+        fine = grid.read(self.bundle / f"{PID}_fine.json")
+        self.assertEqual(coarse["client_engine_sha256"], "c" * 64)
+        self.assertIsNone(fine["client_engine_sha256"])
+        self.assertEqual(grid.finish(self.bundle, replay=True), 0)
+
+        envelope = grid.read(self.bundle / "fine.sim.json")
+        env = envelope["environment"]
+        env["client_engine_build"] = None
+        self.assertIsNone(grid.identity(envelope, self.bundle)["client_engine_sha256"])
+        env["client_engine_build"] = {"binary_sha256": "malformed"}
+        with self.assertRaisesRegex(compare.InputError, "client.*digest"):
+            grid.identity(envelope, self.bundle)
+
+    def test_different_runner_osdi_binaries_refuse_capture_and_replay(self):
+        self.assertEqual(grid.finish(self.bundle, grid.ROOT / "fine"), 0)
+        path = self.bundle / "fine.sim.json"
+        envelope = grid.read(path)
+        env = envelope["environment"]
+        # Both fine manifests attest the same bytes, which differ from coarse.
+        for item in env["remote"]["runner_osdi_preload"]:
+            if item["name"] == "psp103.osdi":
+                item["sha256"] = "d" * 64
+        for item in env["osdi_preload_runner_resolved"]:
+            if Path(item["entry"]).name == "psp103.osdi":
+                item["sha256"] = "d" * 64
+        grid.write(path, envelope)
+        with self.assertRaisesRegex(compare.InputError, "osdi"):
+            grid.finish(self.bundle, replay=True)
+        selection = self.bundle / "selection.json"
+        selection.unlink()
+        with self.assertRaisesRegex(compare.InputError, "osdi"):
+            grid.finish(self.bundle, grid.ROOT / "fine")
+        self.assertFalse(selection.exists())
 
     def test_supporting_field_discrepancy_names_the_field_and_corner(self):
         # Give the fixture its own CSV, preserving the original snapshot and DUT.

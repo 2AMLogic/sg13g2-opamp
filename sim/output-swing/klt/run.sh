@@ -35,18 +35,28 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SIM_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 REPO_ROOT="$(cd "${SIM_DIR}/.." && pwd)"
 
+MODE="${1:-nominal}"
+case "${MODE}" in
+  nominal|grid) ;;
+  *) echo "usage: run.sh [nominal|grid [RUN_ID]]   (default nominal; grid = 45 points on the batch backend)" >&2; exit 3 ;;
+esac
+
+# Settle the backend before preflight so grid mode takes OSDI identity from the
+# batch runner instead of requiring a host build manifest (issue #428).
+# shellcheck source=sim/tools/klt_backend.sh
+source "${SIM_DIR}/tools/klt_backend.sh"
+if [[ "${MODE}" == nominal ]]; then
+  klt_select_backend "${SCRIPT_DIR}/swing.nominal.request.json" --backend local
+else
+  klt_select_backend "${SCRIPT_DIR}/swing.request.json" --backend batch
+fi
+
 # shellcheck source=sim/preflight.sh
 source "${SIM_DIR}/preflight.sh"
 # shellcheck source=sim/tools/klt_run_common.sh
 source "${SIM_DIR}/tools/klt_run_common.sh"
 
 klt_check_client
-
-MODE="${1:-nominal}"
-case "${MODE}" in
-  nominal|grid) ;;
-  *) echo "usage: run.sh [nominal|grid [RUN_ID]]   (default nominal; grid = 45 points on the batch backend)" >&2; exit 3 ;;
-esac
 
 if [[ "${MODE}" != grid || -z "${2:-}" ]]; then
   # shellcheck disable=SC2119 # the optional --no-hint flag belongs to this helper
@@ -129,7 +139,12 @@ for phase in coarse fine; do
   klt_require_complete
   mv "${SCRATCH}/${phase}.sim.json" "${bundle}/${phase}.sim.json"
 done
-sg13g2_env_identity_finalize "${RECORD_ID}" "${bundle}/environment.begin.json" "${bundle}/environment.json"
+cp "${bundle}/environment.begin.json" "${SCRATCH}/${RECORD_ID}.coarse.env.json"
+sg13g2_env_identity_finalize_batch "${RECORD_ID}" "${SCRATCH}/${RECORD_ID}.coarse.env.json" \
+  "${bundle}/environment.coarse.json" "${bundle}/coarse.sim.json"
+cp "${bundle}/environment.begin.json" "${SCRATCH}/${RECORD_ID}.fine.env.json"
+sg13g2_env_identity_finalize_batch "${RECORD_ID}" "${SCRATCH}/${RECORD_ID}.fine.env.json" \
+  "${bundle}/environment.json" "${bundle}/fine.sim.json"
 rc=0
 python3 "${SCRIPT_DIR}/grid.py" finish "${bundle}" "${SCRATCH}/fine" || rc=$?
 case "${rc}" in

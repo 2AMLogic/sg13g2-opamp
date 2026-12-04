@@ -19,7 +19,8 @@ A "pass" is a dict:
   dut_sha256   hash of the simulated circuit (netlist closure)
   bench_sha256 hash of the simulated bench body
   simulator    engine + version string
-  worker_version_banner, ami_id, model_inputs   worker build, image and model hashes
+  worker_version_banner, ami_id   worker build and image
+  model_inputs, runner_osdi_digests   staged model and loaded OSDI hashes by name
   process, temp_c, vdd_v, vcm_v   the PVT key actually simulated
   start, stop, step               the Vid sweep actually run
   vid, vout [, ivdd]              the sampled curves (ivdd: fine pass only)
@@ -27,13 +28,16 @@ A "pass" is a dict:
 """
 from __future__ import annotations
 
-import os
 import re
 import sys
 from decimal import Decimal, InvalidOperation
+from pathlib import Path
 
-sys.path.insert(0, os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")))
+_SWING = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(_SWING))
+sys.path.insert(0, str(_SWING.parent / "tools"))
 import swing_post  # noqa: E402
+from env_identity import REQUIRED_OSDI_FILES  # noqa: E402
 
 # Ratified limits (spec/target-spec.md section 2 [DR-2]); literal numbers, as
 # the native fine measurements carry them. Source of truth: signoff/characterization/
@@ -110,16 +114,20 @@ def _identity(pid, label, p):
         value = p.get(field)
         if not isinstance(value, str) or not value.strip():
             raise PairError(pid, f"{label} pass records no {field}")
-    models = p.get("model_inputs")
-    if not isinstance(models, dict) or not models or not all(
-        isinstance(name, str) and name.strip() and isinstance(digest, str) and re.fullmatch("[0-9a-f]{64}", digest)
-        for name, digest in models.items()
-    ):
-        raise PairError(pid, f"{label} pass records invalid model_inputs")
+    for field in ("model_inputs", "runner_osdi_digests"):
+        models = p.get(field)
+        if not isinstance(models, dict) or not models or not all(
+            isinstance(name, str) and name.strip() and isinstance(digest, str) and re.fullmatch("[0-9a-f]{64}", digest)
+            for name, digest in models.items()
+        ):
+            raise PairError(pid, f"{label} pass records invalid {field}")
+    missing = sorted(set(REQUIRED_OSDI_FILES) - p["runner_osdi_digests"].keys())
+    if missing:
+        raise PairError(pid, f"{label} pass runner_osdi_digests lacks {', '.join(missing)}")
 
 
 def _check_same_worker(pid, label, evidence, reference):
-    for field in ("worker_version_banner", "ami_id", "model_inputs"):
+    for field in ("worker_version_banner", "ami_id", "model_inputs", "runner_osdi_digests"):
         if evidence[field] != reference[field]:
             raise PairError(pid, f"{label} worker differs from the coarse pass at {reference['pid']} on {field}")
 
