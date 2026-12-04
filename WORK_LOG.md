@@ -9,6 +9,12 @@
 
 ## Entries
 
+### 2026-12-04
+
+- **PR #615**: test: reuse committed report in noise, slew, and swing audit checks
+- **PR #613**: chore(loom): resync installed Loom to v0.20.87
+- **Issue #610** (closed): Reuse the committed report in six read-only characterization tests
+
 ### 2026-12-03
 
 - **PR #604**: fix(sim): take a batch record's OSDI identity from the runner's reported digests
