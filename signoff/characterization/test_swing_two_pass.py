@@ -92,6 +92,19 @@ class SwingTwoPassAdmission(unittest.TestCase):
         problem = defchecks._check_swing_raw(row, pop)
         self.assertIn("headroom_hi_v", problem)
 
+    def test_supply_and_common_mode_cells_stay_with_the_reader_and_cite_the_pinned_evidence(self):
+        self.fx.write(PID, *self.good())
+        pop, errors = self.fx.load()
+        self.assertEqual(errors, [])
+        a = TP.T.audit_pair(PID, *self.good())
+        for field in ("vdd_v", "vcm_v"):
+            with self.subTest(field=field):
+                bumped = TP.serialize(float(a["fields"][field]) + 0.05)
+                row = dict(a["fields"], point_id=PID, **{field: bumped})
+                problem = defchecks._check_swing_raw(row, pop)
+                self.assertIn(f"{field} {bumped}", problem)
+                self.assertIn(self.fx.files[PID]["fine"]["path"], problem)
+
     def test_valid_below_limit_span_is_admitted_not_refused(self):
         self.fx.write(PID, *self.good(amp=0.30))
         pop, errors = self.fx.load()
