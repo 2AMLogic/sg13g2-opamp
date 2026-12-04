@@ -314,6 +314,26 @@ def format_fields(m, clip_high, clip_low, av0_db_ac, ivdd_ac, vos_off):
             serialize(m["ivdd_center"]), serialize(ivdd_ac), serialize(m["ivdd_ratio"])]
 
 
+def audit_cells(coarse, fine):
+    """The curve-derived AUDIT_FIELDS cells of one point, as a dict keyed in
+    that tuple's order: the 11 cells after vdd_v/vcm_v, which each consumer
+    (the batch audit in klt/two_pass.py, the signoff reader in
+    signoff/characterization/defchecks.py) compares against its own pinned
+    supply. `coarse` and `fine` are that point's coarse_measure and
+    fine_measure dicts, failure-checked by the caller. Serialized as the
+    producer writes them: op_pass a 0/1 integer, `serialize` otherwise.
+    Pure: validates nothing and mutates nothing."""
+    return {
+        "op_pass": str(fine["op_pass"]),
+        "vout_max_track_v": serialize(fine["vout_max_track"]), "vout_min_track_v": serialize(fine["vout_min_track"]),
+        "headroom_hi_v": serialize(fine["headroom_hi"]), "headroom_lo_v": serialize(fine["headroom_lo"]),
+        "swing_span_v": serialize(fine["span"]),
+        "vout_clip_high_v": serialize(coarse["clip_high"]), "vout_clip_low_v": serialize(coarse["clip_low"]),
+        "vos_crossing_v": serialize(fine["vos_crossing"]), "peak_inc_gain_v_v": serialize(fine["g_pk"]),
+        "ivdd_center_a": serialize(fine["ivdd_center"]),
+    }
+
+
 _POINT = re.compile(r"^\* Point: corner=(\S+) temp_c=(\S+) vdd_v=(\S+) pass=(\S+)$", re.M)
 _SWEEP_COMMENT = re.compile(r"^\* Sweep: Vid from (\S+) V to (\S+) V, step (\S+) V$", re.M)
 _VDD = re.compile(r"^Vdd vdd 0 dc (\S+)$", re.M)

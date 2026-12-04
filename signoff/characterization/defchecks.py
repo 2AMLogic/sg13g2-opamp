@@ -323,20 +323,7 @@ def _check_swing_raw(point: dict, pop: dict | None) -> str | None:
             f"fine analysis failed: {fine['fail']} {where}; no passing measurement exists "
             "from the pinned curves")
         return "; ".join(problems) or None
-    coarse = raw["coarse"]
-    recomputed = {
-        "op_pass": str(fine["op_pass"]),
-        "vout_max_track_v": swing_post.serialize(fine["vout_max_track"]),
-        "vout_min_track_v": swing_post.serialize(fine["vout_min_track"]),
-        "headroom_hi_v": swing_post.serialize(fine["headroom_hi"]),
-        "headroom_lo_v": swing_post.serialize(fine["headroom_lo"]),
-        "swing_span_v": swing_post.serialize(fine["span"]),
-        "vout_clip_high_v": swing_post.serialize(coarse["clip_high"]),
-        "vout_clip_low_v": swing_post.serialize(coarse["clip_low"]),
-        "vos_crossing_v": swing_post.serialize(fine["vos_crossing"]),
-        "peak_inc_gain_v_v": swing_post.serialize(fine["g_pk"]),
-        "ivdd_center_a": swing_post.serialize(fine["ivdd_center"]),
-    }
+    recomputed = swing_post.audit_cells(raw["coarse"], fine)
     for field in swing_post.AUDIT_FIELDS:
         if field in ("vdd_v", "vcm_v"):
             continue  # compared above, against the pinned netlist

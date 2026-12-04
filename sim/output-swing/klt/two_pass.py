@@ -185,16 +185,8 @@ def audit_pair(pid, coarse, fine, criterion=None):
         raise PairError(pid, f"fine sweep: {m['fail']}")
     if m["op_pass"] != 1:
         raise PairError(pid, "per-point sanity rule failed (op_pass=0)")
-    s = swing_post.serialize
-    fields = {
-        "vdd_v": s(fine["vdd_v"]), "vcm_v": s(fine["vcm_v"]), "op_pass": str(m["op_pass"]),
-        "vout_max_track_v": s(m["vout_max_track"]), "vout_min_track_v": s(m["vout_min_track"]),
-        "headroom_hi_v": s(m["headroom_hi"]), "headroom_lo_v": s(m["headroom_lo"]),
-        "swing_span_v": s(m["span"]),
-        "vout_clip_high_v": s(c["clip_high"]), "vout_clip_low_v": s(c["clip_low"]),
-        "vos_crossing_v": s(m["vos_crossing"]), "peak_inc_gain_v_v": s(m["g_pk"]),
-        "ivdd_center_a": s(m["ivdd_center"]),
-    }
+    fields = {"vdd_v": swing_post.serialize(fine["vdd_v"]), "vcm_v": swing_post.serialize(fine["vcm_v"])}
+    fields.update(swing_post.audit_cells(c, m))
     if tuple(fields) != swing_post.AUDIT_FIELDS:
         raise PairError(pid, "audit fields drifted from swing_post.AUDIT_FIELDS")
     verdicts = {name: float(fields[name]) >= lim for name, lim in LIMITS.items()}

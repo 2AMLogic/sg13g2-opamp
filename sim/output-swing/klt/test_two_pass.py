@@ -72,6 +72,11 @@ class TwoPass(unittest.TestCase):
         self.assertTrue(all(a["verdicts"].values()), a["verdicts"])
         self.assertEqual(T.check_summary(PID, a["fields"], a), [])
 
+    def test_supply_and_common_mode_cells_come_from_the_fine_pass(self):
+        a = T.audit_pair(PID, *make_pair(tanh_curve(0.45, 0.003, 0.015)))
+        self.assertEqual([a["fields"][f] for f in ("vdd_v", "vcm_v")], [serialize(VDD), serialize(VCM)])
+        self.assertEqual(list(a["fields"])[:2], ["vdd_v", "vcm_v"])
+
     def test_below_limit_span_is_valid_and_graded_as_failure(self):
         a = T.audit_pair(PID, *make_pair(tanh_curve(0.30, 0.003, 0.015)))
         self.assertTrue(a["valid"])
@@ -234,6 +239,15 @@ class TwoPassNegativeControls(unittest.TestCase):
         real = T.swing_post.fine_measure
         with mock.patch.object(T.swing_post, "fine_measure", lambda *a: dict(real(*a), op_pass=0)):
             with self.assertRaisesRegex(T.PairError, r"per-point sanity rule failed \(op_pass=0\)"):
+                T.audit_pair(PID, coarse, fine)
+
+    def test_drifted_shared_cells_are_refused_by_the_batch_column_order(self):
+        coarse, fine = make_pair(tanh_curve(0.45, 0.003, 0.015))
+        reason = f"point {PID}: audit fields drifted from swing_post.AUDIT_FIELDS"
+        for drifted in ({"op_pass": "1"}, {"vdd_v": "1.2"}, {}):
+            with self.subTest(drifted=drifted), \
+                    mock.patch.object(T.swing_post, "audit_cells", return_value=dict(drifted)), \
+                    self.assertRaisesRegex(T.PairError, reason):
                 T.audit_pair(PID, coarse, fine)
 
     def test_waveform_short_or_non_numeric_row_is_pair_error(self):
