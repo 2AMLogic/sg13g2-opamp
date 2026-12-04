@@ -3,13 +3,13 @@
 This work plan reflects GitHub labels at the time shown below. The [roadmap](ROADMAP.md) describes the project's direction.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-03T22:24:20Z (snapshot; compare against live labels)_
+_Generated: 2026-12-04T05:38:23Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
 
 - **#303**: docs: submit DR-0011 for two-key ratification (status flip) *(held: champion merge-risk hold)*
-- **#603**: chore(loom): resync installed Loom to v0.20.82 *(held: champion merge-risk hold)*
+- **#607**: chore(loom): resync installed Loom to v0.20.84 *(held: champion merge-risk hold)*
 
 ## Very Important
 
@@ -30,12 +30,13 @@ Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human 
 - **#326**: decision: how do the offset-MC and CMRR-mismatch-MC rows follow the drawn-fingering netlist change (#237) *(held)*
 - **#429**: post-layout: attribute the klt 0.9.0 extracted phase-margin miss (ff / 1.32 V / 125 C) and the tt / 1.08 V / 27 C non-convergence, then route #312 to a design or klt follow-up *(held)*
 - **#435**: Resubmit the 1 MΩ and 1 GΩ TT substrate-tie probes and record the results on PR #431 *(held)*
+- **#503**: Reproduce the output-swing audit from batch DC sweeps
 
 ## Ready
 
 Human-approved issues (`loom:issue`) ready for implementation — excluding held (`loom:blocked`/`loom:operator`/`loom:frozen`), `loom:building`, and issues with an open linked PR (native admission `OPEN_PR`; listed under Issues with Open PRs).
 
-_None._
+- **#503**: Reproduce the output-swing audit from batch DC sweeps
 
 ## Issues with Open PRs (Not Dispatchable)
 
@@ -62,7 +63,7 @@ PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-me
 - **#303**: docs: submit DR-0011 for two-key ratification (status flip) *(held: champion merge-risk hold)*
 - **#333**: docs(DR-0011): revision 5 restates swing as output range, discloses CMRR/gain gaps
 - **#490**: docs: record the open TT tie measurements and replacement procedure
-- **#603**: chore(loom): resync installed Loom to v0.20.82 *(held: champion merge-risk hold)*
+- **#607**: chore(loom): resync installed Loom to v0.20.84 *(held: champion merge-risk hold)*
 
 ## Proposed
 
@@ -79,7 +80,7 @@ Issues carrying `loom:curated`.
 - **#429**: post-layout: attribute the klt 0.9.0 extracted phase-margin miss (ff / 1.32 V / 125 C) and the tt / 1.08 V / 27 C non-convergence, then route #312 to a design or klt follow-up *(curated)* *(held)*
 - **#435**: Resubmit the 1 MΩ and 1 GΩ TT substrate-tie probes and record the results on PR #431 *(curated)* *(held)*
 - **#502**: Reproduce the input-noise spectrum audit from a batch run *(curated)* *(held)*
-- **#503**: Reproduce the output-swing audit from batch DC sweeps *(curated)* *(held)*
+- **#503**: Reproduce the output-swing audit from batch DC sweeps *(curated)*
 
 ## Proposed (Architect / Hermit)
 
@@ -95,8 +96,8 @@ _None._
 |------|-------|
 | Operator merge-risk holds | 2 |
 | Very important | 2 |
-| Important | 8 |
-| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
+| Important | 9 |
+| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 1 |
 | In Progress (`loom:building`) | 0 |
 | Held, no other bucket | 7 |
 | PRs awaiting review | 0 |
