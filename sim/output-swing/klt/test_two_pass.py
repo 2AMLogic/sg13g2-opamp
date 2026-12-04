@@ -28,7 +28,8 @@ from swing_post import CONFIG, serialize, sweep_count  # noqa: E402
 PID = "mos_tt_27C_1.20V"
 VDD, VCM = 1.2, 0.6
 FIXTURE_WORKER = {"worker_version_banner": "fixture ngspice build", "ami_id": "fixture-ami",
-                  "model_inputs": {"fixture.lib": "c" * 64}}
+                  "model_inputs": {"fixture.lib": "c" * 64},
+                  "runner_osdi_digests": {name: "e" * 64 for name in T.REQUIRED_OSDI_FILES}}
 CS, CE, CSTEP = (float(CONFIG[k]) for k in ("coarse_start_v", "coarse_stop_v", "coarse_step_v"))
 FSTEP, HALF = float(CONFIG["fine_step_v"]), float(CONFIG["fine_halfspan_v"])
 

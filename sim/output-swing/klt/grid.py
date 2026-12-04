@@ -116,16 +116,25 @@ def identity(result, bundle):
         raise C.InputError("missing worker ngspice build banner")
     staged = sorted((m["name"], m["sha256"]) for m in e["staged_model_inputs"])
     observed = sorted((m["name"], m["sha256"]) for m in remote["runner_model_inputs"])
-    if (not staged or staged != observed or not remote.get("ami_id")
-            or not re.fullmatch("[0-9a-f]{64}", e["engine_build"].get("binary_sha256") or "")):
+    if not staged or staged != observed or not remote.get("ami_id"):
         raise C.InputError("missing or inconsistent batch model or simulator identity")
+    # Older klt envelopes stored the collecting client's probe in engine_build.
+    # With separate probes, the client can have no local ngspice at all.
+    client_build = e.get("client_engine_build", e.get("engine_build"))
+    if client_build is not None and not isinstance(client_build, dict):
+        raise C.InputError("invalid client engine build")
+    client_digest = (client_build or {}).get("binary_sha256")
+    if client_digest is not None and (
+            not isinstance(client_digest, str) or not re.fullmatch("[0-9a-f]{64}", client_digest)):
+        raise C.InputError("invalid client engine digest")
     return {
         "bench_sha256": bench["sha256"].removeprefix("sha256:"),
         "dut_sha256": dut["sha256"].removeprefix("sha256:"),
         "simulator": "ngspice-" + str(e["engine_version"]),
         "worker_version_banner": banner,
-        "client_engine_sha256": e["engine_build"]["binary_sha256"],
+        "client_engine_sha256": client_digest,
         "model_inputs": dict(observed),
+        "runner_osdi_digests": C.E.runner_osdi_digests(result, remote["job_id"], T.REQUIRED_OSDI_FILES),
         "ami_id": remote["ami_id"],
     }
 

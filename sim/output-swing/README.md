@@ -390,9 +390,10 @@ The runner prints the bundle path `sim/.evidence-scratch/swing-<run-id>/`.
 Each phase first uses `--submit-only` and saves klt’s receipt in the bundle.
 The request digest in that receipt covers the run path and SHA-256 hashes
 of the bench and DUT snapshots. Collection and replay check the request
-digest, both snapshots and the job ID. The comparison checks the ngspice
-build banner observed on each worker. The executable digest describes the
-collecting client.
+digest, both snapshots and the job ID. Capture, replay and signoff require
+the same worker ngspice build banner and the same runner-reported OSDI binary
+hashes across both passes and all corners. Each pass also records the
+collecting client's ngspice digest when available.
 
 Before a new grid is submitted, the producer checks the retained bench against
 the SHA-256 pinned in `two_pass.py`. Replay and signoff require that digest

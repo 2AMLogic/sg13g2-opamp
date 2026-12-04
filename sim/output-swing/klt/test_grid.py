@@ -13,6 +13,7 @@ from unittest.mock import patch
 import compare
 import grid
 import two_pass
+from batch_fixtures import OSDI
 
 HERE = Path(__file__).resolve().parent
 PID = "mos_tt_27C_1.20V"
@@ -134,6 +135,13 @@ class ArchivedCurves(unittest.TestCase):
     def emit(self, phase):
         req = grid.read(self.bundle / f"{phase}.request.json")
         env = grid.read(HERE / "records/20261101-010941-b7a1a86.sim.json")
+        # The archived envelope predates runner OSDI reporting. Give both
+        # fixture jobs the same synthetic runner attestations and resolved list.
+        env["environment"]["remote"]["runner_osdi_preload"] = [
+            {"name": name, "sha256": digest} for name, digest in OSDI.items()
+        ]
+        for item in env["environment"]["osdi_preload_runner_resolved"]:
+            item["sha256"] = OSDI[Path(item["entry"]).name]
         env["environment"]["netlist_sha256"] = compare.E.sha256_file(self.bundle / grid.BENCH)
         for item in env["environment"]["netlist_closure"]:
             retained = self.bundle / item["path"]
@@ -369,6 +377,53 @@ class SwingGridControls(ArchivedCurves):
         evidence = grid.read(self.bundle / f"{PID}_fine.json")
         self.assertEqual(evidence["client_engine_sha256"], "a" * 64)
         self.assertEqual(evidence["worker_version_banner"], banner)
+        self.assertEqual(grid.finish(self.bundle, replay=True), 0)
+
+    def test_off_host_client_digest_is_optional_and_independent_of_worker(self):
+        for phase, client_digest in (("coarse", "c" * 64), ("fine", None)):
+            path = self.bundle / f"{phase}.sim.json"
+            envelope = grid.read(path)
+            env = envelope["environment"]
+            env["client_engine_build"] = {"binary_sha256": client_digest}
+            worker = env["remote"]["worker_environment"]["simulator"]
+            worker["binary_sha256"] = "b" * 64
+            env["engine_build"].update(binary_sha256="b" * 64, version_banner=worker["version_banner"])
+            grid.write(path, envelope)
+        self.assertEqual(grid.finish(self.bundle, grid.ROOT / "fine"), 0)
+        coarse = grid.read(self.bundle / f"{PID}_coarse.json")
+        fine = grid.read(self.bundle / f"{PID}_fine.json")
+        self.assertEqual(coarse["client_engine_sha256"], "c" * 64)
+        self.assertIsNone(fine["client_engine_sha256"])
+        self.assertEqual(grid.finish(self.bundle, replay=True), 0)
+
+        envelope = grid.read(self.bundle / "fine.sim.json")
+        env = envelope["environment"]
+        env["client_engine_build"] = None
+        self.assertIsNone(grid.identity(envelope, self.bundle)["client_engine_sha256"])
+        env["client_engine_build"] = {"binary_sha256": "malformed"}
+        with self.assertRaisesRegex(compare.InputError, "client.*digest"):
+            grid.identity(envelope, self.bundle)
+
+    def test_different_runner_osdi_binaries_refuse_capture_and_replay(self):
+        self.assertEqual(grid.finish(self.bundle, grid.ROOT / "fine"), 0)
+        path = self.bundle / "fine.sim.json"
+        envelope = grid.read(path)
+        env = envelope["environment"]
+        # Both fine manifests attest the same bytes, which differ from coarse.
+        for item in env["remote"]["runner_osdi_preload"]:
+            if item["name"] == "psp103.osdi":
+                item["sha256"] = "d" * 64
+        for item in env["osdi_preload_runner_resolved"]:
+            if Path(item["entry"]).name == "psp103.osdi":
+                item["sha256"] = "d" * 64
+        grid.write(path, envelope)
+        with self.assertRaisesRegex(compare.InputError, "osdi"):
+            grid.finish(self.bundle, replay=True)
+        selection = self.bundle / "selection.json"
+        selection.unlink()
+        with self.assertRaisesRegex(compare.InputError, "osdi"):
+            grid.finish(self.bundle, grid.ROOT / "fine")
+        self.assertFalse(selection.exists())
 
     def test_supporting_field_discrepancy_names_the_field_and_corner(self):
         # Give the fixture its own CSV, preserving the original snapshot and DUT.
