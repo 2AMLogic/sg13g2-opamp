@@ -46,9 +46,10 @@ def submission_job(bundle, phase, expected=None):
     if request["netlist"] != str(BENCH) or request["_comment"] != submission_inputs(bundle):
         raise C.InputError(f"{phase} submitted bench or DUT differs from the retained snapshots")
     receipt = read(bundle / phase / "batch-receipt.json")
-    # klt hashes canonical JSON, excluding submission-only batch flags. The
-    # on-disk request carries batch={} and the capacity wait is a CLI flag.
-    canonical = json.dumps(request, sort_keys=True, separators=(",", ":")).encode()
+    # klt hashes canonical JSON, excluding submission-only batch flags and
+    # dropping an emptied `batch: {}` block (klayout-tools#5194).
+    hashed = {k: v for k, v in request.items() if not (k == "batch" and v == {})}
+    canonical = json.dumps(hashed, sort_keys=True, separators=(",", ":")).encode()
     if receipt["request_sha256"] != hashlib.sha256(canonical).hexdigest():
         raise C.InputError(f"{phase} request differs from the submission receipt")
     job = receipt["job_id"]

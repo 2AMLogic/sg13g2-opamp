@@ -3,6 +3,7 @@ import csv
 import hashlib
 import json
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -38,6 +39,49 @@ class SwingGrid(unittest.TestCase):
         dut = compare.E.sha256_file(HERE.parent / "netlist-snapshots" / RECORD / grid.DUT.name)
         self.assertEqual(compare.swing_baseline(HERE.parent, dut).stem, RECORD)
         self.assertIsNone(compare.swing_baseline(HERE.parent, "0" * 64))
+
+    def test_grid_mode_selects_batch_runner_identity_before_preflight(self):
+        # A provisioned batch worker has the PDK model files but no host OSDI
+        # .build-manifest and needs no local ngspice (issue #428).
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            pdk_root = root / "pdk"
+            (pdk_root / "ihp-sg13g2" / "libs.tech" / "ngspice").mkdir(parents=True)
+            klt_stub = root / "klt"
+            klt_stub.write_text('#!/usr/bin/env bash\necho "klt ${STUB_KLT_VERSION:-0.10.0}"\n')
+            klt_stub.chmod(0o755)
+            base_env = {
+                "PATH": f"{root}:/usr/bin:/bin",
+                "PDK_ROOT": str(pdk_root),
+                "PDK": "ihp-sg13g2",
+                "KLT": str(klt_stub),
+            }
+            # Grid mode passes preflight without .build-manifest or ngspice and
+            # reaches the interrupted-bundle guard for a nonexistent run id.
+            r = subprocess.run(
+                ["bash", str(HERE / "run.sh"), "grid", "20261204-000000-deadbeef"],
+                env=base_env, capture_output=True, text=True, timeout=30,
+            )
+            self.assertEqual(r.returncode, 3, r.stderr)
+            self.assertNotIn("OSDI models", r.stderr)
+            self.assertIn("need an interrupted bundle", r.stderr)
+
+            # Grid mode enforces the batch client floor (>= 0.10.0) before submit.
+            r_old = subprocess.run(
+                ["bash", str(HERE / "run.sh"), "grid", "20261204-000000-deadbeef"],
+                env={**base_env, "STUB_KLT_VERSION": "0.9.2"},
+                capture_output=True, text=True, timeout=30,
+            )
+            self.assertEqual(r_old.returncode, 3, r_old.stderr)
+            self.assertIn("klayout-tools v0.10.0", r_old.stderr)
+
+            # Nominal (local) mode still demands local OSDI models/manifest.
+            r_nom = subprocess.run(
+                ["bash", str(HERE / "run.sh"), "nominal"],
+                env=base_env, capture_output=True, text=True, timeout=30,
+            )
+            self.assertEqual(r_nom.returncode, 3, r_nom.stderr)
+            self.assertIn("OSDI models missing/stale/unloadable", r_nom.stderr)
 
 
 class ArchivedCurves(unittest.TestCase):
@@ -79,9 +123,10 @@ class ArchivedCurves(unittest.TestCase):
         self.emit("fine")
 
     def submit(self, phase):
-        # klt --submit-only uses the canonical request digest without capacity flags.
+        # klt --submit-only drops an empty `batch: {}` block before hashing.
         req = grid.read(self.bundle / f"{phase}.request.json")
-        digest = hashlib.sha256(json.dumps(req, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+        hashed = {k: v for k, v in req.items() if not (k == "batch" and v == {})}
+        digest = hashlib.sha256(json.dumps(hashed, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
         out = self.bundle / phase
         out.mkdir()
         grid.write(out / "batch-receipt.json", {"job_id": f"{self.bundle.name}-{phase}", "request_sha256": digest})
@@ -274,6 +319,23 @@ class SwingGridControls(ArchivedCurves):
             grid.write(path, dict(grid.read(path), _comment=grid.submission_inputs(self.bundle)))
             with self.assertRaisesRegex(compare.InputError, "submission receipt"):
                 grid.extract(self.bundle, phase)
+
+    def test_submission_job_drops_empty_batch_block_like_klt(self):
+        # klt's receipt_request_sha256 drops an empty `batch: {}` block
+        # (klayout-tools#5194). Verify the on-disk coarse request carries it
+        # and submission_job rejects a receipt hashed with it still present.
+        req = grid.read(self.bundle / "coarse.request.json")
+        self.assertEqual(req["batch"], {})
+        self.assertEqual(grid.submission_job(self.bundle, "coarse"), f"{self.bundle.name}-coarse")
+        with_empty_batch = hashlib.sha256(
+            json.dumps(req, sort_keys=True, separators=(",", ":")).encode()
+        ).hexdigest()
+        receipt_path = self.bundle / "coarse" / "batch-receipt.json"
+        receipt = grid.read(receipt_path)
+        self.assertNotEqual(receipt["request_sha256"], with_empty_batch)
+        grid.write(receipt_path, dict(receipt, request_sha256=with_empty_batch))
+        with self.assertRaisesRegex(compare.InputError, "submission receipt"):
+            grid.submission_job(self.bundle, "coarse")
 
     def test_result_job_and_submit_receipt_are_required(self):
         path = self.bundle / "fine.sim.json"
