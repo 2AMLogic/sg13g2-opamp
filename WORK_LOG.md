@@ -9,6 +9,10 @@
 
 ## Entries
 
+### 2026-12-05
+
+- **PR #620**: Install Repo Skills 0.27.8
+
 ### 2026-12-04
 
 - **PR #618**: refactor(sim): share the output-swing audit cell mapping between batch and signoff
