@@ -236,8 +236,11 @@ klt_release_reservation() {
 # Capacity wait (issue #484): the fleet is vCPU-budgeted, so a burst submit
 # can be refused with batch_no_capacity / batch_concurrency_cap; the client
 # retries the submit with backoff when --wait-for-capacity is passed (host
-# rule 2am#6872; sim/post-layout/*.py already default capacity_wait_s=600
-# in-request). Added only to a NEW batch submission: the flag is batch-only
+# rule 2am#6872; sim/post-layout/rz_candidate.py, rz_solver.py and
+# rz_screen.py default capacity_wait_s=600 in-request, and
+# sim/post-layout/measure_openloop_ac.sh, whose klt_measure.py requests carry
+# no batch block, submits through this helper, #629). Added only to a NEW
+# batch submission: the flag is batch-only
 # (the client rejects it for local / local-parallel), and a --attach resume
 # launches nothing, so both omit it. The effective backend comes from the one
 # shared rule, klt_resolve_backend (tools/klt_backend.sh): the caller's

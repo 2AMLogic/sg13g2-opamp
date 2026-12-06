@@ -10,15 +10,22 @@ by name).
 
 - `measure_openloop_ac.sh <netlist>` -- prints the `{"corners": [...]}` document
   (`av0_db`, `gbw_hz`, `pm_deg`, `iq_a` per corner). It never launches ngspice:
-  the 45 corners are `klt sim` requests that go to the Spot batch fleet
-  (`"backend": "batch"` in the requests). A failed batch submit is a hard
-  failure, never a local fallback.
+  the 45 corners are two `klt sim` requests (AC + OP) that go to the Spot batch
+  fleet (`"backend": "batch"` in the requests), submitted through the shared
+  `klt_run_request` helper (`sim/tools/klt_run_common.sh`, issue #629) like
+  every `sim/<bench>/klt/run.sh`. A new batch submission therefore carries
+  `--wait-for-capacity ${KLT_CAPACITY_WAIT_S:-600}` (issue #484): a
+  vCPU-budgeted fleet refusal (`batch_no_capacity`) is retried with backoff by
+  the client for up to that long, so each submission can take up to 600 s
+  beyond its simulation; `KLT_CAPACITY_WAIT_S=0` is a single attempt. A
+  batch submit that is still refused is a hard failure, never a local fallback.
 - `klt_measure.py` -- builds the per-DUT requests and converts the two
   envelopes (AC + OP; `klt sim` runs one analysis per corner) into the
   measurement document, refusing any non-gradable corner.
 - `check_bounds.py <pex_report.json>` -- grades extracted values against the
   ratified `spec/target-spec.md` Sec 2 bounds.
-- `test_post_layout.py` -- offline checks (no ngspice/PDK/klt).
+- `test_post_layout.py` -- offline checks (no ngspice/PDK/klt); drives
+  `measure_openloop_ac.sh` end to end against a stub `klt`.
 - `rz_candidate.py` -- builds the `klt sim` legs of a drawn-candidate record
   (`bench`: the committed benches, with DR-0012's nine passive sections;
   `control`: diagnostic controls; `bracket`: DR-0013's extracted-leg slew
