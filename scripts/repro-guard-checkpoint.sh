@@ -23,6 +23,7 @@ RESOLVED_REL=""
 LAYER_STATIC=""
 LAYER_TRACED=""
 HOOK_EXIT=0
+HOOK_OUT=""
 HOOK_STDERR=""
 DECISION_LOG=""
 CONTROLS_OK="true"
@@ -88,26 +89,35 @@ sha256_of() {
 }
 
 build_fixture() {
-    git -c init.defaultBranch=main init -q "$MAIN"
-    mkdir -p "$MAIN/.loom/scripts" "$MAIN/src" "$MAIN/ihp-sg13g2" "$WORK/home"
-    cp -RL "$HOOKS_SRC" "$MAIN/.loom/hooks"
-    cp -RL "$LIB_SRC" "$MAIN/.loom/scripts/lib"
-    cp "$HELPER_SRC" "$MAIN/.loom/scripts/check-main-clean.sh"
+    # Every step returns explicitly: the caller tests this function in an `if !`
+    # condition, which suspends `set -e` inside it.
+    local var
+    # Drop any repository-selecting variable (GIT_DIR, GIT_WORK_TREE,
+    # GIT_INDEX_FILE, ...) the caller exported, so no git command below can
+    # touch the caller's repository, index or refs.
+    for var in $(git rev-parse --local-env-vars 2>/dev/null); do
+        unset "$var"
+    done
+    git -c init.defaultBranch=main init -q "$MAIN" || return 1
+    mkdir -p "$MAIN/.loom/scripts" "$MAIN/src" "$MAIN/ihp-sg13g2" "$WORK/home" || return 1
+    cp -RL "$HOOKS_SRC" "$MAIN/.loom/hooks" || return 1
+    cp -RL "$LIB_SRC" "$MAIN/.loom/scripts/lib" || return 1
+    cp "$HELPER_SRC" "$MAIN/.loom/scripts/check-main-clean.sh" || return 1
     if [[ -d "$CANONICAL_SRC" ]]; then
-        mkdir -p "$MAIN/.claude/skills/repo"
-        cp -RL "$CANONICAL_SRC" "$MAIN/.claude/skills/repo/hooks"
+        mkdir -p "$MAIN/.claude/skills/repo" || return 1
+        cp -RL "$CANONICAL_SRC" "$MAIN/.claude/skills/repo/hooks" || return 1
     fi
-    printf '.loom/worktrees/\n' > "$MAIN/.gitignore"
-    git -C "$MAIN" add .gitignore
+    printf '.loom/worktrees/\n' > "$MAIN/.gitignore" || return 1
+    git -C "$MAIN" add .gitignore || return 1
     git -C "$MAIN" -c user.name=repro -c user.email=repro@invalid -c commit.gpgsign=false \
-        commit -q -m "repro fixture"
-    git -C "$MAIN" worktree add -q -b feature/issue-1 "$MAIN/.loom/worktrees/issue-1"
+        commit -q -m "repro fixture" || return 1
+    git -C "$MAIN" worktree add -q -b feature/issue-1 "$MAIN/.loom/worktrees/issue-1" || return 1
     {
         printf '# Loom-managed worktree marker\n'
         printf '# Created by scripts/repro-guard-checkpoint.sh\n'
         printf '# Issue: 1\n'
         printf '# Branch: feature/issue-1\n'
-    } > "$MAIN/.loom/worktrees/issue-1/.loom-managed"
+    } > "$MAIN/.loom/worktrees/issue-1/.loom-managed" || return 1
 }
 
 resolve_layer_statically() {
@@ -134,16 +144,25 @@ hook_input() {
         '{hook_event_name:"PreToolUse",tool_name:"Bash",tool_input:{command:$command,description:"repro-guard-checkpoint probe"},cwd:$cwd}'
 }
 
+# Sets HOOK_OUT and HOOK_EXIT. Call it directly, never inside $(...), so the
+# exit status reaches the caller. The hook contract is exit 0; any other status
+# is a measurement error (hook_ok).
 run_hook() {
-    local command="$1" cwd="$2" out ec=0
+    local command="$1" cwd="$2" ec=0 payload
     shift 2
-    out=$(hook_input "$command" "$cwd" \
-        | (cd "$cwd" && env -i PATH="$PATH" HOME="$WORK/home" \
+    # A here-string, not a pipe: a hook that never reads stdin must not turn
+    # the writer's SIGPIPE (pipefail) into a bogus hook status.
+    payload=$(hook_input "$command" "$cwd") || fail "could not build the hook payload"
+    HOOK_OUT=$( (cd "$cwd" && env -i PATH="$PATH" HOME="$WORK/home" \
             LOOM_PROJECT_ROOT="$MAIN" LOOM_GUARD_DECISION_LOG=1 \
             LOOM_GUARD_DECISION_LOG_FILE="$DECISION_LOG" \
-            "$@" bash "$MAIN/$DISPATCHER_REL") 2>"$HOOK_STDERR") || ec=$?
+            "$@" bash "$MAIN/$DISPATCHER_REL") <<<"$payload" 2>"$HOOK_STDERR") || ec=$?
     HOOK_EXIT=$ec
-    printf '%s' "$out"
+}
+
+hook_ok() {
+    [[ "$HOOK_EXIT" -eq 0 ]] \
+        || fail "measurement error: the guard hook exited $HOOK_EXIT for: $1 (the contract is exit 0 with the decision on stdout)"
 }
 
 decision_of() {
@@ -216,7 +235,9 @@ probe() {
     HOOK_STDERR="$stderr_file"
     : >"$DECISION_LOG"
     : >"$HOOK_STDERR"
-    out=$(run_hook "$command" "$cwd")
+    run_hook "$command" "$cwd"
+    hook_ok "row $row_id"
+    out="$HOOK_OUT"
     exit_code="$HOOK_EXIT"
     decision=$(decision_of "$out")
     tag=$(tag_of)
@@ -227,7 +248,9 @@ probe() {
     : >"$DECISION_LOG"
     : >"$trace_file"
     HOOK_STDERR="$trace_file"
-    traced_out=$(run_hook "$command" "$cwd" PS4="$TRACE_PS4" SHELLOPTS=xtrace)
+    run_hook "$command" "$cwd" PS4="$TRACE_PS4" SHELLOPTS=xtrace
+    hook_ok "row $row_id (traced run)"
+    traced_out="$HOOK_OUT"
     traced_decision=$(decision_of "$traced_out")
     layer=$(trace_value "$trace_file" "${PS4_PREFIX}exec bash " 's/^.* exec bash (.*)$/\1/')
     layer="${layer#"$MAIN"/}"
@@ -382,7 +405,8 @@ DECISION_LOG="$WORK/decisions-layer.jsonl"
 HOOK_STDERR="$WORK/trace-layer.txt"
 : >"$DECISION_LOG"
 : >"$HOOK_STDERR"
-run_hook "true" "$MAIN" PS4="$TRACE_PS4" SHELLOPTS=xtrace >/dev/null
+run_hook "true" "$MAIN" PS4="$TRACE_PS4" SHELLOPTS=xtrace
+hook_ok "layer probe"
 LAYER_TRACED=$(trace_value "$HOOK_STDERR" "${PS4_PREFIX}exec bash " 's/^.* exec bash (.*)$/\1/')
 LAYER_TRACED="${LAYER_TRACED#"$MAIN"/}"
 

@@ -57,8 +57,9 @@ def sandbox():
     return td, root
 
 
-def run_script(script, *args, home, tmpdir):
+def run_script(script, *args, home, tmpdir, extra_env=None):
     env = {"PATH": os.environ["PATH"], "HOME": str(home), "TMPDIR": str(tmpdir)}
+    env.update(extra_env or {})
     return subprocess.run(
         ["bash", str(script), *args],
         env=env,
@@ -181,7 +182,7 @@ class RealGuardTest(unittest.TestCase):
 
 
 class StubGuardTest(unittest.TestCase):
-    def run_with_stub(self, dispatcher_body, *args):
+    def run_with_stub(self, dispatcher_body, *args, extra_env=None, prepare=None):
         td, root = sandbox()
         self.addCleanup(td.cleanup)
         hooks = root / ".loom/hooks"
@@ -193,7 +194,15 @@ class StubGuardTest(unittest.TestCase):
         (hooks / "guard-destructive-generic.sh").write_text(STUB_PASS_THROUGH)
         script = root / "scripts/repro-guard-checkpoint.sh"
         script.write_text(SCRIPT.read_text())
-        return run_script(script, *args, home=root / "home", tmpdir=root / "scratch")
+        if prepare is not None:
+            prepare(root)
+        return run_script(
+            script,
+            *args,
+            home=root / "home",
+            tmpdir=root / "scratch",
+            extra_env=extra_env,
+        )
 
     def test_guard_that_allows_everything_fails_the_controls(self):
         proc = self.run_with_stub(STUB_PASS_THROUGH, "--json")
@@ -277,6 +286,65 @@ class StubGuardTest(unittest.TestCase):
                 any(f" | {decision} | " in found[0] for decision in DECISIONS),
                 found[0],
             )
+
+    def test_inherited_git_environment_never_touches_the_callers_repo(self):
+        td, root = sandbox()
+        self.addCleanup(td.cleanup)
+        caller = root / "caller"
+        caller.mkdir()
+        git = ["git", "-C", str(caller), "-c", "user.name=t", "-c", "user.email=t@t"]
+        subprocess.run([*git, "init", "-q", "-b", "main"], check=True)
+        (caller / "base").write_text("base\n")
+        subprocess.run([*git, "add", "base"], check=True)
+        subprocess.run([*git, "commit", "-q", "-m", "original"], check=True)
+        (caller / "staged-sample").write_text("staged\n")
+        subprocess.run([*git, "add", "staged-sample"], check=True)
+
+        def snapshot():
+            return [
+                git_output(caller, *args)
+                for args in (
+                    ("rev-parse", "HEAD"),
+                    ("diff", "--cached", "--name-only"),
+                    ("for-each-ref",),
+                    ("worktree", "list", "--porcelain"),
+                    ("status", "--porcelain"),
+                )
+            ]
+
+        before = snapshot()
+        body = STUB_LEXED_WRITES + STUB_ALLOW_IN_WORKTREE + STUB_DENY_BODY
+        proc = self.run_with_stub(
+            body,
+            "--json",
+            extra_env={
+                "GIT_DIR": str(caller / ".git"),
+                "GIT_WORK_TREE": str(caller),
+                "GIT_INDEX_FILE": str(caller / ".git/index"),
+            },
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(snapshot(), before)
+
+    def test_failed_hook_invocation_is_a_measurement_error(self):
+        body = (
+            "#!/usr/bin/env bash\n"
+            "cat >/dev/null\n[[ $SHELLOPTS == *xtrace* ]] && exit 0\nexit 23\n"
+        )
+        proc = self.run_with_stub(body, "--json")
+        self.assertEqual(proc.returncode, 2, proc.stderr)
+        self.assertIn("measurement error", proc.stderr)
+        self.assertIn("exited 23", proc.stderr)
+        self.assertNotIn("match", proc.stdout)
+
+    def test_fixture_copy_failure_is_a_setup_error(self):
+        def break_lib(root):
+            (root / ".loom/scripts/lib/dangling").symlink_to(root / "does-not-exist")
+
+        proc = self.run_with_stub(STUB_PASS_THROUGH, "--json", prepare=break_lib)
+        self.assertEqual(proc.returncode, 2, proc.stderr)
+        self.assertIn("could not build the temp git tree", proc.stderr)
+        self.assertEqual(proc.stdout, "")
 
 
 class ReportTest(unittest.TestCase):
