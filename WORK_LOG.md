@@ -11,6 +11,7 @@
 
 ### 2026-12-05
 
+- **PR #621**: chore(loom): resync installed Loom to v0.20.92
 - **PR #620**: Install Repo Skills 0.27.8
 
 ### 2026-12-04
