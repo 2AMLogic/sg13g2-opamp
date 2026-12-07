@@ -403,40 +403,27 @@ def _configured_release_errors(cfg: dict, obs: dict, pin: dict) -> list[str]:
     return errs
 
 
-def _verify_manifest(sidecar: dict, pin: dict, record_id: str | None, ngspice: str | None) -> list[str]:
-    """Schema 1: the build-manifest identity of a run simulated on this host."""
+def _verify_manifest(sidecar: dict, osdi: dict, files: list) -> list[str]:
+    """Schema 1: the build-manifest identity of a run simulated on this host.
+
+    Only this schema's own rules -- the build-manifest digest and the identity
+    digest computed over it; the checks every sidecar shares are `verify`'s."""
     errs: list[str] = []
-    cfg, obs = sidecar.get("configured"), sidecar.get("observed")
-    models, osdi = sidecar.get("models"), sidecar.get("osdi")
-    files = _files_of(models)
-    if files is None:
-        return ["sidecar is malformed: models.files must be a non-empty list of {path, sha256}"]
-    errs.extend(_closure_shape_errors(files, models))
     if not (isinstance(osdi.get("manifest_sha256"), str) and _SHA_RE.match(osdi["manifest_sha256"])):
         errs.append("sidecar carries no OSDI build-manifest identity (osdi.manifest_sha256)")
     if not isinstance(sidecar.get("identity_sha256"), str) or sidecar["identity_sha256"] != identity_of(files, osdi):
         errs.append("identity_sha256 does not match the recorded model closure and OSDI manifest (tampered or corrupt)")
-    if record_id is not None and sidecar.get("record_id") != record_id:
-        errs.append(f"sidecar is bound to record {sidecar.get('record_id')!r}, not {record_id!r}")
-    errs.extend(_pin_errors(cfg, obs, pin, ngspice))
     return errs
 
 
-def _verify_runner(sidecar: dict, pin: dict, record_id: str | None, ngspice: str | None) -> list[str]:
+def _verify_runner(sidecar: dict, osdi: dict, files: list) -> list[str]:
     """Schema 2 (issue #428): the runner-reported OSDI identity of a batch run.
 
     Exactly one OSDI identity, the runner's: a non-empty `{name: sha256}` map
     holding every required model, no build-manifest digest beside it, at least
     one executing job, and an `identity_sha256` over the closure and that map.
-    The simulator is the one the envelope reported for the runner, judged by
-    the same `sim/pdk.json` policy as a local record."""
+    Only this schema's own rules; the checks every sidecar shares are `verify`'s."""
     errs: list[str] = []
-    cfg, obs = sidecar.get("configured"), sidecar.get("observed")
-    models, osdi = sidecar.get("models"), sidecar.get("osdi")
-    files = _files_of(models)
-    if files is None:
-        return ["sidecar is malformed: models.files must be a non-empty list of {path, sha256}"]
-    errs.extend(_closure_shape_errors(files, models))
     digests = osdi.get("digests")
     if osdi.get("source") != OSDI_SOURCE_RUNNER or not isinstance(digests, dict) or not digests:
         errs.append("sidecar carries no runner OSDI identity (osdi.source 'runner' with a non-empty osdi.digests map)")
@@ -458,19 +445,25 @@ def _verify_runner(sidecar: dict, pin: dict, record_id: str | None, ngspice: str
     expected = identity_of(files, osdi) if digests is not None else None
     if not isinstance(sidecar.get("identity_sha256"), str) or expected is None or sidecar["identity_sha256"] != expected:
         errs.append("identity_sha256 does not match the recorded model closure and runner OSDI digests (tampered or corrupt)")
-    if record_id is not None and sidecar.get("record_id") != record_id:
-        errs.append(f"sidecar is bound to record {sidecar.get('record_id')!r}, not {record_id!r}")
-    errs.extend(_pin_errors(cfg, obs, pin, ngspice))
     return errs
 
 
 def verify(sidecar, pin: dict, record_id: str | None = None, ngspice: str | None = None) -> list[str]:
     """Explicit provenance errors for a sidecar; empty list means verified and compatible.
 
-    Schema 1 (build-manifest identity) and schema 2 (runner OSDI identity,
-    issue #428) are verified by their own rules; a sidecar of any other schema
-    is refused. Every sidecar committed before issue #428 is schema 1 and
-    verifies exactly as it did."""
+    Both schemas follow this one path for the checks every sidecar is held to:
+    a well-formed `models.files` list (a malformed one is reported alone, before
+    anything else is looked at), a closure whose paths are PDK-relative and whose
+    includes all resolved, the binding to `record_id`, and compatibility with
+    the CURRENT configured baseline in `sim/pdk.json` -- source, release tag,
+    observed release marker and the simulator policy, applied alike to a local
+    record and to the simulator the envelope reported for a batch runner.
+    Between the closure and the binding the schema's own helper adds its OSDI
+    identity rules and its identity digest check: schema 1 (build-manifest
+    identity) through `_verify_manifest`, schema 2 (runner OSDI identity,
+    issue #428) through `_verify_runner`. A sidecar of any other schema is
+    refused. Every sidecar committed before issue #428 is schema 1 and verifies
+    exactly as it did."""
     if not isinstance(sidecar, dict):
         return ["sidecar is not a JSON object"]
     schema = sidecar.get("schema")
@@ -480,8 +473,16 @@ def verify(sidecar, pin: dict, record_id: str | None = None, ngspice: str | None
     models, osdi = sidecar.get("models"), sidecar.get("osdi")
     if not isinstance(cfg, dict) or not isinstance(obs, dict) or not isinstance(models, dict) or not isinstance(osdi, dict):
         return ["sidecar is malformed: configured/observed/models/osdi must all be objects"]
+    files = _files_of(models)
+    if files is None:
+        return ["sidecar is malformed: models.files must be a non-empty list of {path, sha256}"]
     check = _verify_runner if schema == SCHEMA_RUNNER else _verify_manifest
-    return check(sidecar, pin, record_id, ngspice)
+    errs = _closure_shape_errors(files, models)
+    errs.extend(check(sidecar, osdi, files))
+    if record_id is not None and sidecar.get("record_id") != record_id:
+        errs.append(f"sidecar is bound to record {sidecar.get('record_id')!r}, not {record_id!r}")
+    errs.extend(_pin_errors(cfg, obs, pin, ngspice))
+    return errs
 
 
 # ---------------------------------------------------------- batch runs (#428)

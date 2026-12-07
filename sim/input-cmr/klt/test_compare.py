@@ -75,7 +75,7 @@ def _envelope(rows):
         ms = []
         for n in C.MEASUREMENTS:
             lim = limits[n]
-            st = C._literal_verdict(vals[n], lim) if lim else "pass"
+            st = C.E.literal_verdict(vals[n], lim) if lim else "pass"
             ms.append({"name": n, "value": vals[n], "unit": C.MEASUREMENT_UNITS[n], "status": st})
         corners.append({"corner_id": f"{r['corner']}/vcm={vdd / 2:.3f}_vdd={vdd:.3f}V/{r['temp_c']}C",
                         "process": r["corner"], "supply_v": {"vdd": vdd, "vcm": vdd / 2},
