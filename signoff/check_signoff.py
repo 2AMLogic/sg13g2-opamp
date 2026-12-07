@@ -17,8 +17,10 @@ same job's klt install (`.github/workflows/signoff.yml`).
 
   python3 signoff/check_signoff.py              # offline checks only
   python3 signoff/check_signoff.py --run-klt    # + re-grade with klt, compare
+  python3 signoff/check_signoff.py --print-klt-command    # klt launcher only
 
-Exit codes: 0 pass, 1 a check failed.
+Exit codes: 0 pass, 1 a check failed (or, with --print-klt-command, 1 when the
+launcher cannot be assembled, with the setup message on stderr).
 """
 
 from __future__ import annotations
@@ -28,6 +30,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -797,7 +800,22 @@ def main(argv: list[str]) -> int:
         help="also re-run `klt signoff --manifest` and diff it against the "
         "committed report (needs klt, or uvx + network)",
     )
+    parser.add_argument(
+        "--print-klt-command",
+        action="store_true",
+        help="print the shell-quoted `klt` launcher that --run-klt would run "
+        "(signoff/regenerate.sh reads it this way) and exit without checking; "
+        "exit 1 with the setup message when it cannot be assembled",
+    )
     args = parser.parse_args(argv)
+
+    if args.print_klt_command:
+        try:
+            print(shlex.join(klt_command()))
+        except KltSetupError as exc:
+            print(exc, file=sys.stderr)
+            return 1
+        return 0
 
     failures = Failures()
 
