@@ -236,8 +236,11 @@ klt_release_reservation() {
 # Capacity wait (issue #484): the fleet is vCPU-budgeted, so a burst submit
 # can be refused with batch_no_capacity / batch_concurrency_cap; the client
 # retries the submit with backoff when --wait-for-capacity is passed (host
-# rule 2am#6872; sim/post-layout/*.py already default capacity_wait_s=600
-# in-request). Added only to a NEW batch submission: the flag is batch-only
+# rule 2am#6872; sim/post-layout/rz_candidate.py, rz_solver.py and
+# rz_screen.py default capacity_wait_s=600 in-request, and
+# sim/post-layout/measure_openloop_ac.sh, whose klt_measure.py requests carry
+# no batch block, submits through this helper, #629). Added only to a NEW
+# batch submission: the flag is batch-only
 # (the client rejects it for local / local-parallel), and a --attach resume
 # launches nothing, so both omit it. The effective backend comes from the one
 # shared rule, klt_resolve_backend (tools/klt_backend.sh): the caller's
@@ -252,21 +255,20 @@ klt_release_reservation() {
 klt_run_request() {
   local req="$1" out="$2" err="$3"
   shift 3
-  local args=("$@") backend attach have_wait=0 i
+  local sim_argv=("${req}" "$@") backend attach have_wait=0 arg
   local identity="${KLT_RUNNER_IDENTITY}" backend_was="${KLT_BACKEND:-}" source_was="${KLT_BACKEND_SOURCE:-}" attach_was="${KLT_ATTACH:-0}"
-  klt_resolve_backend "${req}" "${args[@]}"
+  klt_resolve_backend "${sim_argv[@]}"
   backend="${KLT_BACKEND}" attach="${KLT_ATTACH}"
   KLT_RUNNER_IDENTITY="${identity}" KLT_BACKEND="${backend_was}" KLT_BACKEND_SOURCE="${source_was}" KLT_ATTACH="${attach_was}"
-  for i in "${!args[@]}"; do
-    case "${args[i]}" in
+  for arg in "$@"; do
+    case "${arg}" in
       --wait-for-capacity|--wait-for-capacity=*) have_wait=1 ;;
     esac
   done
-  local capacity_args=()
   if [[ "${backend}" == "batch" && "${attach}" -eq 0 && "${have_wait}" -eq 0 ]]; then
-    capacity_args=(--wait-for-capacity "${KLT_CAPACITY_WAIT_S:-600}")
+    sim_argv+=(--wait-for-capacity "${KLT_CAPACITY_WAIT_S:-600}")
   fi
-  local sim_argv=("${req}" "${args[@]}" "${capacity_args[@]}" --format json)
+  sim_argv+=(--format json)
   echo "run.sh: ${KLT_CMD[*]} sim $(basename "${req}") ${sim_argv[*]:1}"
   local rc=0
   "${KLT_CMD[@]}" sim "${sim_argv[@]}" > "${out}" 2> "${err}" || rc=$?

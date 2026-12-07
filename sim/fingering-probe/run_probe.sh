@@ -17,10 +17,13 @@
 #
 # GRID: never run locally. Each variant is two `klt sim` requests whose
 # corners go to the backend the requests declare ("batch": the Spot fleet;
-# KLT_SIM_BACKEND=batch on the dispatch workers). The variants are measured
-# one after another (no background jobs). A failed batch submit fails the
-# run (exit 1) and leaves the partial corners/<record-id>/ for inspection; it
-# never falls back to a local grid.
+# KLT_SIM_BACKEND=batch on the dispatch workers), submitted through the shared
+# klt_run_request helper (issue #629): a new batch submission waits up to
+# KLT_CAPACITY_WAIT_S (default 600 s) for fleet capacity before a refusal
+# counts, ten submissions per default run. The variants are measured one after
+# another (no background jobs). A failed batch submit fails the run (exit 1)
+# and leaves the partial corners/<record-id>/ for inspection; it never falls
+# back to a local grid.
 #
 # Kept per variant under corners/<record-id>/<variant>/: the generated bench
 # body and requests, both `klt sim` envelopes (environment.remote carries the
