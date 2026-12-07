@@ -613,6 +613,86 @@ class BatchIdentity(unittest.TestCase):
                 self.assertEqual(side["schema"], ei.SCHEMA)
                 self.assertEqual(ei.verify(side, PIN, side["record_id"]), [])
 
+    def test_both_schemas_report_the_shared_checks_identically_and_in_order(self):
+        """#640: one code path for the checks every sidecar is held to. The same
+        defects are applied to schema-1 sidecars (a fresh capture and the four
+        committed ones) and to schema-2 sidecars (single job and fleet); each
+        must report the same list, in the same order, differing only in the two
+        lines a schema owns: its OSDI identity rule and its identity digest."""
+        import glob
+        schema1 = [capture(self.tmp / "local")]
+        schema1 += [json.loads(Path(p).read_text(encoding="utf-8"))
+                    for p in sorted(glob.glob(str(HERE.parent / "*" / "klt" / "records" / "*.env.json")))]
+        schema2 = [self.finalize(self.envelope()), self.finalize(self.envelope(jobs=5))]
+        other = "20260202-000000-0000abc"
+        schema_owns = {
+            ei.SCHEMA: ["sidecar carries no OSDI build-manifest identity (osdi.manifest_sha256)",
+                        "identity_sha256 does not match the recorded model closure and OSDI manifest (tampered or corrupt)"],
+            ei.SCHEMA_RUNNER: ["sidecar carries no runner OSDI identity (osdi.source 'runner' with a non-empty osdi.digests map)",
+                               "identity_sha256 does not match the recorded model closure and runner OSDI digests (tampered or corrupt)"],
+        }
+        malformed = "sidecar is malformed: models.files must be a non-empty list of {path, sha256}"
+        relative = "sidecar model paths must be relative to the PDK install root (host paths cannot define identity)"
+        unresolved = "model closure has unresolved includes: ['missing.lib']"
+        source = f"incompatible: record was run against configured source 'elsewhere', sim/pdk.json now says {PIN['source']!r}"
+        release = f"incompatible: observed install release '0.2.9' is not the configured release {PIN['release_tag']!r}"
+        simulator = f"incompatible: observed simulator 'ngspice-45', floor ngspice-{PIN['osdi_toolchain']['ngspice_min_major']}"
+        bound, own_rules, digest, own_record = object(), object(), object(), object()
+
+        def escape(side):
+            side["models"]["files"][0]["path"] = "../" + side["models"]["files"][0]["path"]
+
+        def lose_includes(side):
+            side["models"]["unresolved"] = ["missing.lib"]
+
+        def dead_osdi(side):
+            if side["schema"] == ei.SCHEMA_RUNNER:
+                side["osdi"]["source"] = "manifest"
+            else:
+                side["osdi"]["manifest_sha256"] = None
+
+        def tamper(side):
+            side["identity_sha256"] = "0" * 64
+
+        def other_pin(side):
+            side["configured"]["source"] = "elsewhere"
+            side["observed"].update(release_marker="0.2.9", ngspice="ngspice-45")
+
+        cases = [
+            ("none", [], own_record, []),
+            ("a malformed file list, beside every other defect",
+             [escape, lose_includes, dead_osdi, tamper, other_pin, lambda d: d["models"].update(files=[])], other, [malformed]),
+            ("a file hash that is not a sha256", [lambda d: d["models"]["files"][0].update(sha256="nothex")], other, [malformed]),
+            ("a host path in the closure", [escape], own_record, [relative, digest]),
+            ("an unresolved include", [lose_includes], own_record, [unresolved]),
+            ("a sidecar bound to another record", [], other, [bound]),
+            ("an incompatible simulator", [lambda d: d["observed"].update(ngspice="ngspice-45")], own_record, [simulator]),
+            ("another source and release", [other_pin], own_record, [source, release, simulator]),
+            ("a dead OSDI identity", [dead_osdi], own_record, [own_rules]),
+            ("a tampered identity digest", [tamper], own_record, [digest]),
+            ("every shared defect at once", [lose_includes, other_pin], other, [unresolved, bound, source, release, simulator]),
+            ("every defect at once", [escape, lose_includes, dead_osdi, tamper, other_pin], other,
+             [relative, unresolved, own_rules, bound, source, release, simulator]),
+        ]
+        for side in schema1 + schema2:
+            for name, defects, asked, expected in cases:
+                with self.subTest(schema=side["schema"], record=side["record_id"], defect=name):
+                    bad = copy.deepcopy(side)
+                    for defect in defects:
+                        defect(bad)
+                    asked = side["record_id"] if asked is own_record else asked
+                    want = []
+                    for item in expected:
+                        if item is bound:
+                            item = f"sidecar is bound to record {side['record_id']!r}, not {asked!r}"
+                        elif item is own_rules:
+                            want += schema_owns[side["schema"]]
+                            continue
+                        elif item is digest:
+                            item = schema_owns[side["schema"]][1]
+                        want.append(item)
+                    self.assertEqual(ei.verify(bad, PIN, asked), want)
+
     def test_cli_capture_staged_finalize_batch_and_verify_roundtrip(self):
         import batch_fixtures as F
         env_path, begin_path, out_path = self.tmp / "e.json", self.tmp / "b.json", self.tmp / "s.json"
