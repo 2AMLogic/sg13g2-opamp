@@ -106,7 +106,7 @@ normalization `signoff/characterization/generate.py` uses.
 ```bash
 export PDK_ROOT=/path/to/ihp-open-pdk PDK=ihp-sg13g2   # pinned by sim/pdk.json
 python3 design/check_netlist_regen.py        # 0 match, 1 circuit diff, 2 tool failure
-python3 -m unittest discover -s design -p 'test_check_netlist_regen.py'   # offline logic tests
+bash sim/tools/run-offline-tests.sh design   # offline logic tests, all design/ test_*.py
 ```
 
 xschem exiting non-zero, reporting errors/missing symbols on stderr, an
