@@ -246,7 +246,14 @@ jobs:
           python-version: '3.12'
 
       - name: Comparison logic negative controls (offline)
-        run: python3 -m unittest discover -s design -p 'test_check_netlist_regen.py' -v
+        # Every design/ directory holding a test_*.py is run on its own via
+        # the shared fail-closed runner sim/tools/run-offline-tests.sh, so a
+        # new offline comparison module is picked up with no workflow edit
+        # and cannot be skipped silently. Stdlib only; runs before xschem
+        # and the PDK are provisioned.
+        run: |
+          set -euo pipefail
+          bash sim/tools/run-offline-tests.sh design
 
       - name: Install xschem
         # Fleet-pinned source build (issue #412): the pinned tag is 3.4.7 and
