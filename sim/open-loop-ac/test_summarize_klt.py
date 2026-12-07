@@ -123,30 +123,42 @@ class SummarizeKltTests(unittest.TestCase):
         md = out_md.read_text(encoding="utf-8")
         self.assertIn("Shift against the superseded", md)
 
-    def test_run_klt_record_passes_capacity_wait_and_needs_no_floating_inn_csv(self):
-        fake_repo = self.tmp / "repo"
+    def run_record_runner(self, template_backend="batch", fail_kind=None, limit_fail_kind=None, **env_extra):
+        """Run run_klt_record.sh once in a throwaway repo; return (process, klt sim argv lists, bench dir).
+
+        The klt request templates are staged with "backend": template_backend. The
+        stub `klt` answers each submission with the committed envelope, refuses
+        --wait-for-capacity on a non-batch request (as the real client does), fails
+        the <fail_kind> submission with exit 1 and exits 3 (ran, a limit failed)
+        for <limit_fail_kind>.
+        """
+        fake_repo = Path(tempfile.mkdtemp(prefix="repo-", dir=self.tmp))
         (fake_repo / "design" / "netlist").mkdir(parents=True)
         shutil.copyfile(REPO / "design" / "netlist" / "opamp_core.spice",
                         fake_repo / "design" / "netlist" / "opamp_core.spice")
         (fake_repo / "sim" / "tools").mkdir(parents=True)
         for name in ("env.sh", "record-paths.sh"):
             shutil.copyfile(REPO / "sim" / name, fake_repo / "sim" / name)
-        shutil.copyfile(REPO / "sim" / "tools" / "op_sanity.py", fake_repo / "sim" / "tools" / "op_sanity.py")
+        for name in ("op_sanity.py", "klt_run_common.sh", "klt_backend.sh"):
+            shutil.copyfile(REPO / "sim" / "tools" / name, fake_repo / "sim" / "tools" / name)
         bench = fake_repo / "sim" / "open-loop-ac"
         (bench / "klt").mkdir(parents=True)
         for name in ("run_klt_record.sh", "summarize_klt.py"):
             shutil.copy2(HERE / name, bench / name)
-        for name in ("openloop_ac.request.json", "openloop_op.request.json", "tb_openloop_ac.body.spice"):
-            shutil.copyfile(HERE / "klt" / name, bench / "klt" / name)
+        shutil.copyfile(HERE / "klt" / "tb_openloop_ac.body.spice", bench / "klt" / "tb_openloop_ac.body.spice")
+        for name in ("openloop_ac.request.json", "openloop_op.request.json"):
+            req = json.loads((HERE / "klt" / name).read_text(encoding="utf-8"))
+            req["backend"] = template_backend
+            (bench / "klt" / name).write_text(json.dumps(req), encoding="utf-8")
 
         # Notice: bench/records/20260910-221601-22feaba.csv is intentionally NOT copied!
-        pdk_root = self.tmp / "pdk"
+        pdk_root = fake_repo.parent / f"{fake_repo.name}-pdk"
         (pdk_root / "ihp-sg13g2" / "libs.tech" / "ngspice" / "osdi").mkdir(parents=True)
         (pdk_root / "ihp-sg13g2" / "libs.tech" / "ngspice" / "osdi" / "psp103.osdi").write_bytes(b"ok")
 
-        stub_bin = self.tmp / "bin"
+        stub_bin = fake_repo.parent / f"{fake_repo.name}-bin"
         stub_bin.mkdir()
-        args_log = self.tmp / "klt_args.jsonl"
+        args_log = fake_repo.parent / f"{fake_repo.name}-klt_args.jsonl"
         stub = stub_bin / "klt"
         stub.write_text(
             f"""#!/usr/bin/env python3
@@ -157,32 +169,124 @@ with open({str(args_log)!r}, "a", encoding="utf-8") as fh:
 if sys.argv[1:2] == ["--version"]:
     print("klt 0.8.0")
     sys.exit(0)
-req_path = Path(sys.argv[2])
+argv = sys.argv[2:]
+req_path = Path(argv[0])
 kind = "ac" if "openloop_ac" in req_path.name else "op"
+backend = json.loads(req_path.read_text(encoding="utf-8")).get("backend") or "local"
+if "--backend" in argv:
+    backend = argv[argv.index("--backend") + 1]
+if "--wait-for-capacity" in argv and backend != "batch":
+    sys.stderr.write("klt sim: --wait-for-capacity is batch-only; this request runs " + backend + "\\n")
+    sys.exit(2)
+if kind == {fail_kind!r}:
+    sys.stderr.write("klt sim: stub refusal for " + kind + "\\n")
+    sys.exit(1)
 src = Path({str(AC_SIM)!r} if kind == "ac" else {str(OP_SIM)!r})
 env = json.loads(src.read_text(encoding="utf-8"))
 env["environment"]["engine_version"] = "47"
 env["environment"]["remote"]["worker_environment"]["simulator"]["version_banner"] = "ngspice-47"
 sys.stdout.write(json.dumps(env))
+if kind == {limit_fail_kind!r}:
+    sys.exit(3)
 """,
             encoding="utf-8",
         )
         stub.chmod(0o755)
 
-        env = dict(os.environ, PDK_ROOT=str(pdk_root), PDK="ihp-sg13g2", KLT=str(stub))
+        scrubbed = ("KLT_SIM_BACKEND", "KLT_CAPACITY_WAIT_S", "OPENLOOP_KLT_BACKEND")
+        env = {k: v for k, v in os.environ.items() if k not in scrubbed}
+        env.update(PDK_ROOT=str(pdk_root), PDK="ihp-sg13g2", KLT=str(stub), **env_extra)
         res = subprocess.run(
             ["bash", str(bench / "run_klt_record.sh")],
             cwd=str(fake_repo), env=env, capture_output=True, text=True,
         )
-        self.assertEqual(res.returncode, 0, res.stderr)
         calls = [json.loads(line) for line in args_log.read_text(encoding="utf-8").splitlines() if line.strip()]
-        sim_calls = [c for c in calls if c and c[0] == "sim"]
-        self.assertEqual(len(sim_calls), 2, calls)
-        for c in sim_calls:
-            self.assertIn("--wait-for-capacity", c)
-            self.assertEqual(c[c.index("--wait-for-capacity") + 1], "600")
+        return res, [c for c in calls if c and c[0] == "sim"], bench
+
+    @staticmethod
+    def submitted_kinds(sim_calls):
+        return ["ac" if "openloop_ac" in c[1] else "op" for c in sim_calls]
+
+    def assert_one_record(self, bench):
         csvs = list((bench / "records").glob("*.csv"))
         self.assertEqual(len(csvs), 1)
+        self.assertTrue(csvs[0].with_suffix(".md").is_file())
+
+    def test_run_klt_record_passes_capacity_wait_and_needs_no_floating_inn_csv(self):
+        res, sim_calls, bench = self.run_record_runner()
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual(self.submitted_kinds(sim_calls), ["ac", "op"])
+        for kind, c in zip(("ac", "op"), sim_calls):
+            self.assertTrue(c[1].endswith(f"openloop_{kind}.request.json"), c)
+            self.assertEqual(c.count("--wait-for-capacity"), 1, c)
+            self.assertEqual(c[c.index("--wait-for-capacity") + 1], "600")
+            self.assertEqual(c.count("--format"), 1, c)
+            self.assertEqual(c[c.index("--format") + 1], "json")
+            o_target = Path(c[c.index("-o") + 1])
+            self.assertEqual(o_target.name, kind)
+            self.assertFalse(o_target.is_relative_to(bench.parents[1]), c)
+        self.assert_one_record(bench)
+
+    def test_run_klt_record_staged_local_backend_omits_the_capacity_wait(self):
+        res, sim_calls, bench = self.run_record_runner(template_backend="local")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual(self.submitted_kinds(sim_calls), ["ac", "op"])
+        for c in sim_calls:
+            self.assertNotIn("--wait-for-capacity", c)
+            self.assertNotIn("--backend", c)
+        self.assert_one_record(bench)
+
+    def test_run_klt_record_forwards_backend_override_and_capacity_wait(self):
+        for override in ("local", "local-parallel"):
+            with self.subTest(OPENLOOP_KLT_BACKEND=override):
+                res, sim_calls, bench = self.run_record_runner(OPENLOOP_KLT_BACKEND=override)
+                self.assertEqual(res.returncode, 0, res.stderr)
+                self.assertEqual(self.submitted_kinds(sim_calls), ["ac", "op"])
+                for c in sim_calls:
+                    self.assertEqual(c.count("--backend"), 1, c)
+                    self.assertEqual(c[c.index("--backend") + 1], override)
+                    self.assertNotIn("--wait-for-capacity", c)
+                self.assert_one_record(bench)
+        with self.subTest(template_backend="local", OPENLOOP_KLT_BACKEND="batch"):
+            res, sim_calls, bench = self.run_record_runner(
+                template_backend="local", OPENLOOP_KLT_BACKEND="batch")
+            self.assertEqual(res.returncode, 0, res.stderr)
+            for c in sim_calls:
+                self.assertEqual(c[c.index("--backend") + 1], "batch")
+                self.assertEqual(c.count("--wait-for-capacity"), 1, c)
+                self.assertEqual(c[c.index("--wait-for-capacity") + 1], "600")
+            self.assert_one_record(bench)
+        with self.subTest(KLT_CAPACITY_WAIT_S="0"):
+            res, sim_calls, bench = self.run_record_runner(KLT_CAPACITY_WAIT_S="0")
+            self.assertEqual(res.returncode, 0, res.stderr)
+            for c in sim_calls:
+                self.assertEqual(c.count("--wait-for-capacity"), 1, c)
+                self.assertEqual(c[c.index("--wait-for-capacity") + 1], "0")
+            self.assert_one_record(bench)
+
+    def test_run_klt_record_accepts_a_limit_failure_as_gradable(self):
+        for kind in ("ac", "op"):
+            with self.subTest(limit_fail_kind=kind):
+                res, sim_calls, bench = self.run_record_runner(limit_fail_kind=kind)
+                self.assertEqual(res.returncode, 0, res.stderr)
+                self.assertEqual(self.submitted_kinds(sim_calls), ["ac", "op"])
+                self.assert_one_record(bench)
+
+    def test_run_klt_record_aborts_on_first_ungradable_submission(self):
+        for fail_kind, submitted in (("ac", ["ac"]), ("op", ["ac", "op"])):
+            with self.subTest(fail_kind=fail_kind):
+                res, sim_calls, bench = self.run_record_runner(fail_kind=fail_kind)
+                self.assertEqual(res.returncode, 1, res.stderr)
+                self.assertEqual(self.submitted_kinds(sim_calls), submitted)
+                self.assertEqual(list((bench / "records").glob("*.csv")), [])
+                self.assertEqual(list((bench / "records").glob("*.md")), [])
+                corners, = (bench / "corners").iterdir()
+                self.assertIn(f"klt sim ({fail_kind})", res.stderr)
+                self.assertIn("record aborted", res.stderr)
+                self.assertIn("stub refusal", res.stderr)
+                self.assertIn("stub refusal", (corners / f"{fail_kind}.stderr").read_text(encoding="utf-8"))
+                self.assertTrue((corners / f"{fail_kind}.envelope.json").exists())
+                self.assertEqual((corners / "op.stderr").exists(), fail_kind == "op")
 
 
 if __name__ == "__main__":

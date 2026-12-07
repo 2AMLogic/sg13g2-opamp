@@ -22,10 +22,11 @@
 # port-only runner sim/post-layout/measure_openloop_ac.sh instead.
 #
 # GRID: never run locally on a shared dispatch host. The requests declare
-# "backend": "batch", batch submissions pass --wait-for-capacity 600, and a
-# failed batch submit exits 1 leaving the partial corners/<id>/ for inspection;
-# it never falls back to a local grid. Set OPENLOOP_SUPERSEDES=<record-id> only
-# when deliberately comparing two configurations on the same DUT.
+# "backend": "batch"; klt_run_common.sh (issue #484) adds --wait-for-capacity 600
+# to a new batch submission, and a failed batch submit exits 1 leaving the
+# partial corners/<id>/ for inspection; it never falls back to a local grid.
+# Set OPENLOOP_SUPERSEDES=<record-id> only when deliberately comparing two
+# configurations on the same DUT.
 
 set -euo pipefail
 
@@ -36,6 +37,8 @@ _sg13g2_preflight_self="$(basename "$0")"
 source "${REPO_ROOT}/sim/env.sh" >&2
 # shellcheck source=/dev/null
 source "${REPO_ROOT}/sim/record-paths.sh"
+# shellcheck source=/dev/null
+source "${REPO_ROOT}/sim/tools/klt_run_common.sh"
 
 read -r -a KLT_CMD <<< "${KLT:-klt}"
 command -v "${KLT_CMD[0]}" >/dev/null 2>&1 || {
@@ -56,11 +59,6 @@ python3 -I "${SCRIPT_DIR}/summarize_klt.py" stage "${SNAPSHOTS_OUT}/opamp_core.s
 SIMOUT="$(mktemp -d "${TMPDIR:-/tmp}/openloop-klt-sim.XXXXXX")"
 trap 'rm -rf "${SIMOUT}"' EXIT
 
-EFFECTIVE_BACKEND="${OPENLOOP_KLT_BACKEND:-batch}"
-WAIT_ARGS=()
-if [[ "${EFFECTIVE_BACKEND}" == "batch" ]]; then
-  WAIT_ARGS=(--wait-for-capacity "${KLT_CAPACITY_WAIT_S:-600}")
-fi
 BACKEND_ARGS=()
 if [[ -n "${OPENLOOP_KLT_BACKEND:-}" ]]; then
   BACKEND_ARGS=(--backend "${OPENLOOP_KLT_BACKEND}")
@@ -69,14 +67,14 @@ fi
 (
   cd "${REPO_ROOT}"
   for kind in ac op; do
-    rc=0
-    "${KLT_CMD[@]}" sim "${CORNERS_OUT}/openloop_${kind}.request.json" \
-      -o "${SIMOUT}/${kind}" --format json "${BACKEND_ARGS[@]}" "${WAIT_ARGS[@]}" \
-      > "${CORNERS_OUT}/${kind}.envelope.json" 2> "${CORNERS_OUT}/${kind}.stderr" || rc=$?
-    # klt sim: 0 = pass, 3 = ran and a limit failed -- both gradable.
-    if [[ "${rc}" -ne 0 && "${rc}" -ne 3 ]]; then
-      echo "${_sg13g2_preflight_self}: klt sim (${kind}) exited ${rc} -- record aborted." >&2
-      sed 's/^/  stderr: /' "${CORNERS_OUT}/${kind}.stderr" >&2 || true
+    klt_run_request "${CORNERS_OUT}/openloop_${kind}.request.json" \
+      "${CORNERS_OUT}/${kind}.envelope.json" "${CORNERS_OUT}/${kind}.stderr" \
+      -o "${SIMOUT}/${kind}" "${BACKEND_ARGS[@]}" >&2
+    # klt sim: 0 = pass, 3 = ran and a limit failed -- both gradable. Anything
+    # else aborts before the next submission, leaving the partial corners/<id>/.
+    # shellcheck disable=SC2154  # incomplete is assigned by klt_run_common.sh (sourced above)
+    if [[ "${incomplete}" -ne 0 ]]; then
+      echo "${_sg13g2_preflight_self}: klt sim (${kind}) not gradable -- record aborted; partial output kept in ${CORNERS_OUT}/" >&2
       exit 1
     fi
   done
