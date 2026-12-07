@@ -9,6 +9,42 @@
 
 ## Entries
 
+### 2026-12-07
+
+- **PR #625**: docs: add guard checkpoint confinement report and repro script
+- **PR #633**: fix: remove placeholder lint and broken worktree scripts
+- **PR #636**: chore(loom): resync installed Loom to v0.20.101
+- **PR #641**: refactor(sim): share pinned-bound envelope validation
+- **PR #644**: perf(sim): decode batch swing waveforms directly, not via wrdata text
+- **PR #646**: refactor: move shared env-identity sidecar checks into verify
+- **PR #637**: docs(spec): record DR-0015 — superseded MC records, UNVERIFIED rows on the drawn netlist
+- **PR #632**: refactor: route open-loop klt record submissions via klt_run_request
+- **PR #631**: fix(sim): submit measure_openloop_ac.sh through klt_run_request
+- **PR #643**: test(sim): fold input-cmr klt suite onto the shared refusal mixins
+- **PR #645**: fix: gate open-loop klt record envelopes through the shared kit
+- **PR #634**: feat: add historical record declarations and UNVERIFIED verdict
+- **PR #655**: chore(loom): resync installed Loom to v0.20.103
+- **PR #651**: ci: run design offline tests through the shared fail-closed runner
+- **PR #656**: refactor(signoff): read regenerate.sh's klt launcher from check_signoff.py
+- **PR #660**: refactor(sim): run the ICMR nominal and grid modes through one record pipeline
+- **PR #657**: docs: restate the join-rule rationale on the historical declaration
+- **PR #661**: fix(klt_envelope): report malformed corner temperature_c as InputError
+- **Issue #326** (closed): decision: how do the offset-MC and CMRR-mismatch-MC rows follow the drawn-fingering netlist change (#237)
+- **Issue #626** (closed): Share the capacity-wait policy in the schematic open-loop record runner
+- **Issue #627** (closed): Share pinned-bound validation between input common-mode and output swing
+- **Issue #630** (closed): Remove the dangling worktree:return entry and the exit-0 lint stub from package.json
+- **Issue #639** (closed): Decode batch swing waveforms without a wrdata text round trip
+- **Issue #640** (closed): Share the common environment-sidecar verification checks
+- **Issue #629** (closed): Move measure_openloop_ac.sh onto klt_run_request: last batch submitter with no capacity wait and no test
+- **Issue #638** (closed): test(sim): input-cmr klt suite re-transcribes the shared envelope refusals; mix in EnvelopeControlMixin and HarnessCsvControlMixin
+- **Issue #635** (closed): Fold summarize_klt.py's hand-rolled klt envelope gate onto sim/tools/klt_envelope.py (the last sim-side reader outside the shared kit)
+- **Issue #628** (closed): characterization: keep the two Monte Carlo records as superseded lumped-netlist evidence and grade their rows UNVERIFIED across the netlist change (DR-0015)
+- **Issue #650** (closed): Use the shared offline test runner for design comparison tests
+- **Issue #648** (closed): signoff: regenerate.sh builds its own pinned-klt launcher; read it from check_signoff.py's klt_command so the mint and the re-grade share one rule
+- **Issue #652** (closed): Share the ICMR nominal and grid record pipeline
+- **Issue #653** (closed): characterization README: the join-rule rationale is stale now that an mc_samples Av0 source's errors reach its consumer
+- **Issue #654** (closed): klt_envelope: null temperature_c escapes index_envelope as TypeError instead of InputError
+
 ### 2026-12-05
 
 - **PR #621**: chore(loom): resync installed Loom to v0.20.92
