@@ -151,6 +151,20 @@ class TestIndexEnvelope(unittest.TestCase):
         _corner(env)["measurements"][0]["value"] = None
         self.fails(env, "lbl: mos_tt_27C_1.20V: measurement a value None is missing or non-finite")
 
+    def test_bad_temperature_is_a_problem_line(self):
+        for bad in (None, "hot", float("nan"), float("inf")):
+            env = _envelope()
+            _corner(env)["temperature_c"] = bad
+            self.fails(env, f"lbl: mos_tt/vdd=1.200/27C: temperature_c {bad!r} is missing or non-numeric; "
+                            "mos_tt_27C_1.20V: missing from lbl")
+        env = _envelope()
+        del _corner(env)["temperature_c"]
+        self.fails(env, "lbl: mos_tt/vdd=1.200/27C: temperature_c None is missing or non-numeric; "
+                        "mos_tt_27C_1.20V: missing from lbl")
+        env = _envelope()
+        _corner(env)["temperature_c"] = "27.0"
+        self.assertIn(TT, self.index(env))
+
     def test_reject_statuses_hook(self):
         env = _envelope()
         _corner(env)["measurements"][0]["status"] = "skipped"
