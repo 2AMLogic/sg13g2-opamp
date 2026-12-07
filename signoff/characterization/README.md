@@ -215,11 +215,13 @@ declaration, in either direction. The rule covers every field through which
 one record reads another (`mc_samples.av0_join`, `offset_klt_raw.av0_join`,
 `klt_raw.dc_continuity`, `cmrr_psrr_klt.control`): the joined record carries
 the same `historical` declaration, or neither record carries one. Comparing
-snapshots alone is not enough, because a record that no row reads directly
-(`open-loop-ac-floating-inn`) reports its own errors nowhere, so an undeclared
-join target has to be refused at the join. Independently, the `mc_samples`
-Av0 join now also requires the joined record's snapshot to be the same
-circuit as the joining record's, the rule `offset_klt_raw` already applied.
+snapshots alone is not enough: two matching snapshots cannot establish that
+both records were selected as evidence of the same superseded circuit, so a
+join between records whose declarations differ has to be refused at the join.
+Independently, the `mc_samples` Av0 join now also requires the joined record's
+snapshot to be the same circuit as the joining record's, the rule
+`offset_klt_raw` already applied. `cmrr_psrr_klt.control` has no such
+physical snapshot check; only the declaration rule covers that join.
 
 **What `UNVERIFIED` means.** The row's figures are those of the superseded
 netlist, shown as labelled context: the row carries them under a `historical`
