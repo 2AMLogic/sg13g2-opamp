@@ -13,6 +13,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from common import (
+    HISTORICAL_KEYS,
     NGSPICE_RE,
     canonical_json,
     normalized_netlist_hash,
@@ -41,6 +42,44 @@ from rows import source_cl_statements
 # Issue #513: the slew summary columns the batch envelope cannot derive (it
 # returns crossings, not a waveform); only slew_raw_audit recomputes them.
 SLEW_WAVEFORM_ONLY_COLUMNS = ("vout_min_v", "vout_max_v", "window_lo_v", "window_hi_v")
+
+RECORD_JOINS = (
+    ("mc_samples", "av0_join"),
+    ("offset_klt_raw", "av0_join"),
+    ("klt_raw", "dc_continuity"),
+    ("cmrr_psrr_klt", "control"),
+)
+
+
+def _historical_standing(decl: dict | None) -> str:
+    """How an error message names a record's netlist standing."""
+    if decl is None:
+        return "not declared historical (a record of the committed design netlist)"
+    return (
+        f"historical evidence of netlist {decl['netlist_normalized_sha256']} "
+        f"superseded by {decl['superseded_by']}"
+    )
+
+
+def _join_declaration_issue(key: str, spec: dict, population: str, field: str, join_key, records: dict) -> str | None:
+    """Why `field` of this record may not join `join_key`, or None.
+
+    Both records must carry the same `historical` declaration, or neither must
+    carry one. Comparing snapshots alone is not enough: a record no row reads
+    reports its own errors nowhere, so an undeclared join target has to be
+    refused here rather than through its own same-netlist check."""
+    ours = spec.get("historical")
+    join_spec = records.get(join_key)
+    theirs = join_spec.get("historical") if isinstance(join_spec, dict) else None
+    if (ours is None) == (theirs is None) and (
+        ours is None or all(ours[k] == theirs[k] for k in HISTORICAL_KEYS)
+    ):
+        return None
+    return (
+        f"record {key}: {population}.{field} names record {join_key!r}, which is {_historical_standing(theirs)}, "
+        f"while this record is {_historical_standing(ours)} -- a join across netlists is never made silently: "
+        "historical records join only historical records of the same declared hash"
+    )
 
 
 def expected_points(grid: dict) -> list[tuple[str, dict]]:
@@ -250,12 +289,35 @@ def load_record(repo: Path, key: str, spec: dict, grid: dict, env: dict, records
         _admit_ngspice_version(key, src["ngspice"], env, errors)
     check_pdk_provenance(repo, key, spec, env, state)
     snapshot_norm = normalized_netlist_hash(repo / spec["netlist_snapshot"])
-    if env.get("netlist_normalized_sha256") and snapshot_norm != env["netlist_normalized_sha256"]:
+    design_norm = env.get("netlist_normalized_sha256")
+    historical = spec.get("historical")
+    if historical is not None:
+        src["historical"] = dict(historical)
+        declared = historical["netlist_normalized_sha256"]
+        if snapshot_norm != declared:
+            errors.append(
+                f"record {key}: declared historical evidence of netlist {declared}, but its simulated "
+                f"netlist {spec['netlist_snapshot']} hashes to {snapshot_norm} -- the declaration must "
+                "name the netlist the evidence describes"
+            )
+        elif design_norm and snapshot_norm == design_norm:
+            errors.append(
+                f"record {key}: is declared historical, but its simulated netlist {spec['netlist_snapshot']} "
+                f"is the committed design netlist ({design_norm}) -- a record of the committed design is "
+                "not historical; drop the declaration"
+            )
+    elif design_norm and snapshot_norm != design_norm:
         errors.append(
             f"record {key}: simulated netlist {spec['netlist_snapshot']} is not "
             f"the committed design netlist (ignoring comments/blank lines) -- "
             "this record characterizes a different circuit"
         )
+    for population, field in RECORD_JOINS:
+        join_key = (spec.get(population) or {}).get(field)
+        if join_key is not None:
+            issue = _join_declaration_issue(key, spec, population, field, join_key, records or {})
+            if issue:
+                errors.append(issue)
 
     # 3. rows: parse, de-duplicate, check identity against the grid
     try:
@@ -360,7 +422,7 @@ def load_record(repo: Path, key: str, spec: dict, grid: dict, env: dict, records
     sample_pop: dict | None = None
     ms = spec.get("mc_samples")
     if ms is not None:
-        sample_pop = _load_sample_population(repo, key, ms, expected, records or {}, errors)
+        sample_pop = _load_sample_population(repo, key, ms, expected, records or {}, errors, spec["netlist_snapshot"])
         src["samples"] = {
             "status": "verified" if sample_pop is not None else "error",
             "files": len(ms["files"]),
