@@ -57,15 +57,22 @@ case "${MODE}" in
   nominal|grid) ;;
   *) echo "usage: run.sh [nominal|grid]   (default nominal; grid = 45 points on the batch backend)" >&2; exit 3 ;;
 esac
-ATTACH_ARGS=()
-[[ -n "${ICMR_KLT_ATTACH:-}" ]] && ATTACH_ARGS=(--attach "${ICMR_KLT_ATTACH}")
+# The modes differ here only (issue #652): one record pipeline serves both.
+# RUN_ARGS is born populated and only appended to, never expanded empty: under
+# `set -u` an empty "${A[@]}" is an unbound variable on Bash 3.2 (the
+# klt_run_request pattern, sim/tools/klt_run_common.sh).
 if [[ "${MODE}" == nominal ]]; then
-  req="${SCRIPT_DIR}/icmr.nominal.request.json"
+  suffix=".nominal"
+  points="nominal"
   RUN_ARGS=(--backend local)
 else
-  req="${SCRIPT_DIR}/icmr.request.json"
-  RUN_ARGS=(--backend batch "${ATTACH_ARGS[@]}")
+  suffix=""
+  points="grid"
+  RUN_ARGS=(--backend batch)
+  [[ -n "${ICMR_KLT_ATTACH:-}" ]] && RUN_ARGS+=(--attach "${ICMR_KLT_ATTACH}")
 fi
+stem="icmr${suffix}"
+req="${SCRIPT_DIR}/${stem}.request.json"
 
 # Which machine simulates decides which identity the record can carry, so the
 # backend is settled (the one rule klt itself applies) BEFORE preflight:
@@ -87,33 +94,22 @@ klt_check_client
 HARNESS_ID="20260921-174405-65f5fb4"
 HARNESS_CSV="sim/input-cmr/records/${HARNESS_ID}.csv"
 
-if [[ "${MODE}" == nominal ]]; then
-  klt_begin_record icmr .nominal
-  out="${SCRATCH}/icmr.nominal.sim.json"
-  klt_run_request "${req}" "${out}" "${SCRATCH}/icmr.nominal.stderr" "${RUN_ARGS[@]}"
-  klt_validate_envelope "${out}" --points nominal
-  klt_require_complete
-  klt_write_envelope "${out}"
-  KLT_OK_NOTE="within tolerance"
-  KLT_PROVENANCE_EXTRA=(
-    "command=${KLT_CMD[*]} sim icmr.nominal.request.json ${RUN_ARGS[*]} --format json"
-    "request_sha256=$(sha256sum "${req}" | cut -d' ' -f1)"
-    "identity_source=${IDENTITY_SOURCE}")
-  klt_compare_and_finish --points nominal --harness-csv "${HARNESS_CSV}"
-  exit 0
-fi
-
-# Grid: 45 points, batch backend only.
-klt_begin_record icmr
-out="${SCRATCH}/icmr.sim.json"
-klt_run_request "${req}" "${out}" "${SCRATCH}/icmr.stderr" "${RUN_ARGS[@]}"
-klt_validate_envelope "${out}" --points grid
+# Nominal point or the 45-point grid (batch backend only): the same begin,
+# run, validate, completeness gate, publication and comparison, against the
+# same harness record.
+klt_begin_record icmr "${suffix}"
+out="${SCRATCH}/${stem}.sim.json"
+klt_run_request "${req}" "${out}" "${SCRATCH}/${stem}.stderr" "${RUN_ARGS[@]}"
+klt_validate_envelope "${out}" --points "${points}"
 klt_require_complete
 klt_write_envelope "${out}"
 KLT_OK_NOTE="within tolerance"
 KLT_PROVENANCE_EXTRA=(
-  "command=${KLT_CMD[*]} sim icmr.request.json ${RUN_ARGS[*]} --format json"
+  "command=${KLT_CMD[*]} sim ${stem}.request.json ${RUN_ARGS[*]} --format json"
   "request_sha256=$(sha256sum "${req}" | cut -d' ' -f1)"
-  "identity_source=${IDENTITY_SOURCE}"
-  "remote=$(python3 -c 'import json,sys; print(json.dumps(json.load(open(sys.argv[1])).get("environment",{}).get("remote")))' "${out}")")
-klt_compare_and_finish --points grid --harness-csv "${HARNESS_CSV}"
+  "identity_source=${IDENTITY_SOURCE}")
+# Grid only: where the batch job ran.
+if [[ "${MODE}" == grid ]]; then
+  KLT_PROVENANCE_EXTRA+=("remote=$(python3 -c 'import json,sys; print(json.dumps(json.load(open(sys.argv[1])).get("environment",{}).get("remote")))' "${out}")")
+fi
+klt_compare_and_finish --points "${points}" --harness-csv "${HARNESS_CSV}"

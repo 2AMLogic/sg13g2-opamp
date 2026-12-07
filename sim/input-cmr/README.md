@@ -264,7 +264,11 @@ ones); the grid's identity sidecar is the fleet runner's reported OSDI
 digests, which is why the grid needs no OSDI build manifest on the
 submitting host (the nominal point, solved locally, still does) --
 `sim/README.md` "Run-time PDK/model identity", issue #428.
-Offline controls: `python3 -m unittest discover -s sim/input-cmr/klt -p 'test_*.py'`.
+Offline controls: `python3 -m unittest discover -s sim/input-cmr/klt -p 'test_*.py'` --
+`klt/compare.py`'s negative controls in `test_compare.py`, and `klt/run.sh`
+itself in `test_run.py` (the real runner driven end to end in a throwaway
+tree for both modes; set `SIM_TEST_BASH32` to a Bash 3.2 binary to also run its
+unset-attach grid case there).
 No grid record has landed yet; the wall and its fix are tracked on #325.
 
 ## What was actually measured (this repo's committed record)
