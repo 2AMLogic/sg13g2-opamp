@@ -90,39 +90,54 @@ def _number(tok, where):
     return x
 
 
+def sweep_columns(rows, n, name):
+    """(scale, columns) from already-validated numeric `rows`, each
+    (line, scale, [value per vector]) with `line` 1-based: the rules both
+    curve readers share (this wrdata parser and the batch waveform JSON
+    reader in klt/two_pass.py). The scale must strictly increase and there
+    must be at least two samples; errors name `name` and the offending line.
+    columns[k] holds the values of vector k."""
+    scales, cols = [], [[] for _ in range(n)]
+    for line, s, values in rows:
+        if scales and not s > scales[-1]:
+            raise SwingError(f"{name}:{line}: sweep scale {s!r} does not increase (previous {scales[-1]!r})")
+        scales.append(s)
+        for col, v in zip(cols, values):
+            col.append(v)
+    if len(scales) < 2:
+        raise SwingError(f"{name}: {len(scales)} sample(s); need at least 2")
+    return scales, cols
+
+
 def parse_wrdata(text, vectors, name="sweep"):
     """Strictly parse a wrdata file recording `vectors` into (scale, columns).
 
     Every non-blank line needs exactly 2*len(vectors) finite numeric tokens;
     every vector's scale column must agree with column 0 (mismatched wrdata
-    scales are an error, never silently ignored); the scale must strictly
-    increase; at least two samples. columns[k] holds the values of
-    vectors[k]."""
+    scales are an error, never silently ignored). The strictly increasing
+    scale and the two-sample minimum are `sweep_columns`, shared with the
+    batch waveform reader. columns[k] holds the values of vectors[k]."""
     n = len(vectors)
-    scales, cols = [], [[] for _ in range(n)]
-    for lineno, line in enumerate(text.splitlines(), 1):
-        parts = line.split()
-        if not parts:
-            continue
-        where = f"{name}:{lineno}"
-        if len(parts) != 2 * n:
-            raise SwingError(
-                f"{where}: expected {2 * n} columns ({' '.join(vectors)}), got {len(parts)}: {line!r}")
-        s = _number(parts[0], where)
-        for k in range(1, n):
-            other = _number(parts[2 * k], where)
-            if other != s:
+
+    def rows():
+        for lineno, line in enumerate(text.splitlines(), 1):
+            parts = line.split()
+            if not parts:
+                continue
+            where = f"{name}:{lineno}"
+            if len(parts) != 2 * n:
                 raise SwingError(
-                    f"{where}: scale column {2 * k} ({parts[2 * k]}) disagrees with column 0 "
-                    f"({parts[0]}) -- mismatched wrdata scales")
-        if scales and not s > scales[-1]:
-            raise SwingError(f"{where}: sweep scale {parts[0]} does not increase (previous {scales[-1]!r})")
-        scales.append(s)
-        for k in range(n):
-            cols[k].append(_number(parts[2 * k + 1], where))
-    if len(scales) < 2:
-        raise SwingError(f"{name}: {len(scales)} sample(s); need at least 2")
-    return scales, cols
+                    f"{where}: expected {2 * n} columns ({' '.join(vectors)}), got {len(parts)}: {line!r}")
+            s = _number(parts[0], where)
+            for k in range(1, n):
+                other = _number(parts[2 * k], where)
+                if other != s:
+                    raise SwingError(
+                        f"{where}: scale column {2 * k} ({parts[2 * k]}) disagrees with column 0 "
+                        f"({parts[0]}) -- mismatched wrdata scales")
+            yield lineno, s, [_number(parts[2 * k + 1], where) for k in range(n)]
+
+    return sweep_columns(rows(), n, name)
 
 
 def sweep_count(start, stop, step):
