@@ -107,6 +107,15 @@ def finite(x) -> bool:
     return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
 
 
+def _numeric(value) -> bool:
+    """True when float(value) succeeds: a number or a numeric string."""
+    try:
+        float(value)
+    except (TypeError, ValueError, OverflowError):
+        return False
+    return True
+
+
 def batch_job_ids(env: dict) -> List[str]:
     """A single batch job, or the set of jobs in a sharded fleet run."""
     environment = env.get("environment")
@@ -528,9 +537,15 @@ def index_envelope(env: dict, label: str, measurements: Sequence[str], *,
         if "vdd" not in supply or supply_key not in supply or c.get("process") is None:
             problems.append(f"{cid}: missing process or supply_v.vdd/{supply_key}")
             continue
+        if not _numeric(supply["vdd"]):
+            problems.append(f"{cid}: supply_v.vdd {supply['vdd']!r} is missing or non-numeric")
+            continue
         k = make_key(c["process"], c.get("temperature_c"), supply["vdd"])
         if k in out:
             problems.append(f"{key_str(k)}: duplicate corner")
+            continue
+        if not _numeric(supply[supply_key]):
+            problems.append(f"{cid}: supply_v.{supply_key} {supply[supply_key]!r} is missing or non-numeric")
             continue
         if not math.isclose(float(supply[supply_key]), float(supply["vdd"]) / 2, rel_tol=0, abs_tol=1e-9):
             problems.append(f"{key_str(k)}: {supply_key} {supply[supply_key]} != vdd/2 ({supply['vdd']}/2)")

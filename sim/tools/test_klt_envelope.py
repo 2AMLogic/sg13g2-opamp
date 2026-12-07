@@ -139,6 +139,30 @@ class TestIndexEnvelope(unittest.TestCase):
                         "mos_tt_27C_1.20V: measurement a reported twice; "
                         "mos_tt_27C_1.20V: measurement b value nan is missing or non-finite")
 
+    def test_non_numeric_supply_is_a_problem_line(self):
+        for field in ("vdd", "vinp"):
+            for bad in (None, "hot"):
+                env = _envelope()
+                c = _corner(env)
+                c["supply_v"][field] = bad
+                c["status"] = "error"
+                self.fails(env, f"lbl: mos_tt/vdd=1.200/27C: supply_v.{field} {bad!r} is missing or non-numeric; "
+                                "mos_tt_27C_1.20V: missing from lbl")
+        env = _envelope()
+        for c in env["corners"]:
+            c["supply_v"]["vcm"] = c["supply_v"].pop("vinp")
+        _corner(env)["supply_v"]["vcm"] = "hot"
+        self.fails(env, "lbl: mos_tt/vdd=1.200/27C: supply_v.vcm 'hot' is missing or non-numeric; "
+                        "mos_tt_27C_1.20V: missing from lbl", supply_key="vcm")
+        env = _envelope()
+        c = _corner(env)
+        c["supply_v"]["vdd"] = "1.2"
+        c["supply_v"]["vinp"] = "0.6"
+        self.assertIn(TT, self.index(env))
+        env = _envelope(E.expected_keys() + [TT])
+        env["corners"][-1]["supply_v"]["vinp"] = None
+        self.fails(env, "lbl: mos_tt_27C_1.20V: duplicate corner")
+
     def test_missing_supply_and_measurement(self):
         env = _envelope()
         del _corner(env)["supply_v"]["vinp"]
