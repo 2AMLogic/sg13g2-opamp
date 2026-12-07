@@ -11,7 +11,7 @@
   `20261206-r27`, question `r27-slates-J-K`, option `a`; recorded in the
   comments of #326); recorded by Builder agent, issue #326
 - **Related**: #326 (the issue this decides), #628 (the characterization
-  changes this decision needs; filed by the PR carrying this record),
+  changes this decision needs; filed for the PR carrying this record),
   #237 (the netlist change this governs; blocked on #628),
   [0008](0008-drawn-fingering-device-representation.md) (the drawn fingering;
   its "Consequences" states the gate answered here),
@@ -140,7 +140,8 @@ UNVERIFIED on the drawn netlist until #105 produces klt yield evidence."
 | `cmrr_mismatch` | ratified, binding: ≥ 26.68 dB worst-case [DR-4] | `cmrr-mismatch`, its `mc_samples`, and `av0_join: open-loop-ac-floating-inn` | lumped | `UNVERIFIED` |
 | `offset_mc_3sigma` | measured `[P]`, no bound | `input-offset-mc` and its `draws_csv` | lumped | `UNVERIFIED` |
 | `offset_mc_total` | measured `[P]`, no bound | `input-offset-mc` and its `draws_csv` | lumped | `UNVERIFIED` |
-| the other fifteen rows: eleven ratified deterministic rows, the superseded `cmrr_systematic` floor, three ICMR rows | unchanged | deterministic records | drawn, once #237 re-runs them (batch forms per #497 and #325) | as on main: `PASS`, `FAIL`, `INCOMPLETE` or `MEASURED` |
+| the fifteen other graded rows: eleven ratified deterministic rows, the superseded `cmrr_systematic` floor, three ICMR rows | unchanged | deterministic records | drawn, once #237 re-runs them (batch forms per #497 and #325) | as on main: `PASS`, `FAIL`, `INCOMPLETE` or `MEASURED` |
+| Area | pending, unratified (`[TBD-12]`) | none | n/a (not simulated on either netlist) | `PENDING`, as on main |
 
 This record decides only the three Monte Carlo rows. The deterministic rows
 are re-run, not reinterpreted, and a re-run row that misses its bound is
