@@ -540,7 +540,13 @@ def index_envelope(env: dict, label: str, measurements: Sequence[str], *,
         if not _numeric(supply["vdd"]):
             problems.append(f"{cid}: supply_v.vdd {supply['vdd']!r} is missing or non-numeric")
             continue
-        k = make_key(c["process"], c.get("temperature_c"), supply["vdd"])
+        temp = c.get("temperature_c")
+        try:
+            int(round(float(temp)))
+        except (TypeError, ValueError, OverflowError):
+            problems.append(f"{cid}: temperature_c {temp!r} is missing or non-numeric")
+            continue
+        k = make_key(c["process"], temp, supply["vdd"])
         if k in out:
             problems.append(f"{key_str(k)}: duplicate corner")
             continue

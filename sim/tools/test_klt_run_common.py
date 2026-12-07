@@ -11,6 +11,10 @@ Every test builds a throwaway repo tree in a TemporaryDirectory and drives the
 real klt_run_common.sh from bash, with a stub `klt` and a stub compare.py.
 `date` and `git` are shadowed by bash functions to force an identical
 timestamp and commit. No PDK, ngspice, OSDI build or klt is needed.
+
+The record-extension and compare-argument overrides (#658) also run under a
+Bash 3.2 binary when SIM_TEST_BASH32 names one (the stock macOS /bin/bash,
+where `set -u` treats an empty array expansion as an unbound variable).
 """
 import json
 import multiprocessing
@@ -27,6 +31,7 @@ COMMON = TOOLS_DIR / "klt_run_common.sh"
 TS = "20260101-000000"
 SHA = "abc1234"
 RID = f"{TS}-{SHA}"
+BASH32 = os.environ.get("SIM_TEST_BASH32", "")
 
 STUB_KLT = r"""#!/usr/bin/env bash
 if [[ "$1" == "--version" ]]; then echo "stub-klt 0"; exit 0; fi
@@ -57,6 +62,21 @@ if [[ "$1" == "--version" ]]; then echo "stub-klt 0"; exit 0; fi
 printf '%s\n' "$@" >> "${STUB_KLT_ARGV_LOG}"
 echo "{}"
 exit "${STUB_KLT_RC:-0}"
+"""
+
+# Issue #658: compare.py that also logs its argv, one argument per line, to
+# STUB_COMPARE_ARGV_LOG, so a test can tell the wrapper's default
+# `--envelope records/<id>.sim.json` from a bench's own compare arguments.
+STUB_COMPARE_ARGV = r"""import os, sys
+if sys.argv[1] == "validate":
+    sys.exit(int(os.environ.get("STUB_VALIDATE_RC", "0")))
+with open(os.environ["STUB_COMPARE_ARGV_LOG"], "w") as f:
+    f.write("\n".join(sys.argv[1:]) + "\n")
+out = sys.argv[sys.argv.index("--json-out") + 1]
+if os.environ.get("STUB_COMPARE_RC", "0") != "9":
+    with open(out, "w") as f:
+        f.write('{"compare": "%s"}' % os.environ["TAG"])
+sys.exit(int(os.environ.get("STUB_COMPARE_RC", "0")))
 """
 
 # Drives only klt_check_client + klt_run_request (no record lifecycle, no
@@ -153,12 +173,12 @@ class Fixture:
         env.update(extra)
         return env
 
-    def argv(self, suffix=""):
-        return ["bash", str(self.driver), str(self.bench), str(self.root),
+    def argv(self, suffix="", bash="bash"):
+        return [bash, str(self.driver), str(self.bench), str(self.root),
                 suffix]
 
-    def run(self, suffix="", **env):
-        return subprocess.run(self.argv(suffix), env=self.env(**env),
+    def run(self, suffix="", bash="bash", **env):
+        return subprocess.run(self.argv(suffix, bash), env=self.env(**env),
                               capture_output=True, text=True, timeout=60)
 
     def klt_calls(self):
@@ -554,6 +574,113 @@ class PairOfEnvelopes(unittest.TestCase):
             r = fx.run(TAG="bad", STUB_VALIDATE_RC="1")
             self.assertEqual(r.returncode, 4, r.stderr)
             self.assertEqual(fx.snapshot(), {})
+
+
+# Issue #658: KLT_RECORD_EXTS and KLT_COMPARE_ENVELOPE_ARGS are independent
+# optional overrides, each with a documented default. Bash 3.2 (the stock
+# macOS /bin/bash) treats the expansion of an empty array as an unbound
+# variable under `set -u`: with both empty the real helper died in
+# klt_begin_record, and with the extensions populated it died in
+# klt_compare_and_finish -- after the simulation envelope had been published
+# and before the comparison was written. Every case runs on the host's shell
+# and, when SIM_TEST_BASH32 names one, on that Bash 3.2 binary.
+DEFAULT_ENVELOPE = f"sim/bench/klt/records/{RID}.sim.json"
+DEFAULT_PUBLISHED = [f"{RID}.compare.json", f"{RID}.env.json", f"{RID}.sim.json"]
+
+
+def _shells():
+    """[(bash binary, label)]: the host's shell, plus the Bash 3.2 binary
+    SIM_TEST_BASH32 names when it is set."""
+    shells = [("bash", "host bash")]
+    if BASH32:
+        shells.append((BASH32, "bash 3.2"))
+    return shells
+
+
+def _values(argv, flag):
+    """The argument following each occurrence of `flag` in `argv`."""
+    return [argv[i + 1] for i in range(len(argv) - 1) if argv[i] == flag]
+
+
+class OptionalOverrides(unittest.TestCase):
+    def run_driver(self, driver, bash, **env):
+        """(result, published files, compare argv) from one run of `driver`
+        over a fresh tree whose compare.py logs its argv."""
+        with tempfile.TemporaryDirectory() as d:
+            fx = Fixture(d)
+            fx.driver.write_text(driver)
+            fx.bench.joinpath("compare.py").write_text(STUB_COMPARE_ARGV)
+            log = fx.root / "compare.argv"
+            r = fx.run(bash=bash, STUB_COMPARE_ARGV_LOG=str(log), **env)
+            self.assertNotIn("unbound variable", r.stderr)
+            return r, fx.snapshot(), (log.read_text().splitlines() if log.exists() else [])
+
+    def test_default_path_publishes_envelope_and_comparison(self):
+        for bash, label in _shells():
+            with self.subTest(shell=label):
+                r, published, argv = self.run_driver(DRIVER, bash)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertEqual(list(published), DEFAULT_PUBLISHED)
+                self.assertEqual(_values(argv, "--envelope"), [DEFAULT_ENVELOPE])
+
+    def test_record_extensions_alone_keep_the_default_comparison_argument(self):
+        driver = DRIVER.replace(
+            "klt_begin_record stub",
+            "KLT_RECORD_EXTS=(.ac.sim.json .op.sim.json .compare.json)\nklt_begin_record stub")
+        for bash, label in _shells():
+            with self.subTest(shell=label):
+                r, published, argv = self.run_driver(driver, bash)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertEqual(list(published), DEFAULT_PUBLISHED)
+                self.assertEqual(_values(argv, "--envelope"), [DEFAULT_ENVELOPE])
+
+    def test_compare_arguments_alone_replace_the_default(self):
+        driver = DRIVER.replace(
+            "klt_compare_and_finish\n",
+            "KLT_COMPARE_ENVELOPE_ARGS=(--ac a.json --op o.json)\nklt_compare_and_finish\n")
+        for bash, label in _shells():
+            with self.subTest(shell=label):
+                r, published, argv = self.run_driver(driver, bash)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertEqual(list(published), DEFAULT_PUBLISHED)
+                self.assertEqual(_values(argv, "--envelope"), [])
+                self.assertEqual(_values(argv, "--ac"), ["a.json"])
+                self.assertEqual(_values(argv, "--op"), ["o.json"])
+
+    def test_populated_overrides_publish_the_pair(self):
+        for bash, label in _shells():
+            with self.subTest(shell=label):
+                r, published, argv = self.run_driver(DRIVER_PAIR, bash)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertEqual(list(published),
+                                 [f"{RID}.ac.sim.json", f"{RID}.compare.json",
+                                  f"{RID}.op.sim.json"])
+                self.assertEqual(_values(argv, "--envelope"), [])
+                self.assertEqual(_values(argv, "--ac"), ["a.json"])
+                self.assertEqual(_values(argv, "--op"), ["o.json"])
+
+    def test_default_record_extensions_refuse_before_klt(self):
+        for bash, label in _shells():
+            for ext in (".sim.json", ".compare.json", ".shards"):
+                with self.subTest(shell=label, ext=ext), tempfile.TemporaryDirectory() as d:
+                    fx = Fixture(d)
+                    (fx.records / f"{RID}{ext}").write_text("old\n")
+                    r = fx.run(bash=bash)
+                    self.assertEqual(r.returncode, 3, r.stderr)
+                    self.assertNotIn("unbound variable", r.stderr)
+                    self.assertEqual(fx.klt_calls(), 0)
+                    self.assertEqual(sorted(fx.snapshot()), [f"{RID}{ext}"])  # no reservation left
+
+    @unittest.skipUnless(BASH32, "set SIM_TEST_BASH32 to a Bash 3.2 binary (e.g. the stock macOS /bin/bash)")
+    def test_default_path_on_bash_32(self):
+        r = subprocess.run([BASH32, "--version"], check=False, capture_output=True, text=True, timeout=30)
+        self.assertIn("GNU bash, version 3.2.", r.stdout, r.stdout)
+        r, published, argv = self.run_driver(DRIVER, BASH32, TAG="b32")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(list(published), DEFAULT_PUBLISHED)
+        self.assertEqual(published[f"{RID}.sim.json"], b'{"from": "b32"}\n')
+        self.assertEqual(published[f"{RID}.compare.json"], b'{"compare": "b32"}')
+        self.assertEqual(_values(argv, "--envelope"), [DEFAULT_ENVELOPE])
 
 
 # Issue #484: a NEW batch submission must carry `--wait-for-capacity
