@@ -26,7 +26,9 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.normpath(os.path.join(HERE, "..", "..", "tools")))
 import compare as C  # noqa: E402
+import envelope_control_mixin as M  # noqa: E402
 import make_requests as REQ  # noqa: E402
 
 BENCH = os.path.dirname(HERE)
@@ -210,68 +212,40 @@ class TestValidJoins(Base):
         self.assertEqual(sum(1 for x in flags if not x), 15)
 
 
-class TestEnvelopeGate(Base):
-    def test_nothing_checked_rejected(self):
-        env = self.grid_env()
-        env["coverage"]["nothing_checked"] = True
-        self.assertRejects(env, "nothing_checked")
+class TestEnvelopeGate(M.EnvelopeControlMixin, Base):
+    supply_key = "vcm"
+    points = GRID
+    WORST = ("mos_tt", 27, 1.2)
+    null_meas = "icmr_span_v"
+    nonfinite_meas = "icmr_hi_v"
+    absent_meas = "icmr_lo_v"
 
-    def test_skipped_coverage_rejected(self):
-        env = self.grid_env()
-        env["coverage"]["skipped"] = [{"id": "x"}]
-        self.assertRejects(env, "skipped")
+    def control(self, name):
+        return self.grid_env(), lambda e: self.index(e, GRID)
 
     def test_errored_envelope_rejected(self):
         env = self.grid_env()
         env["errored"] = 1
         self.assertRejects(env, "errored")
 
-    def test_inconclusive_aggregate_rejected(self):
-        env = self.grid_env()
-        env["status"] = "inconclusive"
-        self.assertRejects(env, "aggregate status")
-
-    def test_missing_point_rejected(self):
-        env = self.grid_env()
-        env["corners"].pop()
-        env["corner_count"] -= 1
-        self.assertRejects(env, "missing")
-
-    def test_duplicate_point_rejected(self):
-        env = self.grid_env()
-        env["corners"][1] = copy.deepcopy(env["corners"][0])
-        self.assertRejects(env, "duplicate corner")
-
     def test_extra_point_rejected_for_nominal(self):
         self.assertRejects(self.grid_env(), "unexpected", NOM)
-
-    def test_missing_measurement_names_point_and_metric(self):
-        env = self.grid_env()
-        for c in env["corners"]:
-            if c["process"] == "mos_ss" and c["temperature_c"] == -40 and c["supply_v"]["vdd"] == 1.08:
-                c["measurements"] = [m for m in c["measurements"] if m["name"] != "icmr_lo_v"]
-        self.assertRejects(env, "mos_ss_-40C_1.08V: measurement icmr_lo_v missing")
 
     def test_duplicate_measurement_rejected(self):
         env = self.grid_env()
         env["corners"][0]["measurements"].append(copy.deepcopy(env["corners"][0]["measurements"][0]))
         self.assertRejects(env, "reported twice")
 
-    def test_non_finite_value_rejected(self):
-        for bad in (None, float("nan"), float("inf"), "x"):
+    def test_infinite_or_non_numeric_value_rejected(self):
+        for bad in (float("inf"), "x"):
             env = self.grid_env()
             _set(env, "mos_tt_27C_1.20V", "icmr_hi_v", lambda m, b=bad: m.__setitem__("value", b))
-            self.assertRejects(env, "mos_tt_27C_1.20V: measurement icmr_hi_v value")
+            self.assertRejects(env, f"mos_tt_27C_1.20V: measurement icmr_hi_v value {bad!r} is missing or non-finite")
 
     def test_wrong_unit_rejected(self):
         env = self.grid_env()
         _set(env, "mos_tt_27C_1.20V", "icmr_lo_v", lambda m: m.__setitem__("unit", "mV"))
         self.assertRejects(env, "unit 'mV'")
-
-    def test_vcm_not_half_vdd_rejected(self):
-        env = self.grid_env()
-        env["corners"][0]["supply_v"]["vcm"] += 0.01
-        self.assertRejects(env, "!= vdd/2")
 
     def test_missing_vcm_axis_rejected(self):
         env = self.grid_env()
@@ -384,6 +358,14 @@ class TestComparison(Base):
         h.pop(C.make_key("mos_tt", 27, 1.20))
         with self.assertRaises(C.InputError):
             C.compare(tool, h)
+
+
+class TestHarnessCsv(M.HarnessCsvControlMixin, Base):
+    harness_csv = HARNESS_CSV
+    nonfinite_col = "icmr_lo_v"
+
+    def load_csv(self, path):
+        return C.load_harness_csv(path)
 
 
 if __name__ == "__main__":
