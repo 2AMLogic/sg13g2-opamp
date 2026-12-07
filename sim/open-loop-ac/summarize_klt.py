@@ -15,6 +15,9 @@ writes measurement.json when absent), derives the 45-corner OP sanity verdict
 via sim/tools/op_sanity.py and the four ratified rows (av0_db, gbw_hz, pm_deg,
 iq_a), and writes <out.csv> and <out.md> with no dependency on the historical
 floating-inn CSV unless <superseded.csv> is explicitly supplied for comparison.
+Each envelope passes the shared `klt sim` gate of sim/tools/klt_envelope.py
+(index_envelope, check_nominal_pvt_summary, check_batch_ngspice) -- the gate
+the bench's klt/compare.py `validate` applies -- before anything is written.
 
 Grades each row against the ratified bounds (spec/target-spec.md Sec 2, all
 DR-2 worst-case into CL = 2 pF [DR-1]) and lists every failing corner. A miss
@@ -34,17 +37,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 KLT_DIR = HERE / "klt"
 sys.path.insert(0, str(HERE.parent / "tools"))
+import klt_envelope as E  # noqa: E402
 import op_sanity  # noqa: E402
-
-PROCESSES = ("mos_tt", "mos_ss", "mos_ff", "mos_sf", "mos_fs")
-TEMPERATURES = (-40, 27, 125)
-SUPPLIES = (1.08, 1.20, 1.32)
-EXPECTED_POINTS = {
-    f"{p}_{t}C_{v:.2f}V": (p, t, v)
-    for p in PROCESSES
-    for t in TEMPERATURES
-    for v in SUPPLIES
-}
 
 AC_NAMES = ("av0_db", "gbw_hz", "phase_at_ugf_rad")
 OP_NODE_NAMES = ("ivdd_total_a", "vout_dc_v", "vd1_dc_v", "vd2_dc_v", "vtail_dc_v", "vibias_dc_v")
@@ -82,7 +76,6 @@ CSV_COLUMNS = (
     "pm_deg",
     "iq_a",
 )
-_BANNER_RE = re.compile(r"\bngspice-(\d+)\b")
 
 
 def old_key(row: dict) -> str:
@@ -124,67 +117,48 @@ def stage(dut_path: str, corners_dir: str) -> None:
         (cdir / fname).write_text(json.dumps(req, indent=2) + "\n", encoding="utf-8")
 
 
-def _load_envelope(cdir: Path, kind: str, wanted: tuple[str, ...]) -> tuple[dict, dict[str, dict[str, float]]]:
+def _ngspice_view(env: dict) -> dict:
+    """The envelope as E.check_batch_ngspice walks it: a local run carries no
+    `environment.remote` batch-job metadata, and an empty one leaves exactly
+    its `engine_build` banner to reconcile."""
+    environment = env.get("environment") or {}
+    if isinstance(environment.get("remote"), dict):
+        return env
+    return {**env, "environment": {**environment, "remote": {}}}
+
+
+def _load_envelope(cdir: Path, kind: str, wanted: tuple[str, ...]) -> tuple[dict, dict[E.Key, dict[str, float]]]:
+    """Gate one `klt sim` envelope with the shared kit and index it by grid key.
+
+    Returns the envelope and {key: {measurement: value, __vdd, __vinp}}. Every
+    refusal is the kit's own message behind the summarize_klt: prefix.
+    """
     path = cdir / f"{kind}.envelope.json"
     if not path.is_file():
         sys.exit(f"summarize_klt: missing {path}")
-    env = json.loads(path.read_text(encoding="utf-8"))
-    if not isinstance(env, dict) or "error" in env:
-        msg = (env.get("error") or {}).get("message") if isinstance(env, dict) else "not an object"
-        sys.exit(f"summarize_klt: {kind}.envelope.json is an error envelope ({msg})")
-    for field in ("errored", "inconclusive"):
-        if env.get(field) != 0:
-            sys.exit(f"summarize_klt: {kind}.envelope.json has {field}={env.get(field)!r}")
-    if (env.get("diagnostic_counts") or {}).get("corners_with_diagnostics") != 0:
-        sys.exit(f"summarize_klt: {kind}.envelope.json has corners with diagnostics")
-    corners = env.get("corners")
-    if not isinstance(corners, list) or env.get("corner_count") != len(corners):
-        sys.exit(f"summarize_klt: {kind}.envelope.json has malformed corners[]")
-    n_pass = sum(1 for c in corners if c.get("status") == "pass")
-    n_fail = sum(1 for c in corners if c.get("status") == "fail")
-    if (
-        n_pass + n_fail != len(corners)
-        or env.get("passed") != n_pass
-        or env.get("failed") != n_fail
-        or env.get("status") != ("pass" if n_fail == 0 else "fail")
-    ):
-        sys.exit(f"summarize_klt: {kind}.envelope.json aggregate status/counts disagree with corners")
-
-    req_path = cdir / f"openloop_{kind}.request.json"
-    expect_batch = True
-    if req_path.is_file():
-        req = json.loads(req_path.read_text(encoding="utf-8"))
-        expect_batch = req.get("backend", "batch") == "batch"
-    remote = (env.get("environment") or {}).get("remote") or {}
-    if expect_batch and not remote.get("job_id"):
-        sys.exit(f"summarize_klt: {kind}.envelope.json has no environment.remote.job_id (not a batch run)")
-
-    indexed: dict[str, dict[str, float]] = {}
-    for c in corners:
-        if c.get("diagnostics"):
-            sys.exit(f"summarize_klt: {kind} corner {c.get('corner_id')} carries diagnostics")
-        sup = c.get("supply_v") or {}
-        try:
-            proc = str(c["process"])
-            temp = int(round(float(c["temperature_c"])))
-            vdd = float(sup["vdd"])
-            vinp = float(sup["vinp"])
-        except (KeyError, TypeError, ValueError):
-            sys.exit(f"summarize_klt: {kind} corner {c.get('corner_id')} has unreadable grid coordinates")
-        pid = f"{proc}_{temp}C_{vdd:.2f}V"
-        if pid in indexed:
-            sys.exit(f"summarize_klt: {kind}.envelope.json has duplicate corner {pid}")
-        vals: dict[str, float] = {"__vdd": vdd, "__vinp": vinp}
-        got = {m.get("name"): m for m in c.get("measurements") or []}
-        for name in wanted:
-            m = got.get(name)
-            v = m.get("value") if isinstance(m, dict) else None
-            if not isinstance(v, (int, float)) or isinstance(v, bool) or not math.isfinite(v):
-                sys.exit(f"summarize_klt: {kind} corner {pid}: missing or non-finite {name}")
-            vals[name] = float(v)
-        indexed[pid] = vals
-    if set(indexed) != set(EXPECTED_POINTS):
-        sys.exit(f"summarize_klt: {kind}.envelope.json has {len(indexed)} corners, expected the 45-point grid")
+    label = f"{kind}.envelope.json"
+    try:
+        env = E.read_envelope(str(path))
+        indexed = E.index_envelope(env, label, wanted)
+        E.check_nominal_pvt_summary(env, len(E.expected_keys()))
+        for corner in env["corners"]:
+            if corner.get("diagnostics"):
+                raise E.InputError(f"{label} corner {corner.get('corner_id')} carries diagnostics")
+        req_path = cdir / f"openloop_{kind}.request.json"
+        expect_batch = True
+        if req_path.is_file():
+            req = json.loads(req_path.read_text(encoding="utf-8"))
+            expect_batch = req.get("backend", "batch") == "batch"
+        if expect_batch and not E.batch_job_ids(env):
+            raise E.InputError(f"{label} has no environment.remote job_id (not a batch run)")
+        E.check_batch_ngspice(_ngspice_view(env), label)
+    except E.InputError as exc:
+        sys.exit(f"summarize_klt: {exc}")
+    for corner in env["corners"]:
+        supply = corner["supply_v"]
+        indexed[E.make_key(corner["process"], corner["temperature_c"], supply["vdd"])].update(
+            __vdd=float(supply["vdd"]), __vinp=float(supply["vinp"])
+        )
     return env, indexed
 
 
@@ -202,20 +176,12 @@ def main(rid: str, cdir: str, old_csv: str | None, out_csv: str, out_md: str) ->
     version = str(ea.get("engine_version") or "")
     if not re.fullmatch(r"\d+", version):
         sys.exit(f"summarize_klt: unreadable simulator engine_version {version!r}")
-    for kind, env in (("ac", ac_env), ("op", op_env)):
-        e = env.get("environment") or {}
-        for b_label, banner in (
-            ("worker banner", ((e.get("remote") or {}).get("worker_environment") or {}).get("simulator", {}).get("version_banner")),
-            ("engine_build banner", (e.get("engine_build") or {}).get("version_banner")),
-        ):
-            if banner is not None and sorted(set(_BANNER_RE.findall(banner))) != [version]:
-                sys.exit(f"summarize_klt: {kind}.envelope.json {b_label} disagrees with ngspice-{version}")
 
     pts: dict[str, dict] = {}
     meas_corners = []
-    for pid in sorted(EXPECTED_POINTS):
-        proc, temp, vdd = EXPECTED_POINTS[pid]
-        a, o = ac_pts[pid], op_pts[pid]
+    for proc, temp, vdd in E.expected_keys():
+        pid = E.key_str((proc, temp, vdd))
+        a, o = ac_pts[(proc, temp, vdd)], op_pts[(proc, temp, vdd)]
         if a["__vdd"] != o["__vdd"] or a["__vinp"] != o["__vinp"]:
             sys.exit(f"summarize_klt: {pid}: AC and OP supplies disagree")
         vinp = o["__vinp"]
@@ -294,9 +260,10 @@ def main(rid: str, cdir: str, old_csv: str | None, out_csv: str, out_md: str) ->
 
     jobs = []
     for kind, env in (("ac", ac_env), ("op", op_env)):
-        r = (env.get("environment") or {}).get("remote") or {}
-        if r.get("job_id"):
-            jobs.append((kind, r["job_id"], r.get("state")))
+        remote = (env.get("environment") or {}).get("remote") or {}
+        for job in [remote, *(remote.get("fleet") or [])]:
+            if isinstance(job, dict) and job.get("job_id"):
+                jobs.append((kind, job["job_id"], job.get("state")))
 
     with open(out_csv, "w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh)

@@ -16,6 +16,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
@@ -38,21 +39,48 @@ class SummarizeKltTests(unittest.TestCase):
     def tearDown(self) -> None:
         self._tmp.cleanup()
 
-    def make_corners(self, engine_version: str = "47") -> Path:
-        cdir = self.tmp / "corners"
+    def make_corners(self, engine_version: str = "47", mutate=None, backend: str | None = None, name: str = "corners") -> Path:
+        """Stage the committed fixture pair as run_klt_record.sh would.
+
+        mutate(env, kind) edits one envelope before it is written; backend
+        overrides OPENLOOP_KLT_BACKEND for stage() (the staged requests' backend).
+        """
+        cdir = self.tmp / name / "corners"
         cdir.mkdir(parents=True, exist_ok=True)
         dut = self.tmp / "netlist-snapshots" / "rid1" / "opamp_core.spice"
         dut.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(REPO / "design" / "netlist" / "opamp_core.spice", dut)
-        summarize_klt.stage(str(dut), str(cdir))
+        env_override = {"OPENLOOP_KLT_BACKEND": backend} if backend else {}
+        with mock.patch.dict(os.environ, env_override):
+            summarize_klt.stage(str(dut), str(cdir))
         for kind, src in (("ac", AC_SIM), ("op", OP_SIM)):
             env = json.loads(src.read_text(encoding="utf-8"))
             env["environment"]["engine_version"] = engine_version
             env["environment"]["remote"]["worker_environment"]["simulator"]["version_banner"] = (
                 f"******\n** ngspice-{engine_version} : Circuit level simulation program\n******\n"
             )
+            if mutate:
+                mutate(env, kind)
             (cdir / f"{kind}.envelope.json").write_text(json.dumps(env), encoding="utf-8")
         return cdir
+
+    def run_summarize(self, cdir: Path) -> tuple[int, str, Path, Path]:
+        out_csv, out_md = cdir.parent / "out.csv", cdir.parent / "out.md"
+        res = subprocess.run(
+            [sys.executable, "-I", str(HERE / "summarize_klt.py"), "20261125-000000-abcdef0",
+             str(cdir), str(out_csv), str(out_md)],
+            capture_output=True, text=True,
+        )
+        return res.returncode, res.stderr, out_csv, out_md
+
+    def assert_refused_nothing_written(self, cdir: Path, needle: str) -> None:
+        rc, stderr, out_csv, out_md = self.run_summarize(cdir)
+        self.assertEqual(rc, 1, stderr)
+        self.assertIn("summarize_klt: ", stderr)
+        self.assertIn(needle, stderr)
+        self.assertFalse(out_csv.exists())
+        self.assertFalse(out_md.exists())
+        self.assertFalse((cdir / "measurement.json").exists())
 
     def test_stage_preserves_schematic_internal_nodes_and_typical_passives(self):
         cdir = self.tmp / "staged"
@@ -123,6 +151,52 @@ class SummarizeKltTests(unittest.TestCase):
         md = out_md.read_text(encoding="utf-8")
         self.assertIn("Shift against the superseded", md)
 
+    def test_summarize_refuses_coverage_nothing_checked(self):
+        cdir = self.make_corners(mutate=lambda env, kind: env["coverage"].update(nothing_checked=True) if kind == "ac" else None)
+        self.assert_refused_nothing_written(cdir, "coverage.nothing_checked is True")
+
+    def test_summarize_refuses_measurement_reported_twice(self):
+        def twice(env, kind):
+            if kind == "op":
+                first = env["corners"][0]["measurements"][0]
+                env["corners"][0]["measurements"].append(dict(first))
+        cdir = self.make_corners(mutate=twice)
+        self.assert_refused_nothing_written(cdir, "measurement ivdd_total_a reported twice")
+
+    def test_summarize_local_backend_still_reconciles_the_engine_build_banner(self):
+        banner = "******\n** ngspice-{} : Circuit level simulation program\n******\n"
+
+        def local(major: str):
+            def mutate(env, kind):
+                environment = env["environment"]
+                environment.pop("remote")
+                environment["engine_host"] = "local"
+                environment["engine_build"] = {"version_banner": banner.format(major), "probe": "ok"}
+            return mutate
+
+        cdir = self.make_corners(mutate=local("47"), backend="local", name="local-ok")
+        rc, stderr, _out_csv, out_md = self.run_summarize(cdir)
+        self.assertEqual(rc, 0, stderr)
+        self.assertIn("Backend: local probe.", out_md.read_text(encoding="utf-8"))
+        cdir = self.make_corners(mutate=local("46"), backend="local", name="local-bad")
+        self.assert_refused_nothing_written(cdir, "engine_build banner reports ['46'], expected ngspice-47")
+
+    def test_summarize_fleet_envelope_names_every_executing_job(self):
+        def fleet(env, kind):
+            remote = env["environment"]["remote"]
+            second = dict(remote, job_id=remote["job_id"] + "-b")
+            env["environment"]["remote"] = {
+                "runner_compatibility": remote["runner_compatibility"],
+                "job_ids": [remote["job_id"], second["job_id"]],
+                "fleet": [remote, second],
+            }
+        cdir = self.make_corners(mutate=fleet)
+        rc, stderr, _out_csv, out_md = self.run_summarize(cdir)
+        self.assertEqual(rc, 0, stderr)
+        job_line = next(line for line in out_md.read_text(encoding="utf-8").splitlines() if line.startswith("Batch jobs"))
+        self.assertEqual(job_line.count("`"), 8, job_line)
+        self.assertIn("-b` (done)", job_line)
+
     def run_record_runner(self, template_backend="batch", fail_kind=None, limit_fail_kind=None, **env_extra):
         """Run run_klt_record.sh once in a throwaway repo; return (process, klt sim argv lists, bench dir).
 
@@ -139,7 +213,7 @@ class SummarizeKltTests(unittest.TestCase):
         (fake_repo / "sim" / "tools").mkdir(parents=True)
         for name in ("env.sh", "record-paths.sh"):
             shutil.copyfile(REPO / "sim" / name, fake_repo / "sim" / name)
-        for name in ("op_sanity.py", "klt_run_common.sh", "klt_backend.sh"):
+        for name in ("op_sanity.py", "klt_envelope.py", "klt_run_common.sh", "klt_backend.sh"):
             shutil.copyfile(REPO / "sim" / "tools" / name, fake_repo / "sim" / "tools" / name)
         bench = fake_repo / "sim" / "open-loop-ac"
         (bench / "klt").mkdir(parents=True)
