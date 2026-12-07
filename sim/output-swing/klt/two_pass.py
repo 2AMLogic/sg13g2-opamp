@@ -28,6 +28,7 @@ A "pass" is a dict:
 """
 from __future__ import annotations
 
+import math
 import re
 import sys
 from decimal import Decimal, InvalidOperation
@@ -59,33 +60,40 @@ class PairError(Exception):
         self.reason = reason
 
 
+def _waveform_rows(points, cols, pid):
+    """(line, scale, [value per vector]) per waveform point, 1-based line:
+    the JSON numbers converted directly, each refused unless finite (a JSON
+    document may carry NaN or Infinity, and so may a numeric string)."""
+    for i, p in enumerate(points):
+        try:
+            row = [float(p[c]) for c in cols]
+        except (IndexError, TypeError, ValueError) as exc:
+            raise PairError(pid, f"waveform row {i} is short or non-numeric ({exc!r}): {p!r}") from None
+        if not all(map(math.isfinite, row)):
+            bad = next(x for x in row if not math.isfinite(x))
+            raise PairError(pid, f"invalid curve: {pid}:{i + 1}: non-finite value '{bad}'")
+        yield i + 1, row[0], row[1:]
+
+
 def waveform_to_pass_curves(wf, vectors, pid="waveform"):
     """(vid, [column per vector]) from a klt waveform JSON
     ({"variables": [...], "points": [[x, y...]...]}); the sweep variable is
-    variables[0]. Every requested vector must be present, finite and the
-    sweep strictly increasing -- the strict wrdata rules, via swing_post."""
+    variables[0]. Every requested vector must be present and finite, and the
+    sweep strictly increasing with at least two samples -- the wrdata
+    reader's rules, through swing_post.sweep_columns. The JSON numbers are
+    the columns; nothing is re-serialized as wrdata text."""
     variables = wf.get("variables") or []
     if not all(isinstance(v, dict) for v in variables):
         raise PairError(pid, f"waveform variables must be objects with a name, got {variables!r}")
     names = [v.get("name") for v in variables]
     try:
-        cols = [names.index(v) for v in vectors]
+        cols = [0] + [names.index(v) for v in vectors]
     except ValueError as exc:
         raise PairError(pid, f"waveform lacks a requested vector ({exc}); has {names}") from None
-    lines = []
-    for p in wf.get("points") or []:
-        row = []
-        try:
-            for c in cols:
-                row += [repr(float(p[0])), repr(float(p[c]))]
-        except (IndexError, TypeError, ValueError) as exc:
-            raise PairError(pid, f"waveform row {len(lines)} is short or non-numeric ({exc!r}): {p!r}") from None
-        lines.append(" ".join(row))
     try:
-        vid, data = swing_post.parse_wrdata("\n".join(lines), tuple(vectors), pid)
+        return swing_post.sweep_columns(_waveform_rows(wf.get("points") or [], cols, pid), len(vectors), pid)
     except swing_post.SwingError as exc:
         raise PairError(pid, f"invalid curve: {exc}") from None
-    return vid, data
 
 
 def fine_window(coarse_vid, coarse_vout, vcm, halfspan=None):

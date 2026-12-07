@@ -280,6 +280,89 @@ class TwoPassNegativeControls(unittest.TestCase):
         self.assertEqual(T.LIMITS, {n: l["min"] for n, l in C.RATIFIED_LIMITS.items()})
 
 
+def waveform(vid, vectors, cols):
+    """A klt waveform JSON: the sweep scale, v(id) and one column per vector,
+    laid out as the grid fixture is converted in test_grid.py."""
+    names = ["v(v-sweep)", "v(id)", *vectors]
+    return {"variables": [{"name": n} for n in names], "points": [list(p) for p in zip(vid, vid, *cols)]}
+
+
+class WaveformDecoding(unittest.TestCase):
+    """The batch adapter decodes the JSON numbers into the columns directly,
+    under the wrdata reader's shared scale and length rules."""
+
+    GOOD = ((0.0, 0.0, 0.3, -1e-5), (0.5, 0.5, 0.6, -2e-5), (1.0, 1.0, 0.9, -3e-5))
+    NAMES = tuple({"name": n} for n in ("v(v-sweep)", "v(id)", "v(out)", "i(vdd)"))
+
+    def test_decodes_directly_without_the_wrdata_text_round_trip(self):
+        wf = {"variables": self.NAMES, "points": self.GOOD}
+        with mock.patch.object(T.swing_post, "parse_wrdata", side_effect=AssertionError("wrdata text round trip")):
+            vid, (drive, vout, ivdd) = T.waveform_to_pass_curves(wf, ("v(id)", "v(out)", "i(vdd)"), PID)
+        self.assertEqual((vid, drive, vout, ivdd),
+                         ([0.0, 0.5, 1.0], [0.0, 0.5, 1.0], [0.3, 0.6, 0.9], [-1e-5, -2e-5, -3e-5]))
+
+    def test_scale_and_length_rules_are_shared_with_the_wrdata_reader(self):
+        wf = {"variables": self.NAMES, "points": self.GOOD}
+        readers = (lambda: T.swing_post.parse_wrdata(" 0 1 \n 0.5 2 \n", ("v(out)",)),
+                   lambda: T.waveform_to_pass_curves(wf, ("v(out)",)))
+        with mock.patch.object(T.swing_post, "sweep_columns", side_effect=RuntimeError("shared")) as shared:
+            for reader in readers:
+                with self.assertRaisesRegex(RuntimeError, "shared"):
+                    reader()
+            self.assertEqual(shared.call_count, 2)
+
+    def test_malformed_waveforms_are_refused(self):
+        nan, inf = float("nan"), float("inf")
+
+        def edit(**changes):
+            return dict({"variables": self.NAMES, "points": self.GOOD}, **changes)
+
+        controls = [
+            ("missing vector", edit(), ("v(out)", "i(vss)"), "waveform lacks a requested vector"),
+            ("variables not objects", edit(variables=["vid", "v(out)"]), ("v(out)",),
+             "waveform variables must be objects"),
+            ("short row", edit(points=self.GOOD[:2] + ((1.0, 1.0, 0.9),)), ("v(out)", "i(vdd)"),
+             r"waveform row 2 is short or non-numeric"),
+            ("non-numeric row", edit(points=self.GOOD[:2] + ((1.0, 1.0, "x", -3e-5),)), ("v(out)",),
+             r"waveform row 2 is short or non-numeric"),
+            ("nan value", edit(points=self.GOOD[:2] + ((1.0, 1.0, nan, -3e-5),)), ("v(out)",),
+             rf"invalid curve: {PID}:3: non-finite value 'nan'"),
+            ("inf value", edit(points=self.GOOD[:2] + ((1.0, 1.0, 0.9, -inf),)), ("i(vdd)",),
+             rf"invalid curve: {PID}:3: non-finite value '-inf'"),
+            ("nan scale", edit(points=self.GOOD[:2] + ((nan, nan, 0.9, -3e-5),)), ("v(id)", "v(out)"),
+             rf"invalid curve: {PID}:3: non-finite value 'nan'"),
+            ("numeric-string nan", edit(points=self.GOOD[:2] + ((1.0, 1.0, "nan", -3e-5),)), ("v(out)",),
+             rf"invalid curve: {PID}:3: non-finite value 'nan'"),
+            ("duplicate scale", edit(points=self.GOOD[:2] + ((0.5, 0.5, 0.9, -3e-5),)), ("v(out)",),
+             rf"invalid curve: {PID}:3: sweep scale 0.5 does not increase \(previous 0.5\)"),
+            ("descending scale", edit(points=(self.GOOD[0], self.GOOD[2], self.GOOD[1])), ("v(out)",),
+             rf"invalid curve: {PID}:3: sweep scale 0.5 does not increase \(previous 1.0\)"),
+            ("no samples", edit(points=()), ("v(out)",),
+             rf"invalid curve: {PID}: 0 sample\(s\); need at least 2"),
+            ("one sample", edit(points=self.GOOD[:1]), ("v(out)",),
+             rf"invalid curve: {PID}: 1 sample\(s\); need at least 2"),
+        ]
+        for label, wf, vectors, reason in controls:
+            with self.subTest(control=label), self.assertRaisesRegex(T.PairError, f"point {PID}: {reason}"):
+                T.waveform_to_pass_curves(wf, vectors, PID)
+
+    def test_archived_curves_decode_to_the_wrdata_columns(self):
+        """45 corners x (coarse, fine): the JSON columns equal what the wrdata
+        reader returns for the source files, sample for sample."""
+        with open(RECORD, newline="") as fh:
+            pids = [r["point_id"] for r in csv.DictReader(fh)]
+        self.assertEqual(len(pids), 45)
+        samples = 0
+        for pid in pids:
+            for phase, vectors in (("coarse", T.swing_post.COARSE_VECTORS), ("fine", T.swing_post.FINE_VECTORS)):
+                with self.subTest(pid=pid, phase=phase), open(os.path.join(CORNERS, f"{pid}_{phase}.csv")) as fh:
+                    vid, cols = T.swing_post.parse_wrdata(fh.read(), vectors, pid)
+                decoded = T.waveform_to_pass_curves(waveform(vid, vectors, cols), ("v(id)", *vectors), pid)
+                self.assertEqual(decoded, (vid, [vid, *cols]))
+                samples += len(vid)
+        self.assertEqual(samples, 243090)
+
+
 SWING = os.path.normpath(os.path.join(HERE, ".."))
 RECORD = os.path.join(SWING, "records", "20260921-151759-707b34c.csv")
 CORNERS = os.path.join(SWING, "corners", "20260921-151759-707b34c")

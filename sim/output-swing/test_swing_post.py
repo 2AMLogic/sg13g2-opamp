@@ -147,6 +147,30 @@ class ParseWrdata(TempCase):
         self.assertIn("column 2", str(cm.exception))
 
 
+class SweepColumns(unittest.TestCase):
+    """The scale and length rules both curve readers share (wrdata and the
+    batch waveform JSON)."""
+
+    def test_splits_values_into_columns_per_vector(self):
+        two = [(1, 0.0, [1.0, -2.0]), (2, 0.5, [2.0, -3.0])]
+        self.assertEqual(swing_post.sweep_columns(iter(two), 2, "sweep"), ([0.0, 0.5], [[1.0, 2.0], [-2.0, -3.0]]))
+        one = [(1, 0.0, [1.0]), (2, 0.5, [2.0])]
+        self.assertEqual(swing_post.sweep_columns(iter(one), 1, "sweep"), ([0.0, 0.5], [[1.0, 2.0]]))
+
+    def test_scale_must_strictly_increase_and_name_the_line(self):
+        for third in (0.5, -0.5):
+            with self.subTest(third=third), self.assertRaises(swing_post.SwingError) as cm:
+                swing_post.sweep_columns(iter([(1, 0.0, [1.0]), (2, 0.5, [2.0]), (3, third, [3.0])]), 1, "sweep")
+            self.assertEqual(str(cm.exception),
+                             f"sweep:3: sweep scale {third!r} does not increase (previous 0.5)")
+
+    def test_at_least_two_samples(self):
+        for rows in ([], [(1, 0.0, [1.0])]):
+            with self.subTest(rows=rows), self.assertRaises(swing_post.SwingError) as cm:
+                swing_post.sweep_columns(iter(rows), 1, "sweep")
+            self.assertEqual(str(cm.exception), f"sweep: {len(rows)} sample(s); need at least 2")
+
+
 class SweepCount(unittest.TestCase):
     def test_the_benchs_windows(self):
         self.assertEqual(swing_post.sweep_count(-0.1, 0.1, 5e-4), 401)
