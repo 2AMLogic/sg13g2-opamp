@@ -1787,7 +1787,7 @@ class CmrrMcStatistics(RawAuditCase):
         path.write_bytes(b"\xff")
         rec["csv_sha256"] = generate.sha256_file(path)
         self.fx.save_selection()
-        errors = self.assert_error(f"cannot parse Av0 join record {rec['csv']}")
+        errors = self.assert_error(f"Av0 join {join}: record {join}: cannot parse {rec['csv']}")
         self.assertTrue(any("no finite Av0 in the joined record" in e for e in errors), errors)
 
     @in_place
@@ -1795,6 +1795,13 @@ class CmrrMcStatistics(RawAuditCase):
         self.fx.selection["records"][self.RECORD]["mc_samples"]["av0_join"] = "nope"
         self.fx.save_selection()
         with self.assertRaises(generate.SelectionError):
+            self.fx.build()
+
+    @in_place
+    def test_av0_source_cannot_depend_on_itself(self):
+        self.fx.selection["records"][self.RECORD]["mc_samples"]["av0_join"] = self.RECORD
+        self.fx.save_selection()
+        with self.assertRaisesRegex(generate.SelectionError, "cyclic mc_samples.av0_join: cmrr-mismatch -> cmrr-mismatch"):
             self.fx.build()
 
     @in_place
@@ -1979,7 +1986,8 @@ class HistoricalEvidence(RawAuditCase):
         content = self.fx.build()
         rows = rows_by_id(content)
         errors = self.errors(content)
-        self.assertEqual(len(errors), 3, errors)
+        self.assertEqual(len(errors), 4, errors)  # Three rows and the source of the CMRR Av0 join.
+        self.assertTrue(any("Av0 join open-loop-ac-floating-inn" in e for e in errors), errors)
         for rid in HISTORICAL_ROWS:
             self.assertEqual(rows[rid]["verdict"], "ERROR", rid)
             self.assertNotIn("historical", rows[rid], rid)
@@ -2001,6 +2009,83 @@ class HistoricalEvidence(RawAuditCase):
         self.assertEqual(content["overall"]["verdict"], "ERROR")
         for rid in ("offset_mc_3sigma", "offset_mc_total"):
             self.assertEqual(rows_by_id(content)[rid]["verdict"], "UNVERIFIED", rid)
+
+    def test_av0_source_pin_failure_blocks_the_consumer_and_mint(self):
+        self.moved_and_declared()
+        key = "open-loop-ac-floating-inn"
+        rec = self.fx.selection["records"][key]
+        rec["md_sha256"] = "sha256:" + "0" * 64
+        self.fx.save_selection()
+        content = self.fx.build()
+        row = rows_by_id(content)["cmrr_mismatch"]
+        self.assertEqual(content["overall"]["verdict"], "ERROR")
+        self.assertEqual(row["verdict"], "ERROR")
+        self.assertTrue(any(key in e and rec["md"] in e and "pin" in e for e in row["errors"]), row["errors"])
+        self.assertIsNone(row["measured_worst"])
+        self.assertEqual(row["coverage"]["valid"], 0)
+        self.assertEqual(content["sources"]["cmrr-mismatch"]["samples"]["status"], "error")
+        self.assertEqual(content["sources"][key]["historical"], rec["historical"])
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(generate.mint(self.fx.root, self.fx.selection_path), 1)
+        self.assertIn("refusing to mint", err.getvalue())
+        self.assertIsNone(generate.latest_report(self.fx.root / generate.REPORTS_REL))
+
+    def test_invalid_av0_point_is_excluded_from_cmrr_extrema(self):
+        self.moved_and_declared()
+        pid = "mos_ss_-40C_1.08V"
+        self.fx.set_cell("open-loop-ac-floating-inn", pid, "op_pass", "0")
+        self.fx.set_cell("open-loop-ac-floating-inn", pid, "av0_db", "nan")
+        content = self.fx.build()
+        row = rows_by_id(content)["cmrr_mismatch"]
+        self.assertEqual(row["verdict"], "UNVERIFIED")
+        self.assertEqual(row["coverage"]["valid"], 44)
+        self.assertIn("op_pass", row["coverage"]["invalid"][pid])
+        self.assertFalse(row["coverage"]["complete"])
+        self.assertNotEqual(row["measured_worst"]["point"], pid)
+        self.assertGreater(float(row["measured_worst"]["value"]), 26.6826)
+        self.assertEqual(content["sources"]["cmrr-mismatch"]["valid_points"], 44)
+
+    def test_rejected_declarations_withhold_figures_and_bound_comparisons(self):
+        self.moved_and_declared()
+        for change in ("missing", "netlist_normalized_sha256", "superseded_by"):
+            with self.subTest(change=change), self.preserve():
+                for rid in HISTORICAL_ROWS:
+                    row = self.row(rid)
+                    if change == "missing":
+                        del row["historical"]
+                    elif change == "netlist_normalized_sha256":
+                        row["historical"][change] = "sha256:" + "1" * 64
+                    else:
+                        row["historical"][change] = "spec/decision-records/0008-drawn-fingering-device-representation.md"
+                self.fx.save_selection()
+                content = self.fx.build()
+                self.assertEqual(content["overall"]["verdict"], "ERROR")
+                rows = rows_by_id(content)
+                for rid in HISTORICAL_ROWS:
+                    row = rows[rid]
+                    self.assertEqual(row["verdict"], "ERROR")
+                    self.assertIsNone(row.get("measured_worst"))
+                    self.assertIsNone(row.get("measured_best"))
+                    for field in ("context", "meets_bound", "violating_points", "fails_only_beyond_written_decimals"):
+                        self.assertNotIn(field, row)
+                    caveat = next(c for c in content["caveats"] if c.startswith("Historical (superseded)")
+                                  and rid in c)
+                    self.assertIn("ERROR", caveat)
+                    self.assertNotIn("UNVERIFIED", caveat)
+                self.assertTrue(rows["cmrr_mismatch"]["binding"])
+                self.assertEqual(rows["cmrr_mismatch"]["bound"]["value"], "26.68")
+                md = generate.render_markdown(generate.make_report(content, None, self.fx.root))
+                for value in ("26.6826", "27.3996487", "46.6868332"):
+                    self.assertNotIn(value, md)
+
+    def test_offset_caveat_distinguishes_rows_with_different_verdicts(self):
+        self.moved_and_declared()
+        del self.row("offset_mc_total")["historical"]
+        self.fx.save_selection()
+        content = self.fx.build()
+        caveat = next(c for c in content["caveats"] if "record `input-offset-mc`" in c)
+        self.assertIn("(offset_mc_3sigma) are UNVERIFIED", caveat)
+        self.assertIn("ERROR (offset_mc_total)", caveat)
 
     def test_declared_rows_are_graded_unverified_and_nothing_else_moves(self):
         lumped = self.lumped_hash()

@@ -438,36 +438,38 @@ def historical_caveats(declared: dict, selection: dict, rows: list, design_hash:
     those is released."""
     out = []
     for key, decl in declared.items():
-        readers = [row["id"] for row in selection["rows"] if row.get("record") == key and row["class"] != "pending"]
+        readers = [row for row in rows if row.get("source", {}).get("record") == key]
         joined = [
             f"{other}:{population}.{field}"
             for other, spec in sorted(selection["records"].items())
             for population, field in RECORD_JOINS
             if (spec.get(population) or {}).get(field) == key
         ]
-        if readers:
-            releases = sorted(
-                row["historical"]["release_condition"]
-                for row in rows
-                if row["id"] in readers and "historical" in row
-            )
-            reading = (
-                f"Rows reading it ({', '.join(readers)}) are UNVERIFIED on the committed design: the figures "
+        notes = []
+        unverified = [row for row in readers if row["verdict"] == UNVERIFIED]
+        if unverified:
+            ids = ", ".join(row["id"] for row in unverified)
+            releases = sorted({row["historical"]["release_condition"] for row in unverified})
+            notes.append(
+                f"Rows reading it ({ids}) are UNVERIFIED on the committed design: the figures "
                 "this report shows for them are that superseded netlist's evidence, kept as labelled context, "
                 "and no value of this record is compared with a bound on behalf of the committed design netlist. "
-                + ("Release condition: " + "; ".join(releases) + "." if releases else "")
+                + "Release condition: " + "; ".join(releases) + "."
             )
-        else:
-            reading = "No row reads it directly."
+        failed = [row["id"] for row in readers if row["verdict"] == "ERROR"]
+        if failed:
+            notes.append(f"Rows in ERROR ({', '.join(failed)}) failed validation. See their row errors.")
+        if not readers:
+            notes.append("No row reads it directly.")
         if joined:
-            reading += " It is joined by " + ", ".join(joined) + "."
+            notes.append("It is joined by " + ", ".join(joined) + ".")
         out.append(
-            f"Historical (superseded) evidence, record `{key}`: its figures were measured on the superseded "
-            f"netlist with normalized hash {decl['netlist_normalized_sha256']}, which is NOT the committed design "
-            f"netlist {selection['design_netlist']} ({design_hash}). The record stays selected and "
-            f"hash-pinned as caveated evidence only, superseded by {decl['superseded_by']} "
+            f"Historical (superseded) evidence, record `{key}`: the selection declares its figures as evidence "
+            f"of netlist {decl['netlist_normalized_sha256']}. A valid declaration names a superseded netlist, "
+            f"NOT the committed design netlist {selection['design_netlist']} ({design_hash}). "
+            f"The selection pins this record as context only, superseded by {decl['superseded_by']} "
             f"(DR-{Path(decl['superseded_by']).name[:4]}). "
-            + reading
+            + " ".join(notes)
         )
     return out
 
@@ -526,8 +528,10 @@ def build_content(repo: Path, selection_path: Path) -> dict:
     inventory_path = need(selection["inventory"])
     inventory = parse_inventory(inventory_path) if inventory_path else {}
 
+    audited = {}
     records = {
-        key: load_record(repo, key, spec, selection["grids"][spec["grid"]], env, selection["records"])
+        key: load_record(repo, key, spec, selection["grids"][spec["grid"]], env, selection["records"],
+                         grids=selection["grids"], audited=audited)
         for key, spec in sorted(selection["records"].items())
     }
     rows = [evaluate_row(row, records, spec_lines, inventory, selection) for row in selection["rows"]]

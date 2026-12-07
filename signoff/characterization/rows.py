@@ -309,6 +309,16 @@ def evaluate_row(row: dict, records: dict, spec_lines: list[str], inventory: dic
     }
     complete = not out["coverage"]["missing"] and not out["coverage"]["invalid"]
     out["coverage"]["complete"] = complete
+    out["binding"] = row["class"] == "ratified"
+    if bound:
+        out["bound"] = {
+            "op": bound["op"], "value": bound["value"], "unit": row.get("unit"),
+            "written_decimals": decimals_of(bound["value"]),
+        }
+    if declaration_errors:
+        out["verdict"] = "ERROR"
+        out["measured_worst"] = out["measured_best"] = None
+        return out
 
     values = column_values(state, row["column"], scale, state["valid_ids"], errors) if not state["errors"] else []
     worst = pick(values, row["extremum"], worst=True)
@@ -346,19 +356,13 @@ def evaluate_row(row: dict, records: dict, spec_lines: list[str], inventory: dic
         out["context"] = context
 
     if historical is not None:
-        if row["class"] in ("ratified", "superseded"):
-            out["bound"] = {
-                "op": bound["op"], "value": bound["value"], "unit": row.get("unit"),
-                "written_decimals": decimals_of(bound["value"]),
-            }
-        out["binding"] = row["class"] == "ratified"
         out["historical"] = historical
         out["verdict"] = "ERROR" if errors else UNVERIFIED
         return out
 
     if row["class"] in ("ratified", "superseded"):
         bound_value = Decimal(bound["value"])
-        decimals = decimals_of(bound["value"])
+        decimals = out["bound"]["written_decimals"]
         quantum = Decimal(1).scaleb(-decimals)
         violators = []
         for pid, value in values:
@@ -366,7 +370,6 @@ def evaluate_row(row: dict, records: dict, spec_lines: list[str], inventory: dic
             # The gate: the RAW value against the literal ratified bound.
             if not meets(magnitude, bound["op"], bound_value):
                 violators.append(pid)
-        out["bound"] = {"op": bound["op"], "value": bound["value"], "unit": row.get("unit"), "written_decimals": decimals}
         out["violating_points"] = sorted(violators)
         if worst:
             magnitude = abs(worst[1]) if row["extremum"] == "absmax" else worst[1]
@@ -387,7 +390,6 @@ def evaluate_row(row: dict, records: dict, spec_lines: list[str], inventory: dic
             out["verdict"] = "INCOMPLETE"
         else:
             out["verdict"] = "PASS"
-        out["binding"] = row["class"] == "ratified"
     else:
         if errors:
             out["verdict"] = "ERROR"
@@ -395,7 +397,6 @@ def evaluate_row(row: dict, records: dict, spec_lines: list[str], inventory: dic
             out["verdict"] = "INCOMPLETE"
         else:
             out["verdict"] = "MEASURED"
-        out["binding"] = False
     if not complete and out["verdict"] in ("FAIL",):
         out["incomplete_too"] = True
     return out

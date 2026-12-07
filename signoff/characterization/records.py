@@ -15,6 +15,7 @@ from pathlib import Path
 from common import (
     HISTORICAL_KEYS,
     NGSPICE_RE,
+    SelectionError,
     canonical_json,
     normalized_netlist_hash,
     parse_decimal,
@@ -65,9 +66,8 @@ def _join_declaration_issue(key: str, spec: dict, population: str, field: str, j
     """Why `field` of this record may not join `join_key`, or None.
 
     Both records must carry the same `historical` declaration, or neither must
-    carry one. Comparing snapshots alone is not enough: a record no row reads
-    reports its own errors nowhere, so an undeclared join target has to be
-    refused here rather than through its own same-netlist check."""
+    carry one. Two matching snapshots alone cannot establish that both
+    records were selected as evidence of the same superseded circuit."""
     ours = spec.get("historical")
     join_spec = records.get(join_key)
     theirs = join_spec.get("historical") if isinstance(join_spec, dict) else None
@@ -208,7 +208,31 @@ def _carry_ngspice_version(key: str, src: dict, envelope_ngspice: str, origin_ph
         _admit_ngspice_version(key, envelope_ngspice, env, errors)
 
 
-def load_record(repo: Path, key: str, spec: dict, grid: dict, env: dict, records: dict | None = None) -> dict:
+def load_record(repo: Path, key: str, spec: dict, grid: dict, env: dict, records: dict | None = None,
+                *, grids: dict | None = None, audited: dict | None = None, ancestors: tuple = ()) -> dict:
+    """Load each MC Av0 source before its consumer so the join uses audited points."""
+    if audited is None:
+        audited = {}
+    if key in audited:
+        return audited[key]
+    if key in ancestors:
+        raise SelectionError("cyclic mc_samples.av0_join: " + " -> ".join((*ancestors, key)))
+    records = records or {}
+    av0_source = None
+    if "mc_samples" in spec:
+        join_key = spec["mc_samples"]["av0_join"]
+        if join_key in records:
+            join_spec = records[join_key]
+            if grids is None and join_spec["grid"] != spec["grid"]:
+                raise SelectionError(f"record {key}: Av0 join {join_key} requires its own grid {join_spec['grid']}")
+            join_grid = grids[join_spec["grid"]] if grids is not None else grid
+            av0_source = load_record(repo, join_key, join_spec, join_grid, env, records,
+                                     grids=grids, audited=audited, ancestors=(*ancestors, key))
+    audited[key] = _read_record(repo, key, spec, grid, env, records, av0_source)
+    return audited[key]
+
+
+def _read_record(repo: Path, key: str, spec: dict, grid: dict, env: dict, records: dict, av0_source: dict | None) -> dict:
     """Read and audit one selected record. Never raises on bad evidence."""
     state = {
         "key": key,
@@ -236,6 +260,9 @@ def load_record(repo: Path, key: str, spec: dict, grid: dict, env: dict, records
     }
     errors = state["errors"]
     src = state["source"]
+    historical = spec.get("historical")
+    if historical is not None:
+        src["historical"] = dict(historical)
 
     # 1. presence and pins
     for field in ("csv", "md", "netlist_snapshot"):
@@ -290,9 +317,7 @@ def load_record(repo: Path, key: str, spec: dict, grid: dict, env: dict, records
     check_pdk_provenance(repo, key, spec, env, state)
     snapshot_norm = normalized_netlist_hash(repo / spec["netlist_snapshot"])
     design_norm = env.get("netlist_normalized_sha256")
-    historical = spec.get("historical")
     if historical is not None:
-        src["historical"] = dict(historical)
         declared = historical["netlist_normalized_sha256"]
         if snapshot_norm != declared:
             errors.append(
@@ -422,7 +447,7 @@ def load_record(repo: Path, key: str, spec: dict, grid: dict, env: dict, records
     sample_pop: dict | None = None
     ms = spec.get("mc_samples")
     if ms is not None:
-        sample_pop = _load_sample_population(repo, key, ms, expected, records or {}, errors, spec["netlist_snapshot"])
+        sample_pop = _load_sample_population(repo, key, ms, expected, av0_source, errors, spec["netlist_snapshot"])
         src["samples"] = {
             "status": "verified" if sample_pop is not None else "error",
             "files": len(ms["files"]),
@@ -592,6 +617,7 @@ def load_record(repo: Path, key: str, spec: dict, grid: dict, env: dict, records
 
     # 4. validity flags and definitions, per point
     conditions = spec.get("valid_when", [])
+    valid_av0_ids = set(av0_source["valid_ids"]) if av0_source is not None else None
 
     def run_definition_checks(pid: str, row: dict) -> None:
         for name in spec.get("definition_checks", []):
@@ -608,6 +634,9 @@ def load_record(repo: Path, key: str, spec: dict, grid: dict, env: dict, records
         if row is None:
             continue
         why = point_is_valid(row, conditions)
+        if not why and valid_av0_ids is not None and pid not in valid_av0_ids:
+            join_issue = av0_source["invalid"].get(pid, "no audited grid point")
+            why = f"Av0 join {ms['av0_join']}: {join_issue}"
         if why:
             state["invalid"][pid] = why
             continue
