@@ -14,6 +14,8 @@ What lives here (issue #142; previously copy-pasted into each compare.py):
 * read_envelope / index_envelope / check_grid -- the envelope gate the bench
   runners (sim/*/klt/run.sh) apply via `compare.py validate` before an envelope
   may enter records/;
+* index_pinned_envelope / literal_verdict -- the pinned-bound gate for
+  input common-mode and output swing;
 * finite / sha256_file;
 * the CLI scaffold above them (issue #146): tol / load_envelope / summary_tail /
   run_cli -- the validate subcommand, --json-out, --provenance KEY=VALUE, the
@@ -564,6 +566,64 @@ def index_envelope(env: dict, label: str, measurements: Sequence[str], *,
     if problems:
         raise InputError(f"{label}: " + "; ".join(problems))
     return out
+
+
+def literal_verdict(value: float, limits: Mapping[str, float]) -> str:
+    """Grade a value against its inclusive min and max without tolerance."""
+    lo, hi = limits.get("min"), limits.get("max")
+    return "pass" if (lo is None or value >= lo) and (hi is None or value <= hi) else "fail"
+
+
+def index_pinned_envelope(
+    env: dict,
+    label: str,
+    measurement_units: Mapping[str, str],
+    *,
+    points: Sequence[Key],
+    integrity_limits: Mapping[str, Mapping[str, float]],
+    integrity_failure: str,
+    ratified_limits: Mapping[str, Mapping[str, float]] | None = None,
+) -> dict[Key, dict[str, object]]:
+    """Index complete pass/fail evidence with exact bounds and consistent verdicts.
+
+    Integrity failures invalidate the evidence. A consistent ratified failure
+    remains gradable.
+    """
+    bound_groups = (("ratified", ratified_limits or {}), ("integrity", integrity_limits))
+
+    def check_envelope(env: dict, label: str, problems: list[str]) -> None:
+        for field in ("errored", "inconclusive"):
+            if env.get(field) not in (0, None):
+                raise InputError(f"{label}: {field} = {env.get(field)!r}, expected 0")
+        top = {m.get("name"): m for m in env.get("measurements") or [] if isinstance(m, dict)}
+        for kind, bounds in bound_groups:
+            for name, limits in bounds.items():
+                got = (top.get(name) or {}).get("limits")
+                if got != limits:
+                    problems.append(f"{name}: envelope limits {got!r} != literal {kind} bound {limits!r}")
+
+    def check_measurement(key: Key, name: str, measurement: dict, value: float,
+                          problems: list[str]) -> bool:
+        unit = measurement.get("unit")
+        expected_unit = measurement_units[name]
+        if unit != expected_unit:
+            problems.append(f"{key_str(key)}: measurement {name} unit {unit!r} != {expected_unit!r}")
+            return False
+        status = measurement["status"]
+        for _, bounds in bound_groups:
+            if name in bounds and status != literal_verdict(value, bounds[name]):
+                problems.append(f"{key_str(key)}: measurement {name} status {status!r} "
+                                f"contradicts value {value!r} against the literal bound {bounds[name]!r}")
+                return False
+        if name in integrity_limits and status != "pass":
+            problems.append(f"{key_str(key)}: integrity measurement {name} = {value!r} failed -- "
+                            f"{integrity_failure}")
+            return False
+        return True
+
+    return index_envelope(env, label, tuple(measurement_units), accept_statuses=("pass", "fail"),
+                          supply_key="vcm", points=points, envelope_check=check_envelope,
+                          measurement_check=check_measurement)
 
 
 # ------------------------------------------------------------- harness CSV

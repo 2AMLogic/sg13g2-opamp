@@ -62,7 +62,7 @@ _TOOLS = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)
 if _TOOLS not in sys.path:
     sys.path.insert(0, _TOOLS)
 import klt_envelope as E  # noqa: E402
-from klt_envelope import InputError, Key, expected_keys, finite, key_str, make_key  # noqa: E402,F401
+from klt_envelope import InputError, Key, expected_keys, finite, key_str, literal_verdict, make_key  # noqa: E402,F401
 
 # ------------------------------------------------------------ point sets
 NOMINAL_KEY: Key = make_key("mos_tt", 27, 1.20)
@@ -163,63 +163,15 @@ def tolerance(metric: str, harness_value: float, harness_peak_gain: float) -> fl
             + REL_CROSS_HOST * abs(harness_value) + ABS_FLOOR_V)
 
 
-# ------------------------------------------------------- literal verdicts
-def literal_verdict(value: float, limits: Dict[str, float]) -> str:
-    """pass/fail of `value` against LITERAL limits (no tolerance anywhere)."""
-    lo, hi = limits.get("min"), limits.get("max")
-    return "pass" if (lo is None or value >= lo) and (hi is None or value <= hi) else "fail"
-
-
 # --------------------------------------------------------------- envelopes
-def _check_envelope(env: dict, label: str, problems: List[str]) -> None:
-    """Envelope-level rules beyond the shared gate: nothing errored or
-    inconclusive, and the ratified and integrity rows carry exactly the
-    pinned literal bounds."""
-    for field in ("errored", "inconclusive"):
-        if env.get(field) not in (0, None):
-            raise InputError(f"{label}: {field} = {env.get(field)!r}, expected 0")
-    top = {m.get("name"): m for m in env.get("measurements") or [] if isinstance(m, dict)}
-    for n, lim in RATIFIED_LIMITS.items():
-        got = (top.get(n) or {}).get("limits")
-        if got != lim:
-            problems.append(f"{n}: envelope limits {got!r} != literal ratified bound {lim!r}")
-    for n, lim in INTEGRITY_LIMITS.items():
-        got = (top.get(n) or {}).get("limits")
-        if got != lim:
-            problems.append(f"{n}: envelope limits {got!r} != literal integrity bound {lim!r}")
-
-
-def _check_measurement(k: Key, n: str, m: dict, v: float, problems: List[str]) -> bool:
-    """Per-measurement rules beyond the shared gate: the unit, a ratified
-    row's verdict against its literal bound, an integrity measurement's
-    verdict against its pinned bound and its pass. Returns whether the value
-    may be kept."""
-    if m.get("unit") != MEASUREMENT_UNITS[n]:
-        problems.append(f"{key_str(k)}: measurement {n} unit {m.get('unit')!r} != {MEASUREMENT_UNITS[n]!r}")
-        return False
-    if n in RATIFIED_LIMITS and m["status"] != literal_verdict(v, RATIFIED_LIMITS[n]):
-        problems.append(f"{key_str(k)}: measurement {n} status {m['status']!r} contradicts value {v!r} "
-                        f"against the literal bound {RATIFIED_LIMITS[n]!r}")
-        return False
-    if n in INTEGRITY_LIMITS and m["status"] != literal_verdict(v, INTEGRITY_LIMITS[n]):
-        problems.append(f"{key_str(k)}: measurement {n} status {m['status']!r} contradicts value {v!r} "
-                        f"against the literal bound {INTEGRITY_LIMITS[n]!r}")
-        return False
-    if n in INTEGRITY and m["status"] != "pass":
-        problems.append(f"{key_str(k)}: integrity measurement {n} = {v!r} failed -- the tracking bounds "
-                        "are a window/curve artifact at this point, not evidence")
-        return False
-    return True
-
-
 def index_envelope(env: dict, label: str = "envelope",
                    points: Sequence[Key] = POINT_SETS["grid"]) -> Dict[Key, Dict[str, object]]:
-    """The shared envelope gate (klt_envelope.index_envelope) on the vcm
-    supply key and the requested point set, plus _check_envelope and
-    _check_measurement. See the module docstring for the rules."""
-    return E.index_envelope(env, label, MEASUREMENTS, accept_statuses=("pass", "fail"), supply_key="vcm",
-                            points=points, envelope_check=_check_envelope,
-                            measurement_check=_check_measurement)
+    """Validate the requested point set with the pinned ratified and integrity bounds."""
+    return E.index_pinned_envelope(
+        env, label, MEASUREMENT_UNITS, points=points, ratified_limits=RATIFIED_LIMITS,
+        integrity_limits=INTEGRITY_LIMITS,
+        integrity_failure="the tracking bounds are a window/curve artifact at this point, not evidence",
+    )
 
 
 # ----------------------------------------------------------- harness CSV
