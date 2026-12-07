@@ -17,6 +17,7 @@ import contextlib
 import copy
 import io
 import json
+import shlex
 import sys
 import tempfile
 import unittest
@@ -559,6 +560,25 @@ class KltCommandTest(unittest.TestCase):
         with mock.patch.object(ck, "klt_command", side_effect=ck.KltSetupError("no uvx")):
             ck.run_klt({}, failures)
         self.assertTrue(any("klt re-grade: no uvx" in f for f in failures.messages), failures.messages)
+
+    def test_print_klt_command_prints_shlex_joined_launcher_only(self):
+        command = ["uvx", "--from", "git+x@r?v", "klt"]
+        out = io.StringIO()
+        with (
+            mock.patch.object(ck, "klt_command", return_value=command),
+            contextlib.redirect_stdout(out),
+        ):
+            self.assertEqual(ck.main(["--print-klt-command"]), 0)
+        self.assertEqual(out.getvalue(), shlex.join(command) + "\n")
+
+    def test_print_klt_command_setup_error_exits_1(self):
+        err = io.StringIO()
+        with (
+            mock.patch.object(ck, "klt_command", side_effect=ck.KltSetupError("no uvx")),
+            contextlib.redirect_stderr(err),
+        ):
+            self.assertEqual(ck.main(["--print-klt-command"]), 1)
+        self.assertEqual(err.getvalue(), "no uvx\n")
 
 
 if __name__ == "__main__":
