@@ -76,6 +76,14 @@ def render_markdown(report: dict) -> str:
     w(f"## Overall: **{overall['verdict']}**\n\n")
     w(f"{overall['ratified_pass']} of {overall['ratified_rows']} ratified (binding) bounds PASS. ")
     w("Verdict counts: " + ", ".join(f"{k} {v}" for k, v in overall["verdict_counts"].items()) + ".\n\n")
+    if overall.get("unverified_rows"):
+        w(
+            f"**{len(overall['unverified_rows'])} row(s) UNVERIFIED**: "
+            + ", ".join(f"`{rid}`" for rid in overall["unverified_rows"])
+            + " read records declared historical -- evidence of a superseded netlist. Their class and bound are unchanged "
+            "and their figures are labelled context only: nothing in them is compared with a bound on behalf of "
+            'the committed design, and they rank with INCOMPLETE (see "Historical evidence" below).\n\n'
+        )
     if overall.get("fail_only_beyond_written_decimals"):
         w(
             "**Bound precision:** "
@@ -88,6 +96,8 @@ def render_markdown(report: dict) -> str:
         )
     w(f"Rule: {overall['rule']}\n\n")
     w(f"Comparison rule: {content['comparison_rule']}\n\n")
+    if content.get("historical_rule"):
+        w(f"Historical-evidence rule: {content['historical_rule']}\n\n")
     if content["errors"]:
         w("### Errors\n\n")
         for err in content["errors"]:
@@ -161,12 +171,42 @@ def render_markdown(report: dict) -> str:
         ("Measured, NOT ratified (no pass/fail verdict)", "measured", False),
     ]
     for title, cls, with_bound in groups:
-        rows = [row for row in content["rows"] if row["class"] == cls]
+        rows = [row for row in content["rows"] if row["class"] == cls and "historical" not in row]
         if not rows:
             continue
         w(f"## {title}\n\n")
         table(rows, with_bound)
         details(rows)
+
+    historical = [row for row in content["rows"] if "historical" in row]
+    if historical:
+        env_netlist = content["environment"]
+        w("## Historical evidence of a superseded netlist (not graded on the committed design)\n\n")
+        w("Every figure in this section was measured on the superseded netlist its row names, NOT on the committed ")
+        w(f"design netlist `{env_netlist['design_netlist']}` (normalized `{env_netlist['design_netlist_normalized_sha256']}`). ")
+        w("It is shown as labelled context under the row's `historical` declaration and is never compared with the ")
+        w("bound on behalf of the committed design. A row here is **UNVERIFIED** until its release condition is met; ")
+        w("**ERROR** means the historical record or its declaration failed an audit.\n\n")
+        w("| Row | Class | Bound (kept, not graded on this evidence) | Historical worst figure (point) | Historical best figure (point) | Figures describe netlist (normalized sha256) | Superseded by | Release condition | Grid coverage of the historical record | Source record (sha256) | Verdict |\n")
+        w("|---|---|---|---|---|---|---|---|---|---|---|\n")
+        for row in historical:
+            worst = row.get("measured_worst") or {}
+            best = row.get("measured_best") or {}
+            unit = row.get("unit")
+            src = row["source"]
+            worst_txt = f"{_v(worst.get('value'), unit)} at `{worst.get('point')}`" if worst else "—"
+            best_txt = f"{_v(best.get('value'), unit)} at `{best.get('point')}`" if best else "—"
+            bound = row.get("bound")
+            bound_txt = f"{'≥' if bound['op'] == '>=' else '≤'} {bound['value']} {unit}" if bound else "— (measured: no bound)"
+            hist = row["historical"]
+            source_txt = f"`{src['csv']}` col `{src['column']}` (`{_short(src['csv_sha256'])}`)"
+            w(
+                f"| {_cell(row['spec_row'])} | {row['class']}{', binding' if row['binding'] else ''} | {_cell(bound_txt)} "
+                f"| {_cell(worst_txt)} | {_cell(best_txt)} | `{hist['netlist_normalized_sha256']}` | `{hist['superseded_by']}` "
+                f"| {_cell(hist['release_condition'])} | {_coverage(row['coverage'])} | {_cell(source_txt)} | **{row['verdict']}** |\n"
+            )
+        w("\n")
+        details(historical)
 
     pending = [row for row in content["rows"] if row["class"] == "pending"]
     if pending:
@@ -258,8 +298,13 @@ def render_markdown(report: dict) -> str:
     w("| Record | CSV (sha256) | MD (sha256) | ngspice | PDK provenance | Grid | Expected | Observed | Valid | Draws population (sha256, audit) |\n")
     w("|---|---|---|---|---|---|---|---|---|---|\n")
     for key, src in content["sources"].items():
+        hist = src.get("historical")
+        label = (
+            f" (**historical**: netlist `{_short(hist['netlist_normalized_sha256'])}`, superseded by `{hist['superseded_by']}`)"
+            if hist else ""
+        )
         w(
-            f"| {key} | `{src['csv']}` (`{_short(src['csv_sha256'])}`) | `{src['md']}` (`{_short(src['md_sha256'])}`) "
+            f"| {key}{label} | `{src['csv']}` (`{_short(src['csv_sha256'])}`) | `{src['md']}` (`{_short(src['md_sha256'])}`) "
             f"| {src.get('ngspice') or '—'} | {(src.get('pdk_provenance') or {}).get('status', 'not recorded')}"
             f"{' (`' + _short(src['pdk_provenance']['identity_sha256']) + '`)' if (src.get('pdk_provenance') or {}).get('identity_sha256') else ''} | {src['grid']} | {src.get('expected_points', '—')} "
             f"| {src.get('observed_points', '—')} | {src.get('valid_points', '—')} | {_draws_cell(src)} |\n"

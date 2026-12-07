@@ -112,6 +112,11 @@ POPULATION_AUDITS = (
     ("cmrr_psrr", "cmrr-psrr",  "cmrr_psrr_klt", "cmrr_psrr_klt_audit"),
 )
 
+HISTORICAL_RECORDS = ("cmrr-mismatch", "input-offset-mc", "open-loop-ac-floating-inn")
+HISTORICAL_ROWS = ("cmrr_mismatch", "offset_mc_3sigma", "offset_mc_total")
+DR_0015 = "spec/decision-records/0015-mc-rows-superseded-evidence-across-netlist-change.md"
+RELEASE = "re-graded only from drawn-netlist klt yield evidence (#105), through a deliberate selection edit"
+
 
 class Fixture:
     """A minimal repo tree holding exactly the inputs the selection reads."""
@@ -1782,7 +1787,7 @@ class CmrrMcStatistics(RawAuditCase):
         path.write_bytes(b"\xff")
         rec["csv_sha256"] = generate.sha256_file(path)
         self.fx.save_selection()
-        errors = self.assert_error(f"cannot parse Av0 join record {rec['csv']}")
+        errors = self.assert_error(f"Av0 join {join}: record {join}: cannot parse {rec['csv']}")
         self.assertTrue(any("no finite Av0 in the joined record" in e for e in errors), errors)
 
     @in_place
@@ -1790,6 +1795,13 @@ class CmrrMcStatistics(RawAuditCase):
         self.fx.selection["records"][self.RECORD]["mc_samples"]["av0_join"] = "nope"
         self.fx.save_selection()
         with self.assertRaises(generate.SelectionError):
+            self.fx.build()
+
+    @in_place
+    def test_av0_source_cannot_depend_on_itself(self):
+        self.fx.selection["records"][self.RECORD]["mc_samples"]["av0_join"] = self.RECORD
+        self.fx.save_selection()
+        with self.assertRaisesRegex(generate.SelectionError, "cyclic mc_samples.av0_join: cmrr-mismatch -> cmrr-mismatch"):
             self.fx.build()
 
     @in_place
@@ -1848,6 +1860,621 @@ class CmrrPointStats(unittest.TestCase):
     def test_fewer_than_two_accepted_draws_is_an_error(self):
         with self.assertRaises(mc_samples.SampleError):
             self.build([(self.op(), [-10.0] * 3), (self.op(vout=0.9), [-10.0] * 3)])
+
+
+class HistoricalEvidence(RawAuditCase):
+    """Issue #628 (DR-0015): a record declared `historical` is superseded
+    evidence of another netlist. The declaration exempts it from the
+    same-netlist comparison and from nothing else; a row reads it only through
+    a matching declaration and is then UNVERIFIED. The committed fixture is the
+    positive control: nothing in it is historical, so it reads exactly as
+    before the netlist change."""
+
+    OFFSET_POINT = "mos_ss_mismatch_27C_1.20V"
+    CMRR_POINT = "mos_tt_27C_1.20V"
+    ENVELOPE_DUT = {
+        "cmrr-psrr": ("cmrr_psrr_klt", ("cmrr_envelope", "psrr_envelope")),
+        "open-loop-ac": ("klt_raw", ("ac", "op")),
+    }
+    GRADED = ("class", "verdict", "binding", "bound", "measured_worst", "measured_best", "load", "coverage", "context")
+
+    def lumped_hash(self) -> str:
+        """Normalized hash of the netlist every committed snapshot simulated."""
+        return generate.normalized_netlist_hash(self.fx.root / self.fx.selection["design_netlist"])
+
+    def row(self, rid: str) -> dict:
+        return next(r for r in self.fx.selection["rows"] if r["id"] == rid)
+
+    def declare(self, netlist: str, records=HISTORICAL_RECORDS, rows=HISTORICAL_ROWS, superseded_by: str = DR_0015) -> None:
+        for key in records:
+            self.fx.selection["records"][key]["historical"] = {
+                "netlist_normalized_sha256": netlist, "superseded_by": superseded_by,
+            }
+        for rid in rows:
+            self.row(rid)["historical"] = {
+                "netlist_normalized_sha256": netlist, "superseded_by": superseded_by,
+                "release_condition": RELEASE,
+            }
+        self.fx.save_selection()
+
+    def _envelopes_ran_the_selected_snapshot(self, record: str) -> None:
+        """A batch envelope records the hash of the DUT it ran; move that
+        recorded hash with the selected snapshot (the measurements stay)."""
+        rec = self.fx.selection["records"][record]
+        population, kinds = self.ENVELOPE_DUT[record]
+        want = generate.sha256_file(self.fx.root / rec["netlist_snapshot"]).removeprefix("sha256:")
+        for kind in kinds:
+            pin = rec[population]["files"][kind]
+            path = self.fx.root / pin["path"]
+            doc = json.loads(path.read_text(encoding="utf-8"))
+            dut = [e for e in doc["environment"]["netlist_closure"] if Path(e["path"]).name == "opamp_core.spice"]
+            self.assertEqual(len(dut), 1, (record, kind))
+            dut[0]["sha256"] = want
+            path.write_text(json.dumps(doc), encoding="utf-8")
+            pin["sha256"] = generate.sha256_file(path)
+        self.fx.save_selection()
+
+    def move_design_netlist(self, detach_open_loop: bool = True) -> None:
+        """The netlist change of #237, in the fixture: the committed design
+        netlist gains an element and every record not kept as historical is
+        re-pointed at it, as a re-run on the drawn netlist would be. The
+        corrected open-loop record joins the floating-inn record for its
+        DC-continuity evidence (#101); that record becomes historical, so the
+        join is refused and the record's batch population is detached exactly
+        as the bound-comparison controls detach it (issue #497 owns that
+        record)."""
+        design = self.fx.root / self.fx.selection["design_netlist"]
+        moved = design.read_text(encoding="utf-8") + "\nRdummy vdd vss 1e9\n"
+        design.write_text(moved, encoding="utf-8")
+        for key, rec in self.fx.selection["records"].items():
+            if key not in HISTORICAL_RECORDS:
+                (self.fx.root / rec["netlist_snapshot"]).write_text(moved, encoding="utf-8")
+        for record in self.ENVELOPE_DUT:
+            self._envelopes_ran_the_selected_snapshot(record)
+        if detach_open_loop:
+            self.fx.detach_klt_population()
+
+    @contextlib.contextmanager
+    def preserve(self, *rels):
+        """Snapshot the selection and the bytes of `rels` (repo-relative), and
+        restore them on exit so subTests need no fresh Fixture."""
+        saved_selection = json.loads(json.dumps(self.fx.selection))
+        saved = [(self.fx.root / rel, (self.fx.root / rel).read_bytes()) for rel in rels]
+        try:
+            yield
+        finally:
+            for path, original in saved:
+                path.write_bytes(original)
+            self.fx.selection = saved_selection
+            self.fx.save_selection()
+
+    def moved_and_declared(self) -> str:
+        lumped = self.lumped_hash()
+        self.move_design_netlist()
+        self.declare(lumped)
+        return lumped
+
+    def test_rows_read_as_on_main_until_the_netlist_moves(self):
+        before = rows_by_id(self.fx.build())
+        cmrr = before["cmrr_mismatch"]
+        self.assertEqual(
+            (cmrr["verdict"], cmrr["measured_worst"]["value"], cmrr["measured_worst"]["point"]),
+            ("PASS", "26.6826", "mos_ss_-40C_1.08V"),
+        )
+        self.assertTrue(cmrr["meets_bound"])
+        for rid in ("offset_mc_3sigma", "offset_mc_total"):
+            self.assertEqual(before[rid]["verdict"], "MEASURED", rid)
+        for rid in HISTORICAL_ROWS:
+            self.assertNotIn("historical", before[rid], rid)
+        lumped = self.lumped_hash()
+        self.move_design_netlist()
+        self.declare(lumped)
+        after = rows_by_id(self.fx.build())
+        for rid in HISTORICAL_ROWS:
+            self.assertEqual(after[rid]["verdict"], "UNVERIFIED", rid)
+            self.assertEqual(
+                (after[rid]["measured_worst"]["value"], after[rid]["measured_worst"]["point"]),
+                (before[rid]["measured_worst"]["value"], before[rid]["measured_worst"]["point"]),
+                rid,
+            )
+            self.assertEqual(after[rid]["measured_best"], before[rid]["measured_best"], rid)
+
+    def test_moved_netlist_without_declarations_is_still_an_error(self):
+        """The one rule on main, unchanged: an undeclared record of another
+        netlist is an error on every row that reads it."""
+        self.move_design_netlist()
+        content = self.fx.build()
+        rows = rows_by_id(content)
+        errors = self.errors(content)
+        self.assertEqual(len(errors), 4, errors)  # Three rows and the source of the CMRR Av0 join.
+        self.assertTrue(any("Av0 join open-loop-ac-floating-inn" in e for e in errors), errors)
+        for rid in HISTORICAL_ROWS:
+            self.assertEqual(rows[rid]["verdict"], "ERROR", rid)
+            self.assertNotIn("historical", rows[rid], rid)
+            self.assertTrue(any("characterizes a different circuit" in e for e in rows[rid]["errors"]), rid)
+        self.assertEqual(content["overall"]["verdict"], "ERROR")
+
+    def test_a_row_without_the_declaration_cannot_read_a_declared_record(self):
+        self.moved_and_declared()
+        del self.row("cmrr_mismatch")["historical"]
+        self.fx.save_selection()
+        content = self.fx.build()
+        row = rows_by_id(content)["cmrr_mismatch"]
+        self.assertEqual(row["verdict"], "ERROR")
+        self.assertNotIn("historical", row)
+        self.assertTrue(
+            any("matching `historical` declaration" in e and "record cmrr-mismatch" in e for e in row["errors"]),
+            row["errors"],
+        )
+        self.assertEqual(content["overall"]["verdict"], "ERROR")
+        for rid in ("offset_mc_3sigma", "offset_mc_total"):
+            self.assertEqual(rows_by_id(content)[rid]["verdict"], "UNVERIFIED", rid)
+
+    def test_av0_source_pin_failure_blocks_the_consumer_and_mint(self):
+        self.moved_and_declared()
+        key = "open-loop-ac-floating-inn"
+        rec = self.fx.selection["records"][key]
+        rec["md_sha256"] = "sha256:" + "0" * 64
+        self.fx.save_selection()
+        content = self.fx.build()
+        row = rows_by_id(content)["cmrr_mismatch"]
+        self.assertEqual(content["overall"]["verdict"], "ERROR")
+        self.assertEqual(row["verdict"], "ERROR")
+        self.assertTrue(any(key in e and rec["md"] in e and "pin" in e for e in row["errors"]), row["errors"])
+        self.assertIsNone(row["measured_worst"])
+        self.assertEqual(row["coverage"]["valid"], 0)
+        self.assertEqual(content["sources"]["cmrr-mismatch"]["samples"]["status"], "error")
+        self.assertEqual(content["sources"][key]["historical"], rec["historical"])
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(generate.mint(self.fx.root, self.fx.selection_path), 1)
+        self.assertIn("refusing to mint", err.getvalue())
+        self.assertIsNone(generate.latest_report(self.fx.root / generate.REPORTS_REL))
+
+    def test_invalid_av0_point_is_excluded_from_cmrr_extrema(self):
+        self.moved_and_declared()
+        pid = "mos_ss_-40C_1.08V"
+        self.fx.set_cell("open-loop-ac-floating-inn", pid, "op_pass", "0")
+        self.fx.set_cell("open-loop-ac-floating-inn", pid, "av0_db", "nan")
+        content = self.fx.build()
+        row = rows_by_id(content)["cmrr_mismatch"]
+        self.assertEqual(row["verdict"], "UNVERIFIED")
+        self.assertEqual(row["coverage"]["valid"], 44)
+        self.assertIn("op_pass", row["coverage"]["invalid"][pid])
+        self.assertFalse(row["coverage"]["complete"])
+        self.assertNotEqual(row["measured_worst"]["point"], pid)
+        self.assertGreater(float(row["measured_worst"]["value"]), 26.6826)
+        self.assertEqual(content["sources"]["cmrr-mismatch"]["valid_points"], 44)
+
+    def test_rejected_declarations_withhold_figures_and_bound_comparisons(self):
+        self.moved_and_declared()
+        for change in ("missing", "netlist_normalized_sha256", "superseded_by"):
+            with self.subTest(change=change), self.preserve():
+                for rid in HISTORICAL_ROWS:
+                    row = self.row(rid)
+                    if change == "missing":
+                        del row["historical"]
+                    elif change == "netlist_normalized_sha256":
+                        row["historical"][change] = "sha256:" + "1" * 64
+                    else:
+                        row["historical"][change] = "spec/decision-records/0008-drawn-fingering-device-representation.md"
+                self.fx.save_selection()
+                content = self.fx.build()
+                self.assertEqual(content["overall"]["verdict"], "ERROR")
+                rows = rows_by_id(content)
+                for rid in HISTORICAL_ROWS:
+                    row = rows[rid]
+                    self.assertEqual(row["verdict"], "ERROR")
+                    self.assertIsNone(row.get("measured_worst"))
+                    self.assertIsNone(row.get("measured_best"))
+                    for field in ("context", "meets_bound", "violating_points", "fails_only_beyond_written_decimals"):
+                        self.assertNotIn(field, row)
+                    caveat = next(c for c in content["caveats"] if c.startswith("Historical (superseded)")
+                                  and rid in c)
+                    self.assertIn("ERROR", caveat)
+                    self.assertNotIn("UNVERIFIED", caveat)
+                self.assertTrue(rows["cmrr_mismatch"]["binding"])
+                self.assertEqual(rows["cmrr_mismatch"]["bound"]["value"], "26.68")
+                md = generate.render_markdown(generate.make_report(content, None, self.fx.root))
+                for value in ("26.6826", "27.3996487", "46.6868332"):
+                    self.assertNotIn(value, md)
+
+    def test_offset_caveat_distinguishes_rows_with_different_verdicts(self):
+        self.moved_and_declared()
+        del self.row("offset_mc_total")["historical"]
+        self.fx.save_selection()
+        content = self.fx.build()
+        caveat = next(c for c in content["caveats"] if "record `input-offset-mc`" in c)
+        self.assertIn("(offset_mc_3sigma) are UNVERIFIED", caveat)
+        self.assertIn("ERROR (offset_mc_total)", caveat)
+
+    def test_declared_rows_are_graded_unverified_and_nothing_else_moves(self):
+        lumped = self.lumped_hash()
+        before = rows_by_id(self.fx.build())
+        self.move_design_netlist()
+        self.declare(lumped)
+        content = self.fx.build()
+        rows = rows_by_id(content)
+        self.assertEqual(self.errors(content), [])
+        for rid in HISTORICAL_ROWS:
+            row = rows[rid]
+            self.assertEqual(row["verdict"], "UNVERIFIED", rid)
+            for absent in ("meets_bound", "violating_points"):
+                self.assertNotIn(absent, row, (rid, absent))
+            self.assertNotIn("raw_margin", row["measured_worst"], rid)
+            self.assertEqual(
+                row["historical"],
+                {"netlist_normalized_sha256": lumped, "superseded_by": DR_0015, "release_condition": RELEASE},
+                rid,
+            )
+        cmrr = rows["cmrr_mismatch"]
+        self.assertEqual((cmrr["class"], cmrr["binding"]), ("ratified", True))
+        self.assertEqual(cmrr["bound"], before["cmrr_mismatch"]["bound"])
+        self.assertEqual(cmrr["bound"]["value"], "26.68")
+        for rid in ("offset_mc_3sigma", "offset_mc_total"):
+            self.assertEqual((rows[rid]["class"], rows[rid]["binding"]), ("measured", False), rid)
+            self.assertNotIn("bound", rows[rid], rid)
+        for rid, row in rows.items():
+            if rid not in HISTORICAL_ROWS:
+                for key in self.GRADED:
+                    self.assertEqual(row.get(key), before[rid].get(key), (rid, key))
+        self.assertEqual(sorted(content["overall"]["unverified_rows"]), sorted(HISTORICAL_ROWS))
+        self.assertEqual(content["overall"]["verdict"], "FAIL")
+        self.assertEqual(content["overall"]["ratified_pass"], len(RATIFIED_IDS) - len(LITERAL_FAIL_IDS) - 1)
+
+    def test_an_unverified_binding_row_ranks_with_incomplete_and_never_passes(self):
+        self.fx.heal_precision_rows()
+        self.assertEqual(self.fx.build()["overall"]["verdict"], "PASS")
+        self.moved_and_declared()
+        content = self.fx.build()
+        self.assertEqual(content["overall"]["verdict"], "INCOMPLETE")
+        self.assertEqual(content["overall"]["verdict_counts"]["UNVERIFIED"], 3)
+        self.assertEqual(content["overall"]["ratified_pass"], len(RATIFIED_IDS) - 1)
+        self.assertIn("ranks with INCOMPLETE", content["overall"]["rule"])
+
+    def test_a_declared_hash_that_is_not_the_snapshot_s_is_an_error(self):
+        """A false declaration is refused naming the declared and the actual
+        hash. No row reads the floating-inn record, so its false declaration
+        surfaces through the join that reads it."""
+        lumped = self.moved_and_declared()
+        wrong = "sha256:" + ("0" if lumped[7] != "0" else "1") + lumped[8:]
+        for key in HISTORICAL_RECORDS:
+            with self.subTest(record=key), self.preserve():
+                self.fx.selection["records"][key]["historical"]["netlist_normalized_sha256"] = wrong
+                self.fx.save_selection()
+                content = self.fx.build()
+                errors = self.errors(content)
+                self.assertEqual(content["overall"]["verdict"], "ERROR", errors)
+                if key == "open-loop-ac-floating-inn":
+                    self.assertTrue(any("mc_samples.av0_join names record 'open-loop-ac-floating-inn'" in e and wrong in e for e in errors), errors)
+                    self.assertEqual(rows_by_id(content)["cmrr_mismatch"]["verdict"], "ERROR")
+                else:
+                    self.assertTrue(
+                        any(f"record {key}: declared historical evidence of netlist {wrong}" in e and lumped in e for e in errors),
+                        errors,
+                    )
+                    for row in content["rows"]:
+                        if row.get("record") == key:
+                            self.assertEqual(row["verdict"], "ERROR", row["id"])
+
+    def test_a_record_of_the_committed_design_cannot_be_declared_historical(self):
+        """Nothing has moved: every selected snapshot IS the committed design
+        netlist, so a historical declaration contradicts the evidence."""
+        self.declare(self.lumped_hash())
+        content = self.fx.build()
+        rows = rows_by_id(content)
+        for rid in HISTORICAL_ROWS:
+            self.assertEqual(rows[rid]["verdict"], "ERROR", rid)
+            self.assertTrue(any("is the committed design netlist" in e for e in rows[rid]["errors"]), (rid, rows[rid]["errors"]))
+        self.assertEqual(content["overall"]["verdict"], "ERROR")
+
+    def test_a_join_across_netlists_is_an_error_in_either_direction(self):
+        """Historical records join only historical records of the same
+        declared hash: a join that crosses netlists or netlist standing is an
+        error naming the join, whichever direction it crosses. The second case
+        matters because no row reads the floating-inn record: its own
+        same-netlist check would reach no verdict."""
+        lumped = self.moved_and_declared()
+        design = self.fx.selection["design_netlist"]
+
+        def records(key):
+            return self.fx.selection["records"][key]
+
+        with self.subTest(join="historical record joining a record of the committed design"), self.preserve():
+            records("cmrr-mismatch")["mc_samples"]["av0_join"] = "open-loop-ac"
+            self.fx.save_selection()
+            self.assert_error(
+                "record cmrr-mismatch: mc_samples.av0_join names record 'open-loop-ac', which is not declared historical",
+                f"while this record is historical evidence of netlist {lumped}",
+            )
+
+        with self.subTest(join="historical record joining an undeclared record"), self.preserve():
+            del records("open-loop-ac-floating-inn")["historical"]
+            self.fx.save_selection()
+            self.assert_error(
+                "mc_samples.av0_join names record 'open-loop-ac-floating-inn', which is not declared historical"
+            )
+
+        with self.subTest(join="two historical records of two netlists"), self.preserve(
+            records("open-loop-ac-floating-inn")["netlist_snapshot"],
+        ):
+            snap = self.fx.root / records("open-loop-ac-floating-inn")["netlist_snapshot"]
+            snap.write_text(snap.read_text(encoding="utf-8") + "\nRdummy vdd vss 2e9\n", encoding="utf-8")
+            other = generate.normalized_netlist_hash(snap)
+            self.assertNotIn(other, (lumped, generate.normalized_netlist_hash(self.fx.root / design)))
+            records("open-loop-ac-floating-inn")["historical"]["netlist_normalized_sha256"] = other
+            self.fx.save_selection()
+            self.assert_error(
+                "Av0 join record open-loop-ac-floating-inn simulated netlist", "never joined silently",
+                "mc_samples.av0_join names record 'open-loop-ac-floating-inn'",
+            )
+
+        with self.subTest(join="record of the committed design joining a historical record"), self.preserve(
+            records("cmrr-mismatch")["netlist_snapshot"],
+        ):
+            (self.fx.root / records("cmrr-mismatch")["netlist_snapshot"]).write_bytes((self.fx.root / design).read_bytes())
+            del records("cmrr-mismatch")["historical"]
+            del self.row("cmrr_mismatch")["historical"]
+            self.fx.save_selection()
+            self.assert_error(
+                "Av0 join record open-loop-ac-floating-inn simulated netlist", "never joined silently",
+                "mc_samples.av0_join names record 'open-loop-ac-floating-inn', which is historical evidence",
+            )
+
+    def test_a_current_record_cannot_join_a_historical_one_through_its_existing_join(self):
+        """`open-loop-ac` joins the floating-inn record for its DC-continuity
+        evidence (#101). With that record historical and the open-loop record
+        on the committed design, the committed join itself is refused by name."""
+        lumped = self.lumped_hash()
+        self.move_design_netlist(detach_open_loop=False)
+        self.declare(lumped, records=("cmrr-mismatch", "open-loop-ac-floating-inn"), rows=("cmrr_mismatch",))
+        errors = self.assert_error("record open-loop-ac: klt_raw.dc_continuity names record 'open-loop-ac-floating-inn'")
+        continuity = [e for e in errors if "dc_continuity" in e]
+        self.assertTrue(
+            any("which is historical evidence of netlist " + lumped in e for e in continuity), continuity
+        )
+        self.assertTrue(any("is not the same circuit as" in e for e in continuity), continuity)
+        self.assertTrue(all("record input-offset-mc: " in e for e in errors if "dc_continuity" not in e), errors)
+
+    def test_pins_and_audits_still_bind_on_a_declared_record(self):
+        self.moved_and_declared()
+        self.assertEqual(self.errors(self.fx.build()), [])
+        offset = self.fx.selection["records"]["input-offset-mc"]
+        samples = self.fx.selection["records"]["cmrr-mismatch"]["mc_samples"]["files"][self.CMRR_POINT]["path"]
+
+        def stale_sample_file():
+            path = self.fx.root / samples
+            path.write_text(path.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+
+        def tampered_pin():
+            self.fx.selection["records"]["input-offset-mc"]["csv_sha256"] = "sha256:" + "0" * 64
+            self.fx.save_selection()
+
+        cases = (
+            (
+                "fabricated sigma",
+                lambda: self.fx.set_cell("input-offset-mc", self.OFFSET_POINT, "sigma_vos_v", "0.008956746"),
+                "offset_mc_3sigma",
+                (f"point {self.OFFSET_POINT} fails definition check offset_mc_statistics: sigma_vos_v",),
+            ),
+            (
+                "fabricated mean plus three sigma total",
+                lambda: self.fx.set_cell("input-offset-mc", self.OFFSET_POINT, "vos_total_wc_det_plus_3sigma_v", "0.042223313"),
+                "offset_mc_total",
+                (f"point {self.OFFSET_POINT} fails definition check offset_mc_statistics: vos_total_wc_det_plus_3sigma_v",),
+            ),
+            (
+                "fabricated CMRR statistic",
+                lambda: self.fx.set_cell("cmrr-mismatch", self.CMRR_POINT, "cmrr_3sigma_db", "20.0"),
+                "cmrr_mismatch",
+                (f"point {self.CMRR_POINT} fails definition check",),
+            ),
+            (
+                "edited draws file, not re-pinned",
+                lambda: self.fx.set_draw_cell("input-offset-mc", self.OFFSET_POINT, 5, "vos_v", "0.0099999999", repin=False),
+                "offset_mc_3sigma",
+                ("does not match its selection pin",),
+            ),
+            (
+                "edited sample file, not re-pinned",
+                stale_sample_file,
+                "cmrr_mismatch",
+                (f"point {self.CMRR_POINT}", "does not match its selection pin"),
+            ),
+            (
+                "tampered summary pin",
+                tampered_pin,
+                "offset_mc_3sigma",
+                (f"{offset['csv']} does not match its selection pin",),
+            ),
+        )
+        for name, perturb, rid, fragments in cases:
+            with self.subTest(perturbation=name), self.preserve(
+                offset["csv"], offset["md"], offset["draws_csv"],
+                self.fx.selection["records"]["cmrr-mismatch"]["csv"],
+                self.fx.selection["records"]["cmrr-mismatch"]["md"], samples,
+            ):
+                perturb()
+                content = self.fx.build()
+                self.assertEqual(content["overall"]["verdict"], "ERROR", name)
+                row = rows_by_id(content)[rid]
+                self.assertEqual(row["verdict"], "ERROR", name)
+                for fragment in fragments:
+                    self.assertTrue(any(fragment in e for e in row["errors"]), (name, fragment, row["errors"]))
+
+    def test_dropping_the_rows_and_records_instead_of_declaring_them_is_an_error(self):
+        self.move_design_netlist()
+        for row_ids, record, inventory_label in (
+            (("cmrr_mismatch",), "cmrr-mismatch", "CMRR (mismatch-inclusive)"),
+            (("offset_mc_3sigma", "offset_mc_total"), "input-offset-mc", "Input offset (3 sigma, MC)"),
+        ):
+            with self.subTest(record=record), self.preserve():
+                self.fx.selection["rows"] = [r for r in self.fx.selection["rows"] if r["id"] not in row_ids]
+                del self.fx.selection["records"][record]
+                self.fx.save_selection()
+                content = self.fx.build()
+                self.assertEqual(content["overall"]["verdict"], "ERROR")
+                self.assertIn(
+                    f"testbenches.txt row {inventory_label!r} has no row in the selection", content["errors"]
+                )
+
+    def test_mint_no_longer_refuses_once_the_move_is_declared(self):
+        lumped = self.lumped_hash()
+        self.move_design_netlist()
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            self.assertEqual(generate.mint(self.fx.root, self.fx.selection_path), 1)
+        self.assertIn("refusing to mint a report whose inputs are in error", err.getvalue())
+        self.assertIsNone(generate.latest_report(self.fx.root / generate.REPORTS_REL))
+        self.declare(lumped)
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(generate.mint(self.fx.root, self.fx.selection_path), 0)
+            self.assertEqual(generate.check(self.fx.root, self.fx.selection_path, None), 0)
+        report_path = generate.latest_report(self.fx.root / generate.REPORTS_REL)
+        report = json.loads(report_path.read_text(encoding="utf-8"))
+        self.assertEqual(report["content"]["overall"]["verdict"], "FAIL")
+        for rid in HISTORICAL_ROWS:
+            self.assertEqual(rows_by_id(report["content"])[rid]["verdict"], "UNVERIFIED", rid)
+        envelope = json.loads((self.fx.root / generate.ENVELOPE_REL).read_text(encoding="utf-8"))
+        self.assertEqual(envelope["status"], "fail")
+        self.assertIn("## Historical evidence of a superseded netlist", report_path.with_suffix(".md").read_text(encoding="utf-8"))
+
+    def test_historical_figures_appear_only_as_labelled_context(self):
+        lumped = self.moved_and_declared()
+        content = self.fx.build()
+        md = generate.render_markdown(generate.make_report(content, None, self.fx.root))
+        heading = "## Historical evidence of a superseded netlist"
+        section = md.split(heading, 1)[1].split("\n## ", 1)[0]
+        mentions = [line for line in md.splitlines() if "26.6826" in line]
+        self.assertEqual(len(mentions), 1, mentions)
+        self.assertIn(mentions[0], section)
+        for fragment in (lumped, DR_0015, RELEASE, "**UNVERIFIED**", "≥ 26.68 dB", "ratified, binding"):
+            self.assertIn(fragment, mentions[0], fragment)
+        for rid in HISTORICAL_ROWS:
+            self.assertNotIn(f"- **{self.row(rid)['spec_row']}**", md.replace(section, ""))
+        binding_table = md.split("## Ratified rows (binding)", 1)[1].split("\n## ", 1)[0]
+        self.assertNotIn("mismatch-inclusive", binding_table)
+        superseded_table = md.split("## Superseded ratified bound", 1)[1].split("\n## ", 1)[0]
+        self.assertNotIn("mismatch-inclusive", superseded_table)
+        self.assertIn("systematic nominal-device floor", superseded_table)
+
+    def test_report_caveats_name_the_netlist_the_figures_describe(self):
+        lumped = self.moved_and_declared()
+        content = self.fx.build()
+        env = content["environment"]
+        self.assertNotEqual(env["design_netlist_normalized_sha256"], lumped)
+        self.assertEqual(len(content["caveats"]), len(self.fx.selection["caveats"]) + len(HISTORICAL_RECORDS))
+        for key in HISTORICAL_RECORDS:
+            caveat = next(c for c in content["caveats"] if c.startswith(f"Historical (superseded) evidence, record `{key}`"))
+            for fragment in (
+                lumped, "NOT the committed design netlist",
+                f"{self.fx.selection['design_netlist']} ({env['design_netlist_normalized_sha256']})",
+                DR_0015, "(DR-0015)",
+            ):
+                self.assertIn(fragment, caveat, (key, fragment))
+        cmrr_caveat = next(c for c in content["caveats"] if "record `cmrr-mismatch`" in c)
+        self.assertIn("Rows reading it (cmrr_mismatch) are UNVERIFIED on the committed design", cmrr_caveat)
+        self.assertIn("Release condition: " + RELEASE, cmrr_caveat)
+        floating_caveat = next(c for c in content["caveats"] if "record `open-loop-ac-floating-inn`" in c)
+        self.assertIn("No row reads it directly. It is joined by cmrr-mismatch:mc_samples.av0_join.", floating_caveat)
+        md = generate.render_markdown(generate.make_report(content, None, self.fx.root))
+        self.assertIn("Historical-evidence rule: " + generate.HISTORICAL_RULE, md)
+        self.assertIn("Historical-evidence rule: " + content["historical_rule"], md)
+        self.assertIn(
+            f"**3 row(s) UNVERIFIED**: `cmrr_mismatch`, `offset_mc_3sigma`, `offset_mc_total` read records declared historical",
+            md,
+        )
+        for key in HISTORICAL_RECORDS:
+            self.assertIn(f"| {key} (**historical**: netlist `{lumped[7:19]}`, superseded by `{DR_0015}`)", md)
+        for caveat in content["caveats"][len(self.fx.selection["caveats"]):]:
+            self.assertIn(f"- {caveat}", md)
+
+    @in_place
+    def test_a_selection_without_historical_records_emits_no_historical_text(self):
+        content = self.fx.build()
+        self.assertNotIn("historical_rule", content)
+        self.assertNotIn("unverified_rows", content["overall"])
+        self.assertNotIn("UNVERIFIED", content["overall"]["rule"])
+        self.assertFalse(any("historical" in row for row in content["rows"]))
+        self.assertFalse(any("historical" in src for src in content["sources"].values()))
+        self.assertEqual(content["caveats"], self.fx.selection["caveats"])
+        md = generate.render_markdown(generate.make_report(content, None, self.fx.root))
+        for absent in ("Historical-evidence rule", "## Historical evidence", "row(s) UNVERIFIED", "**historical**"):
+            self.assertNotIn(absent, md)
+
+    @in_place
+    def test_declaration_shape_is_validated(self):
+        design_hash = generate.normalized_netlist_hash(REPO / self.fx.selection["design_netlist"])
+        record = self.fx.selection["records"]["cmrr-mismatch"]
+        for bad, fragment in (
+            ("lumped netlist", "must be an object with exactly"),
+            ({}, "must be an object with exactly"),
+            ({"netlist_normalized_sha256": design_hash}, "must be an object with exactly"),
+            ({"netlist_normalized_sha256": design_hash, "superseded_by": DR_0015, "note": "x"}, "must be an object with exactly"),
+            ({"netlist_normalized_sha256": design_hash.removeprefix("sha256:"), "superseded_by": DR_0015}, "64 hex digits"),
+            ({"netlist_normalized_sha256": design_hash[:-1], "superseded_by": DR_0015}, "64 hex digits"),
+            ({"netlist_normalized_sha256": design_hash, "superseded_by": "spec/target-spec.md"}, "spec/decision-records/"),
+            ({"netlist_normalized_sha256": design_hash, "superseded_by": ""}, "non-empty string"),
+        ):
+            with self.subTest(declaration=bad):
+                record["historical"] = bad
+                self.fx.save_selection()
+                with self.assertRaisesRegex(generate.SelectionError, re.escape(fragment)):
+                    self.fx.build()
+        del record["historical"]
+        row = self.row("cmrr_mismatch")
+        for bad, fragment in (
+            ({"netlist_normalized_sha256": design_hash, "superseded_by": DR_0015}, "release_condition"),
+            ({"netlist_normalized_sha256": design_hash, "superseded_by": DR_0015, "release_condition": " "}, "non-empty string"),
+        ):
+            with self.subTest(row_declaration=bad):
+                row["historical"] = bad
+                self.fx.save_selection()
+                with self.assertRaisesRegex(generate.SelectionError, re.escape(fragment)):
+                    self.fx.build()
+        del row["historical"]
+        self.row("area")["historical"] = {
+            "netlist_normalized_sha256": design_hash, "superseded_by": DR_0015, "release_condition": RELEASE,
+        }
+        self.fx.save_selection()
+        with self.assertRaisesRegex(generate.SelectionError, "pending row"):
+            self.fx.build()
+
+    @in_place
+    def test_row_declaration_must_be_the_record_s(self):
+        design_hash = generate.normalized_netlist_hash(REPO / self.fx.selection["design_netlist"])
+        record = self.fx.selection["records"]["cmrr-mismatch"]
+        row = self.row("cmrr_mismatch")
+
+        row["historical"] = {
+            "netlist_normalized_sha256": design_hash, "superseded_by": DR_0015, "release_condition": RELEASE,
+        }
+        self.fx.save_selection()
+        content = self.fx.build()
+        self.assertEqual(rows_by_id(content)["cmrr_mismatch"]["verdict"], "ERROR")
+        self.assertTrue(any("record cmrr-mismatch is not declared historical" in e for e in self.errors(content)))
+
+        record["historical"] = {"netlist_normalized_sha256": design_hash, "superseded_by": DR_0015}
+        row["historical"]["netlist_normalized_sha256"] = "sha256:" + "1" * 64
+        self.fx.save_selection()
+        errors = self.errors(self.fx.build())
+        self.assertTrue(any("`historical.netlist_normalized_sha256`" in e and "does not match record cmrr-mismatch" in e for e in errors), errors)
+        self.assertFalse(any("`historical.superseded_by`" in e for e in errors), errors)
+
+        row["historical"]["netlist_normalized_sha256"] = design_hash
+        row["historical"]["superseded_by"] = "spec/decision-records/0008-drawn-fingering-device-representation.md"
+        self.fx.save_selection()
+        errors = self.errors(self.fx.build())
+        self.assertTrue(any("`historical.superseded_by`" in e and "does not match record cmrr-mismatch" in e for e in errors), errors)
+        self.assertFalse(any("`historical.netlist_normalized_sha256`" in e for e in errors), errors)
+
+    @no_fixture
+    def test_readme_states_what_unverified_means_and_which_netlist_it_describes(self):
+        readme = (HERE / "README.md").read_text(encoding="utf-8")
+        table_row = next(line for line in readme.splitlines() if line.startswith("| `UNVERIFIED` |"))
+        for fragment in ("historical", "superseded netlist", "INCOMPLETE", "labelled context"):
+            self.assertIn(fragment, table_row, fragment)
+        for fragment in (DR_0015, "#105", "#237", "input-offset-mc", "open-loop-ac-floating-inn", "cmrr-mismatch"):
+            self.assertIn(fragment, readme, fragment)
 
 
 class LoadCondition(unittest.TestCase):

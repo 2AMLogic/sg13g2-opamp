@@ -39,6 +39,7 @@ from pathlib import Path
 # to make the shared bench modules available to every sibling.
 from paths import DEFAULT_REPO_ROOT, HERE  # noqa: F401
 from common import (
+    UNVERIFIED,
     CollisionError,
     SelectionError,
     canonical_json,
@@ -46,7 +47,7 @@ from common import (
     sha256_bytes,
     sha256_file,
 )
-from records import PROV_ERROR, PROV_LEGACY, PROV_VERIFIED, load_record
+from records import PROV_ERROR, PROV_LEGACY, PROV_VERIFIED, RECORD_JOINS, load_record
 from render import render_markdown
 from rows import evaluate_row, parse_inventory
 from selection import load_selection
@@ -388,6 +389,90 @@ NOT_CLAIMED = [
     "re-simulation does not exist yet, so every number here is pre-layout.",
 ]
 
+HISTORICAL_RULE = (
+    "Historical (superseded) evidence across a netlist change (issue #628, "
+    "DR-0015): a record declared `historical` in the selection is evidence of "
+    "the superseded netlist its declaration names (the normalized netlist hash "
+    "the evidence describes, and the decision record that supersedes it). The "
+    "declaration exempts it from the same-netlist comparison and from nothing "
+    "else: its sha256 pins, simulator policy, PDK provenance, grid identity, "
+    "validity flags and every definition check are audited exactly as for any "
+    "other record; its snapshot must hash to the declared value, that value "
+    "must differ from the committed design netlist, and it joins only records "
+    "carrying the same declaration. A row reads it only through a matching "
+    "declaration and is then UNVERIFIED: the row's class and bound are "
+    "unchanged, its figures are shown as labelled context for the superseded "
+    "netlist, and no value measured on that netlist is compared with the bound "
+    "on behalf of the committed design (meets_bound is not asserted). "
+    "UNVERIFIED ranks with INCOMPLETE in the overall verdict, so a binding row "
+    "whose only selected evidence is historical can never PASS the report. "
+    "Such a row is re-graded only by new evidence simulated on the committed "
+    "design netlist, selected through a deliberate edit of the selection."
+)
+OVERALL_RULE = (
+    "ERROR if any input is in error; else FAIL if any ratified (binding) row fails its bound; "
+    "else INCOMPLETE if any non-pending row lacks full valid grid coverage; else PASS. "
+    "Superseded rows are context and never FAIL the report; measured rows carry no bound; Area is PENDING."
+)
+UNVERIFIED_RULE = (
+    " A row whose only selected evidence is a historical record of a superseded "
+    "netlist is UNVERIFIED -- never PASS or FAIL on behalf of the committed "
+    "design -- and ranks with INCOMPLETE."
+)
+ENVIRONMENT_NOTE = (
+    "every selected record must name this ngspice and must have simulated this netlist "
+    "(comment/blank lines ignored); a mismatch is an error, never a silent mix"
+)
+HISTORICAL_ENVIRONMENT_NOTE = (
+    "every selected record must name this ngspice; a record that is not declared "
+    "historical must have simulated this netlist (comment/blank lines ignored) and "
+    "a mismatch is an error, never a silent mix; a record declared historical "
+    "simulated the superseded netlist its declaration names instead (see the "
+    "historical-evidence caveats)"
+)
+
+
+def historical_caveats(declared: dict, selection: dict, rows: list, design_hash: str | None) -> list[str]:
+    """One caveat per record declared historical (issue #628): which netlist its
+    figures describe, what supersedes it, which rows read it and how each of
+    those is released."""
+    out = []
+    for key, decl in declared.items():
+        readers = [row for row in rows if row.get("source", {}).get("record") == key]
+        joined = [
+            f"{other}:{population}.{field}"
+            for other, spec in sorted(selection["records"].items())
+            for population, field in RECORD_JOINS
+            if (spec.get(population) or {}).get(field) == key
+        ]
+        notes = []
+        unverified = [row for row in readers if row["verdict"] == UNVERIFIED]
+        if unverified:
+            ids = ", ".join(row["id"] for row in unverified)
+            releases = sorted({row["historical"]["release_condition"] for row in unverified})
+            notes.append(
+                f"Rows reading it ({ids}) are UNVERIFIED on the committed design: the figures "
+                "this report shows for them are that superseded netlist's evidence, kept as labelled context, "
+                "and no value of this record is compared with a bound on behalf of the committed design netlist. "
+                + "Release condition: " + "; ".join(releases) + "."
+            )
+        failed = [row["id"] for row in readers if row["verdict"] == "ERROR"]
+        if failed:
+            notes.append(f"Rows in ERROR ({', '.join(failed)}) failed validation. See their row errors.")
+        if not readers:
+            notes.append("No row reads it directly.")
+        if joined:
+            notes.append("It is joined by " + ", ".join(joined) + ".")
+        out.append(
+            f"Historical (superseded) evidence, record `{key}`: the selection declares its figures as evidence "
+            f"of netlist {decl['netlist_normalized_sha256']}. A valid declaration names a superseded netlist, "
+            f"NOT the committed design netlist {selection['design_netlist']} ({design_hash}). "
+            f"The selection pins this record as context only, superseded by {decl['superseded_by']} "
+            f"(DR-{Path(decl['superseded_by']).name[:4]}). "
+            + " ".join(notes)
+        )
+    return out
+
 
 # --------------------------------------------------------------------------
 # report
@@ -443,11 +528,14 @@ def build_content(repo: Path, selection_path: Path) -> dict:
     inventory_path = need(selection["inventory"])
     inventory = parse_inventory(inventory_path) if inventory_path else {}
 
+    audited = {}
     records = {
-        key: load_record(repo, key, spec, selection["grids"][spec["grid"]], env, selection["records"])
+        key: load_record(repo, key, spec, selection["grids"][spec["grid"]], env, selection["records"],
+                         grids=selection["grids"], audited=audited)
         for key, spec in sorted(selection["records"].items())
     }
     rows = [evaluate_row(row, records, spec_lines, inventory, selection) for row in selection["rows"]]
+    declared = {key: state["source"]["historical"] for key, state in records.items() if "historical" in state["source"]}
 
     # Coverage of the spec and of the item 9 inventory: no ratified row may be
     # silently absent from the selection.
@@ -483,11 +571,12 @@ def build_content(repo: Path, selection_path: Path) -> dict:
         overall = "ERROR"
     elif any(row["verdict"] == "FAIL" and row["binding"] for row in considered):
         overall = "FAIL"
-    elif any(row["verdict"] == "INCOMPLETE" for row in considered):
+    elif any(row["verdict"] in ("INCOMPLETE", UNVERIFIED) for row in considered):
         overall = "INCOMPLETE"
     else:
         overall = "PASS"
     ratified = [row for row in rows if row["class"] == "ratified"]
+    unverified = sorted(row["id"] for row in rows if row["verdict"] == UNVERIFIED)
     # Disclosure, not a gate: binding rows that FAIL literally although their
     # worst value rounds onto the bound at the decimals the bound is written
     # to. Whether such a row should pass is a spec decision for the keys.
@@ -512,6 +601,7 @@ def build_content(repo: Path, selection_path: Path) -> dict:
         "slew_audit_rule": SLEW_AUDIT_RULE,
         **({"cmrr_psrr_klt_audit_rule": CMRR_PSRR_KLT_AUDIT_RULE} if any("cmrr_psrr_klt" in r for r in selection["records"].values()) else {}),
         **({"slew_klt_audit_rule": SLEW_KLT_AUDIT_RULE} if any("slew_klt" in r for r in selection["records"].values()) else {}),
+        **({"historical_rule": HISTORICAL_RULE} if declared else {}),
         "swing_audit_rule": SWING_AUDIT_RULE,
         "klt_audit_rule": KLT_AUDIT_RULE,
         "environment": {
@@ -521,13 +611,15 @@ def build_content(repo: Path, selection_path: Path) -> dict:
             "pdk_pin_file": selection["pdk_pin"],
             "design_netlist": selection["design_netlist"],
             "design_netlist_normalized_sha256": env.get("netlist_normalized_sha256"),
-            "note": "every selected record must name this ngspice and must have simulated this netlist (comment/blank lines ignored); a mismatch is an error, never a silent mix",
+            "note": HISTORICAL_ENVIRONMENT_NOTE if declared else ENVIRONMENT_NOTE,
         },
         "sources": {key: state["source"] for key, state in records.items()},
         "rows": rows,
         "spec_coverage": spec_rows,
         "inventory_coverage": inventory_rows,
-        "caveats": selection.get("caveats", []),
+        "caveats": list(selection.get("caveats", [])) + historical_caveats(
+            declared, selection, rows, env.get("netlist_normalized_sha256")
+        ),
         "not_claimed": NOT_CLAIMED,
         "errors": sorted(global_errors),
         "overall": {
@@ -536,7 +628,8 @@ def build_content(repo: Path, selection_path: Path) -> dict:
             "ratified_pass": sum(1 for row in ratified if row["verdict"] == "PASS"),
             "fail_only_beyond_written_decimals": beyond_decimals,
             "verdict_counts": dict(sorted(counts.items())),
-            "rule": "ERROR if any input is in error; else FAIL if any ratified (binding) row fails its bound; else INCOMPLETE if any non-pending row lacks full valid grid coverage; else PASS. Superseded rows are context and never FAIL the report; measured rows carry no bound; Area is PENDING.",
+            "rule": OVERALL_RULE + (UNVERIFIED_RULE if unverified else ""),
+            **({"unverified_rows": unverified} if unverified else {}),
         },
     }
     if any("offset_klt_raw" in rec for rec in selection["records"].values()):

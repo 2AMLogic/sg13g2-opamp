@@ -20,18 +20,22 @@ from pathlib import Path
 
 from common import (
     BOUND_OPS,
+    DECISION_RECORD_RE,
     EXTREMA,
+    HISTORICAL_KEYS,
     KLT_RAW_KINDS,
     KLT_RAW_REQUIRED_KINDS,
     NOISE_PIN_KINDS,
     OFFSET_KLT_RAW_KINDS,
     ROW_CLASSES,
+    ROW_HISTORICAL_KEYS,
     SELECTION_SCHEMA,
     SLEW_KLT_KINDS,
     CMRR_PSRR_KLT_KINDS,
     SLEW_PIN_KINDS,
     SWING_PIN_KINDS,
     SWING_TWO_PASS_KINDS,
+    SHA256_PREFIX_RE,
     VALID_OPS,
     SelectionError,
     _no_duplicate_keys,
@@ -65,6 +69,12 @@ def load_selection(path: Path) -> dict:
         seen.add(rid)
         if row.get("class") not in ROW_CLASSES:
             raise SelectionError(f"selection: row {rid}: `class` must be one of {ROW_CLASSES}")
+        if "historical" in row:
+            if row["class"] == "pending":
+                raise SelectionError(
+                    f"selection: row {rid}: a pending row reads no record, so it cannot be declared historical"
+                )
+            _validate_historical_selection(f"selection: row {rid}", row["historical"], ROW_HISTORICAL_KEYS)
         if row["class"] == "pending":
             continue
         if "load" in row:
@@ -92,6 +102,8 @@ def load_selection(path: Path) -> dict:
     for key, rec in selection["records"].items():
         if rec.get("grid") not in selection["grids"]:
             raise SelectionError(f"selection: record {key} names unknown grid {rec.get('grid')!r}")
+        if "historical" in rec:
+            _validate_historical_selection(f"selection: record {key}", rec["historical"], HISTORICAL_KEYS)
         for cond in rec.get("valid_when", []):
             if not (isinstance(cond, list) and len(cond) == 3 and cond[1] in VALID_OPS):
                 raise SelectionError(f"selection: record {key}: bad valid_when entry {cond!r}")
@@ -159,6 +171,29 @@ def load_selection(path: Path) -> dict:
                     "DC curves; name hash-pinned `swing_raw` (or batch `swing_two_pass`) beside the summary"
                 )
     return selection
+
+
+def _validate_historical_selection(where: str, decl, keys: tuple) -> None:
+    """Shape of a `historical` declaration (issue #628, DR-0015): the normalized
+    netlist hash the evidence describes, the decision record that supersedes it
+    and, on a row, the release condition. Shape only -- whether the record's
+    snapshot hashes to the declared value is evidence, which `load_record`
+    checks."""
+    if not isinstance(decl, dict) or sorted(decl) != sorted(keys):
+        raise SelectionError(f"{where}: `historical` must be an object with exactly {list(keys)}")
+    for key in keys:
+        if not isinstance(decl[key], str) or not decl[key].strip():
+            raise SelectionError(f"{where}: `historical.{key}` must be a non-empty string")
+    if not SHA256_PREFIX_RE.fullmatch(decl["netlist_normalized_sha256"]):
+        raise SelectionError(
+            f"{where}: `historical.netlist_normalized_sha256` must be a normalized netlist hash as the "
+            "report writes it (`sha256:` followed by 64 hex digits), so it compares equal to the record's "
+            "snapshot and to the committed design netlist"
+        )
+    if not DECISION_RECORD_RE.fullmatch(decl["superseded_by"]):
+        raise SelectionError(
+            f"{where}: `historical.superseded_by` must name a decision record under spec/decision-records/"
+        )
 
 
 def _validate_draws_csv_selection(key: str, dc, rec: dict, _records: dict) -> None:

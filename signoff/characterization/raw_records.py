@@ -12,15 +12,18 @@ from common import (
     SLEW_PIN_KINDS,
     SWING_PIN_KINDS,
     SWING_TWO_PASS_KINDS,
-    _load_referenced_record_csv,
+    _referenced_snapshot_issue,
+    normalized_netlist_hash,
     sha256_file,
 )
 from paths import mc_samples, noise_post, slew_post, swing_post, swing_two_pass
 
 
-def _load_sample_population(repo: Path, key: str, ms: dict, expected: list, records: dict, errors: list) -> dict | None:
+def _load_sample_population(repo: Path, key: str, ms: dict, expected: list, av0_source: dict | None, errors: list,
+                            snapshot_rel: str) -> dict | None:
     """Pin-check and strictly parse each grid point's raw sample file, and join
-    Av0 from the pinned deterministic record. None when anything is wrong."""
+    Av0 from the pinned deterministic record, which must have simulated the same
+    circuit as this record's `netlist_snapshot`. None when anything is wrong."""
     n_err = len(errors)
     files = ms["files"]
     expected_ids = [pid for pid, _ in expected]
@@ -50,31 +53,37 @@ def _load_sample_population(repo: Path, key: str, ms: dict, expected: list, reco
             errors.append(f"record {key}: point {pid}: invalid sample population: {exc}")
             continue
         points[pid] = {"n": n, "ops": ops, "acs": acs}
-    # Av0 join: the explicitly selected deterministic record, by pin.
+    # Use the deterministic record's audited grid, including its point exclusions.
     join_key = ms["av0_join"]
-    av0: dict[str, float] = {}
-    _, join_csv, jrows = _load_referenced_record_csv(
-        repo, records, join_key, errors,
-        no_record=f"record {key}: av0_join {join_key!r} is not a selected record",
-        missing=lambda c: f"record {key}: Av0 join record {c} is missing",
-        pin=lambda c: f"record {key}: Av0 join record {c} does not match its selection pin",
-        parse=lambda c, exc: f"record {key}: cannot parse Av0 join record {c} ({exc})",
+    if av0_source is None:
+        errors.append(f"record {key}: av0_join {join_key!r} is not a selected record")
+        return None
+    errors.extend(f"record {key}: Av0 join {join_key}: {why}" for why in av0_source["errors"])
+    join = av0_source["source"]
+    join_csv = join["csv"]
+    issue = _referenced_snapshot_issue(
+        repo, join, lambda: normalized_netlist_hash(repo / snapshot_rel),
+        missing=lambda rel: f"record {key}: Av0 join record {join_key}: netlist snapshot {rel!r} is missing",
+        mismatch=lambda rel: (
+            f"record {key}: Av0 join record {join_key} simulated netlist {rel}, which is not the same "
+            f"circuit as this record's {snapshot_rel} -- an Av0 from another netlist is never joined silently"
+        ),
     )
-    if jrows is not None:
-        for row in jrows:
-            jid = (row.get("point_id") or "").strip()
-            try:
-                value = float(row["av0_db"])
-            except (KeyError, TypeError, ValueError):
-                continue
-            if not math.isfinite(value):
-                continue
-            if jid in av0:
-                errors.append(f"record {key}: Av0 join record {join_csv}: duplicate point {jid}")
-            av0[jid] = value
-        for pid in expected_ids:
-            if pid not in av0:
-                errors.append(f"record {key}: point {pid}: no finite Av0 in the joined record {join_csv}")
+    if issue:
+        errors.append(issue)
+    av0: dict[str, float] = {}
+    for pid in expected_ids:
+        if pid in av0_source["invalid"]:
+            continue
+        cell = av0_source["points"].get(pid, {}).get("av0_db")
+        try:
+            value = float(cell)
+        except (TypeError, ValueError):
+            value = math.nan
+        if math.isfinite(value):
+            av0[pid] = value
+        else:
+            errors.append(f"record {key}: point {pid}: no finite Av0 in the joined record {join_csv}")
     if len(errors) > n_err:
         return None
     return {

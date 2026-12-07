@@ -14,7 +14,7 @@ import re
 from decimal import ROUND_HALF_EVEN, Decimal
 from pathlib import Path
 
-from common import decimals_of, fmt, parse_decimal
+from common import HISTORICAL_KEYS, UNVERIFIED, decimals_of, fmt, parse_decimal
 
 # --------------------------------------------------------------------------
 # rows
@@ -206,6 +206,37 @@ def check_load_condition(row: dict, state: dict, spec_lines: list[str]) -> tuple
 
 
 
+def historical_declaration_errors(row: dict, rec_spec: dict) -> tuple[dict | None, list[str]]:
+    """The row's `historical` declaration when it matches its record's, plus the
+    errors when the two disagree. A row reads a declared-historical record only
+    through a matching declaration (issue #628, DR-0015); a row that declares
+    one while its record does not is refused the same way."""
+    rid = row["id"]
+    rec_hist = rec_spec.get("historical")
+    row_hist = row.get("historical")
+    if rec_hist is None and row_hist is None:
+        return None, []
+    if rec_hist is None:
+        return None, [
+            f"row {rid}: declares historical evidence of netlist {row_hist['netlist_normalized_sha256']}, "
+            f"but record {row['record']} is not declared historical -- drop the row's `historical` "
+            "declaration or declare the record"
+        ]
+    if row_hist is None:
+        return None, [
+            f"row {rid}: reads record {row['record']}, which is declared historical evidence of netlist "
+            f"{rec_hist['netlist_normalized_sha256']} superseded by {rec_hist['superseded_by']}; a row may "
+            "read it only through a matching `historical` declaration"
+        ]
+    errors = [
+        f"row {rid}: `historical.{key}` {row_hist[key]!r} does not match record {row['record']}'s "
+        f"{rec_hist[key]!r} -- the row's declaration must be the record's"
+        for key in HISTORICAL_KEYS
+        if row_hist[key] != rec_hist[key]
+    ]
+    return (None if errors else dict(row_hist)), errors
+
+
 def evaluate_row(row: dict, records: dict, spec_lines: list[str], inventory: dict, selection: dict) -> dict:
     out = {
         "id": row["id"],
@@ -241,6 +272,8 @@ def evaluate_row(row: dict, records: dict, spec_lines: list[str], inventory: dic
 
     label = row.get("inventory_label")
     rec_spec = selection["records"][row["record"]]
+    historical, declaration_errors = historical_declaration_errors(row, rec_spec)
+    errors.extend(declaration_errors)
     if label not in inventory:
         errors.append(f"signoff/evidence/testbenches.txt has no row {label!r}")
     elif inventory[label] != rec_spec.get("csv"):
@@ -276,6 +309,16 @@ def evaluate_row(row: dict, records: dict, spec_lines: list[str], inventory: dic
     }
     complete = not out["coverage"]["missing"] and not out["coverage"]["invalid"]
     out["coverage"]["complete"] = complete
+    out["binding"] = row["class"] == "ratified"
+    if bound:
+        out["bound"] = {
+            "op": bound["op"], "value": bound["value"], "unit": row.get("unit"),
+            "written_decimals": decimals_of(bound["value"]),
+        }
+    if declaration_errors:
+        out["verdict"] = "ERROR"
+        out["measured_worst"] = out["measured_best"] = None
+        return out
 
     values = column_values(state, row["column"], scale, state["valid_ids"], errors) if not state["errors"] else []
     worst = pick(values, row["extremum"], worst=True)
@@ -312,9 +355,14 @@ def evaluate_row(row: dict, records: dict, spec_lines: list[str], inventory: dic
     if context:
         out["context"] = context
 
+    if historical is not None:
+        out["historical"] = historical
+        out["verdict"] = "ERROR" if errors else UNVERIFIED
+        return out
+
     if row["class"] in ("ratified", "superseded"):
         bound_value = Decimal(bound["value"])
-        decimals = decimals_of(bound["value"])
+        decimals = out["bound"]["written_decimals"]
         quantum = Decimal(1).scaleb(-decimals)
         violators = []
         for pid, value in values:
@@ -322,7 +370,6 @@ def evaluate_row(row: dict, records: dict, spec_lines: list[str], inventory: dic
             # The gate: the RAW value against the literal ratified bound.
             if not meets(magnitude, bound["op"], bound_value):
                 violators.append(pid)
-        out["bound"] = {"op": bound["op"], "value": bound["value"], "unit": row.get("unit"), "written_decimals": decimals}
         out["violating_points"] = sorted(violators)
         if worst:
             magnitude = abs(worst[1]) if row["extremum"] == "absmax" else worst[1]
@@ -343,7 +390,6 @@ def evaluate_row(row: dict, records: dict, spec_lines: list[str], inventory: dic
             out["verdict"] = "INCOMPLETE"
         else:
             out["verdict"] = "PASS"
-        out["binding"] = row["class"] == "ratified"
     else:
         if errors:
             out["verdict"] = "ERROR"
@@ -351,7 +397,6 @@ def evaluate_row(row: dict, records: dict, spec_lines: list[str], inventory: dic
             out["verdict"] = "INCOMPLETE"
         else:
             out["verdict"] = "MEASURED"
-        out["binding"] = False
     if not complete and out["verdict"] in ("FAIL",):
         out["incomplete_too"] = True
     return out

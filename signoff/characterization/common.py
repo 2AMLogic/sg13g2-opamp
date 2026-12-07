@@ -117,6 +117,11 @@ SLEW_KLT_LIMITS = {
 # The input-offset bench's own `klt sim` family (issue #504): the null-sweep
 # and closed-loop envelopes, both requests and both circuit bodies.
 OFFSET_KLT_RAW_KINDS = ("null", "cl", "null_request", "cl_request", "null_body", "cl_body")
+HISTORICAL_KEYS = ("netlist_normalized_sha256", "superseded_by")
+ROW_HISTORICAL_KEYS = HISTORICAL_KEYS + ("release_condition",)
+SHA256_PREFIX_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
+DECISION_RECORD_RE = re.compile(r"^spec/decision-records/\d{4}-[^/]+\.md$")
+UNVERIFIED = "UNVERIFIED"
 
 
 # --------------------------------------------------------------------------
