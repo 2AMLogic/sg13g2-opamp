@@ -121,14 +121,17 @@ fi
 # sim/input-offset/ are published no-clobber below.
 KLT_RECORD_EXTS=(.sim.json .cl.sim.json .compare.json)
 klt_begin_record offset
-BACKEND_ARGS=()
-[[ -n "${OFFSET_KLT_BACKEND:-}" ]] && BACKEND_ARGS=(--backend "${OFFSET_KLT_BACKEND}")
 
 for kind in null cl; do
   suffix=""
   if [[ "${kind}" == "cl" ]]; then suffix="_cl"; fi
   req="${SCRIPT_DIR}/offset${suffix}.request.json"
-  klt_run_request "${req}" "${SCRATCH}/${kind}.sim.json" "${SCRATCH}/${kind}.stderr" "${BACKEND_ARGS[@]}"
+  # Bash 3.2 (the stock macOS /bin/bash) treats the expansion of an empty
+  # array as an unbound variable under `set -u` (#664): the argument list is
+  # born populated and only appended to, never expanded empty.
+  run_argv=("${req}" "${SCRATCH}/${kind}.sim.json" "${SCRATCH}/${kind}.stderr")
+  [[ -n "${OFFSET_KLT_BACKEND:-}" ]] && run_argv+=(--backend "${OFFSET_KLT_BACKEND}")
+  klt_run_request "${run_argv[@]}"
   klt_validate_envelope "${SCRATCH}/${kind}.sim.json" --kind "${kind}"
 done
 klt_require_complete
