@@ -195,9 +195,15 @@ klt_begin_record() {
     exit 3
   fi
   trap klt_release_reservation EXIT
-  local taken=() f
-  local exts=("${KLT_RECORD_EXTS[@]}")
-  [[ "${#exts[@]}" -gt 0 ]] || exts=(.sim.json .compare.json .shards)
+  local taken=() f exts
+  # Bash 3.2 (the stock macOS /bin/bash) treats the expansion of an empty
+  # array as an unbound variable under `set -u` (#658), so each override is
+  # expanded only when populated; `${#a[@]}` is 0 for an empty array there.
+  if [[ "${#KLT_RECORD_EXTS[@]}" -gt 0 ]]; then
+    exts=("${KLT_RECORD_EXTS[@]}")
+  else
+    exts=(.sim.json .compare.json .shards)
+  fi
   for f in "${exts[@]/#/${RECORDS_DIR}/${rec}}"; do
     [[ -e "${f}" || -L "${f}" ]] && taken+=("${f}")
   done
@@ -326,9 +332,13 @@ klt_write_envelope() {
 klt_compare_and_finish() {
   local rel="${SCRIPT_DIR#"${REPO_ROOT}"/}"
   local rec="${RECORD_ID}${RECORD_SUFFIX}"
-  local cmp_rc=0
-  local env_args=("${KLT_COMPARE_ENVELOPE_ARGS[@]}")
-  [[ "${#env_args[@]}" -gt 0 ]] || env_args=(--envelope "${rel}/records/${rec}.sim.json")
+  local cmp_rc=0 env_args
+  # Expanded only when populated: the Bash 3.2 rule of klt_begin_record (#658).
+  if [[ "${#KLT_COMPARE_ENVELOPE_ARGS[@]}" -gt 0 ]]; then
+    env_args=("${KLT_COMPARE_ENVELOPE_ARGS[@]}")
+  else
+    env_args=(--envelope "${rel}/records/${rec}.sim.json")
+  fi
   python3 "${rel}/${KLT_COMPARE_PY}" compare "$@" \
     "${env_args[@]}" \
     --json-out "${SCRATCH}/${rec}.compare.json" \
