@@ -3,7 +3,7 @@
 This work plan reflects GitHub labels at the time shown below. The [roadmap](ROADMAP.md) describes the project's direction.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-07T06:49:28Z (snapshot; compare against live labels)_
+_Generated: 2026-12-09T20:13:37Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -37,7 +37,7 @@ Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human 
 
 Human-approved issues (`loom:issue`) ready for implementation — excluding held (`loom:blocked`/`loom:operator`/`loom:frozen`), `loom:building`, and issues with an open linked PR (native admission `OPEN_PR`; listed under Issues with Open PRs).
 
-- **#648**: signoff: regenerate.sh builds its own pinned-klt launcher; read it from check_signoff.py's klt_command so the mint and the re-grade share one rule
+_None._
 
 ## Issues with Open PRs (Not Dispatchable)
 
@@ -49,20 +49,13 @@ Human-approved issues (`loom:issue`) ready for implementation — excluding held
 
 Issues currently being built (`loom:building`).
 
-- **#626**: Share the capacity-wait policy in the schematic open-loop record runner
-- **#628**: characterization: keep the two Monte Carlo records as superseded lumped-netlist evidence and grade their rows UNVERIFIED across the netlist change (DR-0015)
-- **#629**: Move measure_openloop_ac.sh onto klt_run_request: last batch submitter with no capacity wait and no test
-- **#635**: Fold summarize_klt.py's hand-rolled klt envelope gate onto sim/tools/klt_envelope.py (the last sim-side reader outside the shared kit)
-- **#638**: test(sim): input-cmr klt suite re-transcribes the shared envelope refusals; mix in EnvelopeControlMixin and HarnessCsvControlMixin
+_None._
 
 ## PRs Awaiting Review
 
 PRs waiting on Judge (`loom:review-requested`).
 
-- **#631**: fix(sim): submit measure_openloop_ac.sh through klt_run_request
-- **#632**: refactor: route open-loop klt record submissions via klt_run_request
-- **#634**: feat: add historical record declarations and UNVERIFIED verdict
-- **#645**: fix: gate open-loop klt record envelopes through the shared kit
+_None._
 
 ## Approved (Awaiting Merge)
 
@@ -71,7 +64,6 @@ PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-me
 - **#303**: docs: submit DR-0011 for two-key ratification (status flip) *(held: champion merge-risk hold)*
 - **#333**: docs(DR-0011): revision 5 restates swing as output range, discloses CMRR/gain gaps
 - **#490**: docs: record the open TT tie measurements and replacement procedure
-- **#643**: test(sim): fold input-cmr klt suite onto the shared refusal mixins — closes #638
 
 ## Proposed
 
@@ -91,12 +83,12 @@ Issues carrying `loom:curated`.
 - **#435**: Resubmit the 1 MΩ and 1 GΩ TT substrate-tie probes and record the results on PR #431 *(curated)* *(held)*
 - **#502**: Reproduce the input-noise spectrum audit from a batch run *(curated)* *(held)*
 - **#503**: Reproduce the output-swing audit from batch DC sweeps *(curated)* *(held)*
-- **#628**: characterization: keep the two Monte Carlo records as superseded lumped-netlist evidence and grade their rows UNVERIFIED across the netlist change (DR-0015) *(curated)*
+- **#654**: klt_envelope: null temperature_c escapes index_envelope as TypeError instead of InputError *(curated)* *(held)*
 
 ## Proposed (Architect / Hermit)
 
 - **#105**: signoff: express the statistical rows as klt yield evidence for T1 item 6 (offset MC, mismatch CMRR) *(architect)* *(held)*
-- **#647**: signoff/characterization: drop generate.py's test-only re-exports; point test_generate.py at the defining modules *(hermit)*
+- **#647**: signoff/characterization: drop generate.py's test-only re-exports; point test_generate.py at the defining modules *(hermit)* *(held)*
 
 ## Epics
 
@@ -109,11 +101,11 @@ _None._
 | Operator merge-risk holds | 1 |
 | Very important | 2 |
 | Important | 11 |
-| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 1 |
-| In Progress (`loom:building`) | 5 |
-| Held, no other bucket | 8 |
-| PRs awaiting review | 4 |
-| Approved PRs awaiting merge | 4 |
+| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
+| In Progress (`loom:building`) | 0 |
+| Held, no other bucket | 4 |
+| PRs awaiting review | 0 |
+| Approved PRs awaiting merge | 3 |
 | Curated | 15 |
 | Architect / Hermit proposals | 2 |
 | Active epics | 0 |
