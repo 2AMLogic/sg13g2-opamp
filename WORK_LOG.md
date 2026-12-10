@@ -9,6 +9,11 @@
 
 ## Entries
 
+### 2026-12-10
+
+- **PR #672**: docs: add the reviewed rm-scope guard report
+- **Issue #221** (closed): Auditor guard review: rm-scope-unresolved-var flags source text inside Python edits
+
 ### 2026-12-08
 
 - **PR #669**: chore(loom): resync installed Loom to v0.20.112
