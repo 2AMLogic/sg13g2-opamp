@@ -52,34 +52,6 @@ from render import render_markdown
 from rows import evaluate_row, parse_inventory
 from selection import load_selection
 
-# Imported SOLELY to re-export, for signoff/characterization/test_generate.py:
-# it reaches for the generator's public surface as `generate.<name>`, and the
-# split leaves it unmodified so it stays the refactor's regression witness.
-# That surface is 22 names -- these six, plus four more the imports above
-# already bring in because this file uses them too (SelectionError,
-# canonical_json, sha256_file, render_markdown), plus the twelve defined here
-# (SELECTION_REL, REPORTS_REL, ENVELOPE_REL, GENERATOR_REL, MINT_LOCK_NAME,
-# build_content, make_report, latest_report, mint, check, _link_no_clobber,
-# _replace_text_atomically).
-#
-# Note a re-export is NOT a usable mock.patch.object target: patching
-# `generate.X` rebinds this module's name only, so a caller living in a
-# sibling that holds its own `from ... import X` binding would not see it.
-# The four names test_generate.py patches (_dt, git_head, _link_no_clobber,
-# _replace_text_atomically) and every caller of them stay in this file.
-from common import (  # noqa: F401
-    KLT_RAW_KINDS,
-    KLT_RAW_REQUIRED_KINDS,
-    OFFSET_KLT_RAW_KINDS,
-    read_csv_rows,
-)
-from defchecks import (  # noqa: F401
-    _cell_problem,
-    _check_cmrr_linear,
-    _check_slew_worse_edge,
-)
-from rows import parse_bound_clause  # noqa: F401
-
 SELECTION_REL = "signoff/characterization/selection.json"
 REPORTS_REL = "signoff/characterization/reports"
 ENVELOPE_REL = "signoff/evidence/characterization.json"

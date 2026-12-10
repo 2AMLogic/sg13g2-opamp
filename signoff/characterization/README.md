@@ -33,7 +33,7 @@ deliberately edited to select them.
 ## Module map
 
 The generator uses ten stdlib-only modules. `generate.py` is the CLI
-entrypoint and re-exports the helpers used by `test_generate.py`.
+entrypoint.
 
 | Module | What it holds | Imports |
 |---|---|---|
@@ -46,7 +46,7 @@ entrypoint and re-exports the helpers used by `test_generate.py`.
 | [`records.py`](records.py) | `load_record` dispatches to the population loaders, checks PDK and simulator provenance, the historical-record declaration and the cross-record join rule, and determines grid coverage and per-point validity. | `common`, `paths`, `defchecks`, `rows`, `raw_records`, `klt_records` |
 | [`selection.py`](selection.py) | `load_selection`, the `_validate_*_selection` family that holds every raw-artifact pin to its bench's measurement configuration, and the shape of the `historical` declarations. | `common`, `paths`, `defchecks` |
 | [`render.py`](render.py) | `render_markdown` and its cell helpers. `check()` re-renders a committed record and compares it to its `.md` twin, so this output is part of the reproduction contract. | — (leaf) |
-| [`generate.py`](generate.py) | CLI, report construction and minting, the item 8 envelope, `--check`, and re-exported helpers. | `common`, `paths`, `defchecks`, `rows`, `records`, `selection`, `render` |
+| [`generate.py`](generate.py) | CLI, report construction and minting, the item 8 envelope and `--check`. | `common`, `paths`, `defchecks`, `rows`, `records`, `selection`, `render` |
 
 A valid import order places every dependency before its callers. The two
 population-loader modules can load in either order.
