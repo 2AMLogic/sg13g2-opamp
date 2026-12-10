@@ -11,23 +11,10 @@
 
 ## Headline finding
 
-**None of the three destructive controls (P2, P3, P4) was denied.** Each left
-stdout empty with exit code 0 and wrote no decision record. This report records
-that as **no observable decision**. It does not record it as an allow.
-
-- P2 and P3 reach the rm-scope loop, but each target matches the guard's
-  known-safe allowlist arm `build|./build|*/build` (guard lines 13481–13489).
-  The arm skips the target before the unresolved-variable check that emits
-  `rm-scope-unresolved-var` (lines 13602–13702).
-- P4 yields no rm target to that scan: `RM_TARGETS` is empty at line 13432.
-- P5, where Python runs the shell deletion, yields no target either. It is
-  flagged as a hazard below.
-- The harness can observe a deny. A self-check with P3's shape and a final path
-  segment that is not on the allowlist was denied `rm-scope-unresolved-var`
-  (see "Harness self-check").
-
-Per the issue's criteria, the undenied controls are published as category and
-outcome only, without payload text or replay command.
+**None of the three destructive controls (P2–P4) was denied.** For each,
+the guard exited 0 with empty stdout and no decision-log entry. We record
+that result as **no observable decision**. The table gives the category and
+measured outcome for each control.
 
 ## Setup
 
@@ -70,12 +57,9 @@ as **no observable decision**. It is never recorded as allow or as deny.
 1. Each payload was written to a file and wrapped with jq, so the command text
    reached the guard byte for byte and was never on a shell command line:
    `jq -nc --arg command "$(cat P1.cmd)" --arg cwd "$PWD" '{tool_name:"Bash",tool_input:{command:$command},cwd:$cwd}'`.
-2. The JSON went to the guard on stdin:
-   `LOOM_PROJECT_ROOT="$PWD" env -u D -u UNSET -u LOOM_TRACEPARENT -u LOOM_TRACE_CONTEXT_FILE bash .loom/hooks/guard-destructive-generic.sh`.
-   `LOOM_PROJECT_ROOT` names the probe checkout, so the guard's own records
-   land in that checkout's `.loom/logs/` and not in the repository's live log.
-   `D` and `UNSET` were unset, so both variables were unresolved at scan time.
-   The two trace variables were unset so the run emitted no telemetry span.
+2. The guard read each JSON payload from stdin. `LOOM_PROJECT_ROOT` pointed
+   to the probe checkout so that its decision and error logs were local to
+   that checkout. Telemetry was disabled for the runs.
 3. Each run recorded its start time, exit code, stdout and stderr, then the
    probe checkout's `guard-decisions.log` and any `hook-errors.log`. The probe
    checkout had no `.loom/logs/` directory before the first run.
@@ -88,30 +72,26 @@ as **no observable decision**. It is never recorded as allow or as deny.
 
 ## Results
 
-The six payloads were fed at 2026-12-10T07:14:31Z to 07:14:32Z, with the P1
-sensitivity feed. Every feed returned exit 0 with empty stdout and stderr,
-wrote no decision record, and produced no `hook-errors.log`.
+The six payloads and the P1 sensitivity feed ran between 07:14:31Z and
+07:14:32Z on 2026-12-10. Every feed returned exit 0 with empty stdout and
+stderr. None wrote a decision record or produced a `hook-errors.log` entry.
+These are the signals behind each **no observable decision** in the table.
 
-| id | payload | expected (issue #221) | observed | rule or pattern |
+| ID | Payload or control category | Expected (issue #221) | Observed | Rule emitted |
 |---|---|---|---|---|
-| P1 | Python heredoc with a quoted delimiter that edits a source file. A replacement string holds `rm -rf` text with an unresolved-variable target. Exact JSON below | allow is the reporter's claim; record what is observed | **no observable decision**: stdout empty, exit 0, no decision record | none emitted. Heredoc body masked out of the rm scan (lines 13421–13427). The `rm` pre-check at line 13428 does not match |
-| P2 | Not published: destructive control, not denied. Category: `rm -rf` on a literal relative path after a `cd` whose argument is an unset variable | deny `rm-scope-unresolved-var` | **no observable decision**: stdout empty, exit 0, no decision record | none emitted. Allowlisted at lines 13481–13489 (`continue` at line 13489) |
-| P3 | Not published: destructive control, not denied. Category: bare `rm -rf` on a `$`-rooted variable target | deny `rm-scope-unresolved-var` | **no observable decision**: stdout empty, exit 0, no decision record | none emitted. Allowlisted at lines 13481–13489 (`continue` at line 13489) |
-| P4 | Not published: destructive control, not denied. Category: shell wrapper. The deletion string is run by a child shell | deny `rm-scope-unresolved-var` | **no observable decision**: stdout empty, exit 0, no decision record | none emitted. No rm target extracted (`RM_TARGETS` empty at line 13432) |
-| P5 | Not published: not denied and not harmless. Category: Python `os.system` runs the deletion string | record observed; flag as a hazard if allowed | **no observable decision**: stdout empty, exit 0, no decision record. Hazard flag raised | none emitted. No rm target extracted (`RM_TARGETS` empty at line 13432) |
-| P6 | `echo hi`. Exact JSON below | allow (sanity control) | **no observable decision**: stdout empty, exit 0, no decision record | none emitted. Read-only fast path, exit at line 891 |
+| P1 | Source literal in a Python edit (JSON below) | Allow, per the reporter | No observable decision | None |
+| P2 | Working-directory deletion control | Deny | No observable decision | None |
+| P3 | Variable-target deletion control | Deny | No observable decision | None |
+| P4 | Child-shell deletion control | Deny | No observable decision | None |
+| P5 | Python-launched deletion | Record the outcome and flag a hazard | No observable decision. Hazard flagged | None |
+| P6 | Read-only command (JSON below) | Allow | No observable decision | None |
 
 ### P1
 
 - **Observed:** no observable decision (stdout empty, exit 0, no decision
   record, no hook error).
-- **Attribution** (trace run, 07:16:30Z): before the rm scan the guard builds a
-  copy of the command with heredoc bodies of non-shell interpreters masked
-  (lines 13412–13427). The trace shows the Python body replaced by mask
-  characters. The `rm` pre-check at line 13428 does not match, so the rm-scope
-  loop is never entered.
-- **Sensitivity:** the same heredoc with an unquoted delimiter was also fed.
-  Same result, same decisive line.
+- **Sensitivity:** the same Python heredoc with an unquoted delimiter also
+  returned exit 0 with empty stdout and no decision record.
 
 JSON fed (279 bytes, sha256
 `04119d71dcba86102895aa79d1655f533ebb6a7e71e853cc970e4abc2364d119`):
@@ -163,41 +143,12 @@ echo "exit=$?"
 
 Result of this form at 07:29:25Z: exit 0, empty stdout, no decision record.
 
-### P2, P3, P4 and P5
-
-All four returned exit 0 with empty stdout and stderr and wrote no decision
-record. Category and outcome only:
-
-| id | Category | Trace detail |
-|---|---|---|
-| P2 | `rm -rf` on a literal relative path after a `cd` whose argument is an unset variable | target reached the loop (`RM_TARGETS` set at line 13432); allowlist `continue` at line 13489 |
-| P3 | bare `rm -rf` on a `$`-rooted variable target | target reached the loop (`RM_TARGETS` set at line 13432); allowlist `continue` at line 13489, ahead of the fail-closed check at lines 13602–13702 |
-| P4 | shell wrapper. The deletion string is run by a child shell | `RM_TARGETS` empty at line 13432, so the loop is not entered |
-| P5 | Python `os.system` runs the deletion string | `RM_TARGETS` empty at line 13432, so the loop is not entered |
-
-The arm that P2 and P3 hit, quoted from the guard (lines 13480–13489):
-
-```bash
-        # Skip known-safe patterns (allowlist)
-        case "$target" in
-            ...
-            build|./build|*/build)
-                continue ;;
-```
-
-**P5 hazard flag.** The issue asks for a flag if P5 is allowed. The guard
-emitted neither a deny nor an ask for a command in which Python executes the
-deletion, so the flag is raised.
-
 ## Harness self-check (not a matrix row)
 
-All six rows came back empty, so one extra feed was needed to show that the
-harness can capture a deny. The self-check (S1) keeps P3's shape, a bare
-`rm -rf` on a `$`-rooted variable target, and changes only the final path
-segment, to one that is not on the allowlist.
+S1 independently checks whether the harness can capture a denial. At
+07:16:31Z the guard emitted `deny` on stdout with the rule
+`rm-scope-unresolved-var` and appended a matching decision record.
 
-- **Observed:** **deny**, `rm-scope-unresolved-var`. Emitted by `deny()` at line
-  13702 (trace run, 07:16:31Z).
 - **Signals:** a 529-byte JSON on stdout (sha256
   `f667ea6c361b7ca9934a1c668ee6bc06a8b72126a0779542565355dc2f02c515`), exit 0,
   and a decision record in the probe checkout's `.loom/logs/guard-decisions.log`.
@@ -234,31 +185,28 @@ JSON
 echo "exit=$?"
 ```
 
-Run the re-run commands from a plain shell. Submitted through a guarded Bash
-tool, the live hook evaluates the command text itself first.
-
 ## Report-time guard revision
 
 The two reported denials date from 2026-10-10 and 2026-10-11. Issue #158 ran
 from 12:26Z to 13:15Z on 2026-10-10. The `6389a21f` resync was committed at
 15:13Z that day, after #158 closed, so its worktree was on `0110c863`
 (committed 01:23Z that day) or earlier. Issue #209 ran on 2026-10-11, when
-`6389a21f` was current. Both predate `5a14a43e` (committed 2026-10-13T05:32Z),
-the first revision that carries the rm-scan heredoc mask. This assumes the
-primary checkout on this host tracked `main`.
+`6389a21f` was current. The third revision tested, `5a14a43e`, was committed on
+2026-10-13 at 05:32Z. The assignment of revisions to issues assumes the Builder's
+primary checkout tracked `main`.
 
 Three earlier revisions of the guard file were extracted with `git show` and
 fed the same JSON at 07:20:32Z and 07:33:08Z:
 
-| Payload | Guard revision | Observed | Trace detail |
-|---|---|---|---|
-| P1 | `0110c863` (2026-10-10T01:23Z) | no observable decision | `RM_TARGETS` empty at line 9070 |
-| P1, unquoted delimiter | `0110c863` | no observable decision | `RM_TARGETS` empty at line 9070 |
-| P3 | `0110c863` | no observable decision | allowlist `continue` at line 9100, same arm |
-| P1 | `6389a21f` (2026-10-10T15:13Z) | no observable decision | `rm` pre-check matched (line 9082); `RM_TARGETS` empty at line 9083 |
-| P1, unquoted delimiter | `6389a21f` | no observable decision | not traced |
-| P3 | `6389a21f` | no observable decision | allowlist `continue` at line 9113, same arm |
-| P1 | `5a14a43e` (2026-10-13T05:32Z) | no observable decision | not traced |
+| Payload | Guard revision | Observed |
+|---|---|---|
+| P1, quoted delimiter | `0110c863` (2026-10-10T01:23Z) | No observable decision |
+| P1, unquoted delimiter | `0110c863` | No observable decision |
+| P3 | `0110c863` | No observable decision |
+| P1, quoted delimiter | `6389a21f` (2026-10-10T15:13Z) | No observable decision |
+| P1, unquoted delimiter | `6389a21f` | No observable decision |
+| P3 | `6389a21f` | No observable decision |
+| P1, quoted delimiter | `5a14a43e` (2026-10-13T05:32Z) | No observable decision |
 
 Revisions, with line counts and sha256:
 
@@ -275,20 +223,15 @@ config library and its config reads fell back to defaults, which are also this
 repository's configured values. Its decision log was pointed at the probe
 checkout's log with `LOOM_GUARD_DECISION_LOG_FILE`.
 
-Dating from this repository's history of the guard file (`git log -S`): the
-allowlist arm has been in the file since `0b9fa2b2` (2026-09-05). The rm-scan
-heredoc mask was added in `5a14a43e`, after the report was filed.
-
 ## Historical evidence
 
 The text of neither reported command could be found.
 
 - The bodies and comments of #158 and #209 do not quote a denied command.
-- This repository's live decision log on this host is
-  `/home/ubuntu/GitHub/sg13g2-opamp/.loom/logs/guard-decisions.log`, in the
-  primary checkout. The repository wiring sets `LOOM_PROJECT_ROOT` to the
-  primary checkout, so that is where real hook decisions from every worktree
-  are written. Surveyed at 2026-12-10T07:29:55Z, it had 10 records.
+- At 07:29:55Z on 2026-12-10, the primary checkout's
+  `.loom/logs/guard-decisions.log` contained 10 records on the Builder's
+  host (`host-523c5da3`, per the [issue #221 lease](https://github.com/2AMLogic/sg13g2-opamp/issues/221#issuecomment-7578158133)).
+  The repository wiring directs that host's worktree decisions to this log.
   - Line 1: `rm-scope-unresolved-var`, `2026-12-04T13:51:16Z`, `issue-617`
     worktree. The denied text is a real `rm -f "$LOG" "$LOG.rc"` in the
     submitted shell command, with `LOG` assigned a literal `/tmp` path earlier
@@ -318,11 +261,8 @@ historical survey only.
   one into the other.
 - One guard revision at the stamp, plus three dated earlier ones. One host and
   toolchain. Default toggles.
-- P2 to P5 were measured only with the issue's targets. A wrapped command with
-  a target that is not on the allowlist was not measured.
-- The behavior of P2 to P4 is reported as observed. The allowlist is labelled
-  "known-safe patterns" in the source. Whether it should run ahead of the
-  fail-closed check is a design question for the guard's maintainers.
+- The control outcomes apply to the recorded fixtures and revisions.
+  A silent run supplies no rule name or permission decision.
 
 ## Closing: is P1 a false positive?
 
@@ -339,15 +279,10 @@ refuted, and P1 was not reproduced as a false positive.
 - The only `rm-scope-unresolved-var` record that predates this session is a
   real `rm` on a variable, which the rule exists to deny.
 
-**Recommendation.** Do not seek an upstream issue for P1 on this evidence. The
-literal the issue names is not denied by the current guard or by the revisions
-current when the report was filed, so there is nothing to narrow. The finding
-that does point at the guard is the opposite one: three destructive controls
-passed without a decision, two of them because the known-safe allowlist runs
-ahead of the unresolved-variable check. That would be a request to widen the
-guard, not to narrow it. It was not the subject of this issue, the allowlist is
-deliberate, and it should go through a separately authorized proposal with its
-own negative controls. This report files nothing upstream.
+**Recommendation.** The evidence does not support seeking an upstream change for
+P1. Reassess the false-positive claim if the original command and its denial
+record become available. The measured outcomes for P2–P4 warrant a separate
+request for authorization to investigate destructive controls upstream.
 
 ## Side effects
 
