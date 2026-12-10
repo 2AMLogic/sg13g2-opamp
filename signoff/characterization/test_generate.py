@@ -34,7 +34,9 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 import common  # noqa: E402
+import defchecks  # noqa: E402
 import generate  # noqa: E402
+from rows import parse_bound_clause  # noqa: E402
 
 sys.path.insert(0, str(HERE.parent.parent / "sim" / "cmrr-mismatch"))
 import mc_samples  # noqa: E402
@@ -911,16 +913,16 @@ class NegativeControls(EvidenceCase):
 
     @no_fixture
     def test_ambiguous_or_unsupported_clause_is_error(self):
-        self.assertIsNotNone(generate.parse_bound_clause("no bound here")[1])
-        self.assertIsNotNone(generate.parse_bound_clause("\u2265 1 V and \u2264 2 V")[1])
-        self.assertIsNotNone(generate.parse_bound_clause("\u2265 5 furlongs")[1])
+        self.assertIsNotNone(parse_bound_clause("no bound here")[1])
+        self.assertIsNotNone(parse_bound_clause("\u2265 1 V and \u2264 2 V")[1])
+        self.assertIsNotNone(parse_bound_clause("\u2265 5 furlongs")[1])
 
     @in_place
     def test_valid_clauses_parse_to_selection_bounds(self):
         for r in self.fx.selection["rows"]:
             if r.get("bound"):
                 text = r["spec_check"]["text"]
-                parsed, problem = generate.parse_bound_clause(text)
+                parsed, problem = parse_bound_clause(text)
                 self.assertIsNone(problem, r["id"])
                 self.assertEqual(parsed[:2], (r["bound"]["op"], r["bound"]["value"]), r["id"])
 
@@ -1210,7 +1212,7 @@ class RawAuditCase(EvidenceCase):
         return self.raw()["files"][pid or self.POINT][kind]
 
     def cell(self, column, pid=None) -> str:
-        return next(r for r in generate.read_csv_rows(self.fx.csv_path(self.RECORD))[1]
+        return next(r for r in common.read_csv_rows(self.fx.csv_path(self.RECORD))[1]
                     if r["point_id"] == (pid or self.POINT))[column]
 
     def rawfile(self, kind):
@@ -1667,7 +1669,7 @@ class CmrrMcStatistics(RawAuditCase):
     def test_coherent_summary_mutation_passes_the_old_identity_but_fails_the_audit(self):
         # mean, sigma and CMRR changed together keep Av0 - 20log10(mean+3s)
         # true, so the summary-only definition check is satisfied.
-        rows = {r["point_id"]: r for r in generate.read_csv_rows(self.fx.csv_path(self.RECORD))[1]}
+        rows = {r["point_id"]: r for r in common.read_csv_rows(self.fx.csv_path(self.RECORD))[1]}
         row = dict(rows[self.POINT])
         mean, sigma, av0 = float(row["acm_lin_mean"]), float(row["acm_lin_sigma"]), float(row["av0_db"])
         new_mean = mean * 1.05
@@ -1675,11 +1677,11 @@ class CmrrMcStatistics(RawAuditCase):
         self.fx.set_cell(self.RECORD, self.POINT, "acm_lin_mean", f"{new_mean:.6g}")
         self.fx.set_cell(self.RECORD, self.POINT, "cmrr_3sigma_db", f"{new_cmrr:.6g}")
         row.update(acm_lin_mean=f"{new_mean:.6g}", cmrr_3sigma_db=f"{new_cmrr:.6g}")
-        self.assertIsNone(generate._check_cmrr_linear(row, None))
+        self.assertIsNone(defchecks._check_cmrr_linear(row, None))
         self.assert_error(f"point {self.POINT} fails definition check cmrr_mc_statistics", "acm_lin_mean")
 
     def test_each_serialized_statistic_is_checked_at_six_digits(self):
-        rows = {r["point_id"]: r for r in generate.read_csv_rows(self.fx.csv_path(self.RECORD))[1]}
+        rows = {r["point_id"]: r for r in common.read_csv_rows(self.fx.csv_path(self.RECORD))[1]}
         for field in ("acm_lin_sigma", "acm_plus_3sigma_db", "cmrr_db_mean", "cmrr_db_p01",
                       "cmrr_db_min", "cmrr_1khz_3sigma_db", "plateau_max_db"):
             with self.subTest(field=field), self.fx.restore_csv(self.RECORD):
@@ -1690,7 +1692,7 @@ class CmrrMcStatistics(RawAuditCase):
                 self.assertTrue(any(field in e and self.POINT in e for e in errors), errors)
 
     def test_equal_value_in_another_notation_is_accepted(self):
-        old = generate.read_csv_rows(self.fx.csv_path(self.RECORD))[1]
+        old = common.read_csv_rows(self.fx.csv_path(self.RECORD))[1]
         cell = next(r for r in old if r["point_id"] == self.POINT)["acm_lin_sigma"]
         alt = str((Decimal(cell) * 1000).normalize()) + "e-3"
         self.fx.set_cell(self.RECORD, self.POINT, "acm_lin_sigma", alt)
@@ -2613,7 +2615,7 @@ class NoiseRawAudit(PointRawPinControlMixin, RawAuditCase):
     @in_place
     def test_shared_module_reproduces_every_committed_cell(self):
         import noise_post
-        for row in generate.read_csv_rows(self.fx.csv_path(self.RECORD))[1]:
+        for row in common.read_csv_rows(self.fx.csv_path(self.RECORD))[1]:
             pid = row["point_id"]
             log = (self.fx.root / self.entry("log", pid)["path"]).read_text(encoding="utf-8")
             spec = (self.fx.root / self.entry("spectrum", pid)["path"]).read_text(encoding="utf-8")
@@ -2685,7 +2687,7 @@ class NoiseRawAudit(PointRawPinControlMixin, RawAuditCase):
     @no_fixture
     def test_undefined_quantity_must_serialize_as_nan(self):
         import noise_post
-        cell = lambda c, v, **kw: generate._cell_problem("x", c, noise_post.serialize(v), "pinned spectrum", 6, **kw)
+        cell = lambda c, v, **kw: defchecks._cell_problem("x", c, noise_post.serialize(v), "pinned spectrum", 6, **kw)
         self.assertIsNone(cell("nan", float("nan")))
         self.assertIsNotNone(cell("1.0", float("nan")))
         self.assertIsNotNone(cell("nan", 1.0))
@@ -3869,7 +3871,7 @@ class SlewRawAudit(PointRawPinControlMixin, RawAuditCase):
         for pid in sorted(self.raw()["files"]):
             path = REPO / self.raw()["files"][pid]["tran"]["path"]
             t, v = slew_post.parse_waveform(path.read_text(encoding="utf-8"), str(path))
-            row = next(r for r in generate.read_csv_rows(self.fx.csv_path(self.RECORD))[1] if r["point_id"] == pid)
+            row = next(r for r in common.read_csv_rows(self.fx.csv_path(self.RECORD))[1] if r["point_id"] == pid)
             vcm = float(row["vcm_v"])
             m = slew_post.measure(t, v, vcm, 0.15, 0.075, 300e-9, 550e-9, 800e-9)
             self.assertEqual(slew_post.format_fields(m), [row[f] for f in slew_post.FIELDS], pid)
@@ -3884,7 +3886,7 @@ class SlewRawAudit(PointRawPinControlMixin, RawAuditCase):
         self.fx.set_cell(self.RECORD, self.POINT, "sr_rise_v_per_us", "9.5")
         self.fx.set_cell(self.RECORD, self.POINT, "sr_fall_v_per_us", "9.25")
         self.fx.set_cell(self.RECORD, self.POINT, "sr_worst_v_per_us", "9.25")
-        self.assertIsNone(generate._check_slew_worse_edge(
+        self.assertIsNone(defchecks._check_slew_worse_edge(
             {"sr_rise_v_per_us": "9.5", "sr_fall_v_per_us": "9.25", "sr_worst_v_per_us": "9.25"}, None))
         errors = self.definition_error()
         self.assertTrue(any("sr_rise_v_per_us 9.5 is not" in e and "recomputed from the pinned waveform" in e for e in errors), errors)
@@ -4046,7 +4048,7 @@ class SlewRawAudit(PointRawPinControlMixin, RawAuditCase):
 
     @in_place
     def test_cli_matches_the_committed_summary(self):
-        row = next(r for r in generate.read_csv_rows(self.fx.csv_path(self.RECORD))[1] if r["point_id"] == self.POINT)
+        row = next(r for r in common.read_csv_rows(self.fx.csv_path(self.RECORD))[1] if r["point_id"] == self.POINT)
         out = subprocess.run(
             [sys.executable, "-I", str(REPO / "sim" / "slew-rate" / "slew_post.py"),
              str(REPO / self.entry("tran")["path"]), row["vcm_v"], "0.15", "0.075", "300", "550", "800"],
@@ -4254,7 +4256,6 @@ class SlewKltAudit(KltEnvelopeAuditControlMixin, RawAuditCase):
     def test_tolerances_equal_the_compare_script(self):
         sys.path.insert(0, str(REPO / "sim" / "slew-rate" / "klt"))
         import compare  # noqa: E402
-        import defchecks  # noqa: E402
         self.assertEqual(compare.TOLERANCES["sr_rise_v_per_us"]["rel"], defchecks.SLEW_KLT_RATE_REL)
         self.assertEqual(compare.TOLERANCES["vout_dc_v"]["abs"], defchecks.SLEW_KLT_DC_ABS)
         self.assertEqual(compare.TOLERANCES["vout_dc_v"]["rel"], defchecks.SLEW_KLT_DC_REL)
@@ -4500,7 +4501,7 @@ class SwingRawAudit(PointRawPinControlMixin, RawAuditCase):
     def test_every_committed_cell_is_the_shared_serialization(self):
         for pid in sorted(self.raw()["files"]):
             coarse, fine, _ = self.recompute(pid)
-            row = next(r for r in generate.read_csv_rows(self.fx.csv_path(self.RECORD))[1]
+            row = next(r for r in common.read_csv_rows(self.fx.csv_path(self.RECORD))[1]
                        if r["point_id"] == pid)
             for field, expect in self.recomputed_cells(coarse, fine).items():
                 self.assertEqual(row[field], expect, (pid, field))
@@ -4508,7 +4509,7 @@ class SwingRawAudit(PointRawPinControlMixin, RawAuditCase):
     @in_place
     def test_netlist_vdd_and_vcm_cells_follow_the_netlists(self):
         coarse, fine, rc = self.recompute()
-        row = next(r for r in generate.read_csv_rows(self.fx.csv_path(self.RECORD))[1]
+        row = next(r for r in common.read_csv_rows(self.fx.csv_path(self.RECORD))[1]
                    if r["point_id"] == self.POINT)
         # cells carry the runner's literal supply/common-mode strings ("1.20",
         # "0.6"); the audit compares them numerically to the netlist values
@@ -4731,7 +4732,7 @@ class SwingRawAudit(PointRawPinControlMixin, RawAuditCase):
 
     @in_place
     def test_cli_matches_the_committed_summary(self):
-        row = next(r for r in generate.read_csv_rows(self.fx.csv_path(self.RECORD))[1]
+        row = next(r for r in common.read_csv_rows(self.fx.csv_path(self.RECORD))[1]
                    if r["point_id"] == self.POINT)
         coarse_csv = REPO / self.entry("coarse_csv")["path"]
         fine_csv = REPO / self.entry("fine_csv")["path"]
@@ -5249,7 +5250,7 @@ class SchematicOpenLoopAndVersionPolicy(RawAuditCase):
             }
             for c in op_doc["corners"]
         }
-        header, rows = generate.read_csv_rows(self.fx.csv_path("open-loop-ac-floating-inn"))
+        header, rows = common.read_csv_rows(self.fx.csv_path("open-loop-ac-floating-inn"))
         for r in rows:
             vals = op_by_pid[r["point_id"]]
             r["vout_dc_v"] = f"{vals['vout_dc_v']:.9g}"
