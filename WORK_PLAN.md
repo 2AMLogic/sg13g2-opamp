@@ -3,7 +3,7 @@
 This work plan reflects GitHub labels at the time shown below. The [roadmap](ROADMAP.md) describes the project's direction.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-09T20:13:37Z (snapshot; compare against live labels)_
+_Generated: 2026-12-11T21:57:48Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -72,8 +72,6 @@ Issues carrying `loom:curated`.
 - **#86**: signoff: first `klt pex` post-layout run on opamp_core.gds (T1 item 7) *(curated)* *(held)*
 - **#105**: signoff: express the statistical rows as klt yield evidence for T1 item 6 (offset MC, mismatch CMRR) *(curated)* *(held)*
 - **#108**: spec: ratify per-draw limits and target_yield for the statistical rows (offset random half, CMRR) -- needs a decision record *(curated)* *(held)*
-- **#221**: Auditor guard review: rm-scope-unresolved-var flags source text inside Python edits *(curated)* *(held)*
-- **#222**: Auditor guard review: worktree-write-confinement denies sweep checkpoint bookkeeping *(curated)* *(held)*
 - **#300**: Open the ratification PRs for DR-0011 (#101) and then DR-0010 (#108), with both key reviews *(curated)* *(held)*
 - **#312**: Move layout/klt-pin.txt to klt 0.8.0: re-transcribe DECK_MIN_UM and regenerate layout evidence *(curated)* *(held)*
 - **#325**: sim: express the input-cmr (ICMR) bench as a klt sim request so the drawn-fingering re-run (#237) can run on the batch fleet *(curated)* *(held)*
@@ -83,12 +81,10 @@ Issues carrying `loom:curated`.
 - **#435**: Resubmit the 1 MΩ and 1 GΩ TT substrate-tie probes and record the results on PR #431 *(curated)* *(held)*
 - **#502**: Reproduce the input-noise spectrum audit from a batch run *(curated)* *(held)*
 - **#503**: Reproduce the output-swing audit from batch DC sweeps *(curated)* *(held)*
-- **#654**: klt_envelope: null temperature_c escapes index_envelope as TypeError instead of InputError *(curated)* *(held)*
 
 ## Proposed (Architect / Hermit)
 
 - **#105**: signoff: express the statistical rows as klt yield evidence for T1 item 6 (offset MC, mismatch CMRR) *(architect)* *(held)*
-- **#647**: signoff/characterization: drop generate.py's test-only re-exports; point test_generate.py at the defining modules *(hermit)* *(held)*
 
 ## Epics
 
@@ -106,7 +102,7 @@ _None._
 | Held, no other bucket | 4 |
 | PRs awaiting review | 0 |
 | Approved PRs awaiting merge | 3 |
-| Curated | 15 |
-| Architect / Hermit proposals | 2 |
+| Curated | 12 |
+| Architect / Hermit proposals | 1 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->
