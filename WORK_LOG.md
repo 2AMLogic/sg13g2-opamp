@@ -9,6 +9,14 @@
 
 ## Entries
 
+### 2026-12-14
+
+- **PR #678**: chore(loom): resync installed Loom to v0.20.136
+
+### 2026-12-13
+
+- **PR #676**: chore(loom): resync installed Loom to v0.20.125
+
 ### 2026-12-10
 
 - **PR #673**: refactor: drop test-only re-exports from characterization generate.py
@@ -431,19 +439,4 @@
 - **PR #235**: sim: real 45-corner input-noise klt envelope + measured comparison (#96)
 - **Issue #96** (closed): sim: express the input-noise bench as a klt sim request (T1 item 5 coverage, follow-up to #85)
 - **PR #183**: signoff: attest T1 item 1 with an audited design-source inventory
-
-### 2026-10-14
-
-- **Issue #43** (closed): README: embed the fleet burndown chart (one line)
-- **Issue #46** (closed): README: embed the fleet burndown chart (one line)
-
-### 2026-10-13
-
-- **PR #164**: ci: protect nested klt record trees with the append-only evidence gate
-- **Issue #161** (closed): ci: protect nested klt record trees with the append-only evidence gate
-
-### 2026-10-12
-
-- **PR #231**: Audit output-swing summary against pinned DC curves (#230)
-- **Issue #230** (closed): characterization: audit output-swing summaries against pinned DC curves
 
