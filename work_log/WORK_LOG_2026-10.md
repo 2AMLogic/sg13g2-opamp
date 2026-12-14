@@ -2,6 +2,21 @@
 
 Sections moved byte-for-byte from [WORK_LOG.md](../WORK_LOG.md) by `loom-daemon work-docs archive`.
 
+### 2026-10-14
+
+- **Issue #43** (closed): README: embed the fleet burndown chart (one line)
+- **Issue #46** (closed): README: embed the fleet burndown chart (one line)
+
+### 2026-10-13
+
+- **PR #164**: ci: protect nested klt record trees with the append-only evidence gate
+- **Issue #161** (closed): ci: protect nested klt record trees with the append-only evidence gate
+
+### 2026-10-12
+
+- **PR #231**: Audit output-swing summary against pinned DC curves (#230)
+- **Issue #230** (closed): characterization: audit output-swing summaries against pinned DC curves
+
 ### 2026-10-11
 
 - **PR #229**: Audit slew-rate summary against pinned transient waveforms (#227)
