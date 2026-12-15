@@ -52,8 +52,10 @@ def _runner_knob_lines():
 
 
 def _ngspice_version_line():
-    m = re.search(r'^NGSPICE_VERSION=.*$', PREFLIGHT.read_text(), re.M)
-    assert m, "preflight.sh no longer sets NGSPICE_VERSION on one line"
+    # The local-path normalization, indented under preflight.sh's backend
+    # branch since #428 (the batch path beside it sets a placeholder instead).
+    m = re.search(r'^[ \t]*NGSPICE_VERSION="\$\(ngspice -v.*$', PREFLIGHT.read_text(), re.M)
+    assert m, "preflight.sh no longer sets NGSPICE_VERSION from `ngspice -v` on one line"
     return m.group(0)
 
 

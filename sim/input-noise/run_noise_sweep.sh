@@ -134,6 +134,7 @@ total=0
 passed=0
 op_fail_points=()
 sim_fail_points=()
+declare -A log_fields
 
 for corner in "${CORNERS[@]}"; do
   for temp in "${TEMPS[@]}"; do
@@ -160,49 +161,46 @@ for corner in "${CORNERS[@]}"; do
         continue
       fi
 
-      vout="$(grep '^OP_VOUT ' "${log}" | awk '{print $2}')"
-      vd1="$(grep '^OP_VD1 ' "${log}" | awk '{print $2}')"
-      vd2="$(grep '^OP_VD2 ' "${log}" | awk '{print $2}')"
-      vtail="$(grep '^OP_VTAIL ' "${log}" | awk '{print $2}')"
-      vibias="$(grep '^OP_VIBIAS ' "${log}" | awk '{print $2}')"
-      ivdd="$(grep '^OP_IVDD ' "${log}" | awk '{print $2}')"
-      vni_int="$(grep '^NOISE_INOISE_TOTAL ' "${log}" | awk '{print $2}')"
-      clgain_lo="$(grep '^AC_CLGAIN_100HZ ' "${log}" | awk '{print $2}')"
-      clgain_hi="$(grep '^AC_CLGAIN_1MHZ ' "${log}" | awk '{print $2}')"
-
-      if [[ -z "${vout}" || -z "${vd1}" || -z "${vd2}" || -z "${vtail}" || -z "${ivdd}" \
-            || -z "${vni_int}" || -z "${clgain_lo}" || -z "${clgain_hi}" ]]; then
+      # One scan of the log for every OP_*/NOISE_*/AC_* field this bench
+      # records (the shared reader, issue #471): a marker missing from a
+      # point's log reports through the status and lands in the per-point
+      # failure accounting, instead of exiting the sweep under set -e.
+      if ! sg13g2_read_log_fields log_fields "${log}" OP_VOUT OP_VD1 OP_VD2 OP_VTAIL OP_VIBIAS OP_IVDD NOISE_INOISE_TOTAL AC_CLGAIN_100HZ AC_CLGAIN_1MHZ; then
         echo "run_noise_sweep.sh: SIM FAILED ${point_id} -- missing OP_*/NOISE_*/AC_* line(s), see ${log}" >&2
         sim_fail_points+=("${point_id}")
         continue
       fi
+      vout="${log_fields[OP_VOUT]}"
+      vd1="${log_fields[OP_VD1]}"
+      vd2="${log_fields[OP_VD2]}"
+      vtail="${log_fields[OP_VTAIL]}"
+      vibias="${log_fields[OP_VIBIAS]}"
+      ivdd="${log_fields[OP_IVDD]}"
+      vni_int="${log_fields[NOISE_INOISE_TOTAL]}"
+      clgain_lo="${log_fields[AC_CLGAIN_100HZ]}"
+      clgain_hi="${log_fields[AC_CLGAIN_1MHZ]}"
 
       # --- Per-point sanity check. Two parts, both documented in
       # README.md "Per-point sanity checks":
-      #   (a) the same DC-operating-point rule sim/open-loop-ac/ applies
-      #       (output near mid-rail, no internal node railed), so a
-      #       non-regulating point cannot read as a plausible noise figure;
+      #   (a) the shared sg13g2_op_sanity rule (sim/preflight.sh), the
+      #       same DC-operating-point gate every evidence-producing bench
+      #       applies (output near mid-rail, no internal node railed), so
+      #       a non-regulating point cannot read as a plausible noise
+      #       figure;
       #   (b) a noise-gain guard specific to this bench -- the closed-loop
       #       gain must still be ~1 at BOTH band edges, otherwise the
       #       input-referral at the band top is dividing by a collapsed
       #       gain and the reported density is inflated rather than
-      #       measured.
-      op_pass="$(python3 -c "
-vdd=${vdd}; vcm=${vcm}
-vout=${vout}; vd1=${vd1}; vd2=${vd2}; vtail=${vtail}
+      #       measured. Deliberately composed at this call site, not
+      #       folded into the shared gate: no other bench applies it
+      #       (same pattern as sg13g2_sim_broken's --extra hook).
+      op_pass="$(sg13g2_op_sanity "${vdd}" "${vcm}" "${vout}" "${vd1}" "${vd2}" "${vtail}")"
+      if [[ "${op_pass}" == "1" ]]; then
+        op_pass="$(python3 -c "
 glo=${clgain_lo}; ghi=${clgain_hi}
-tol=0.15*vdd
-rail_lo=0.02*vdd
-rail_hi=vdd-0.02*vdd
-ok = (abs(vout-vcm) <= tol)
-for node in (vd1, vd2, vtail, vout):
-    if not (rail_lo <= node <= rail_hi):
-        ok = False
-for g in (glo, ghi):
-    if not (0.9 <= g <= 1.1):
-        ok = False
-print('1' if ok else '0')
+print('1' if all(0.9 <= g <= 1.1 for g in (glo, ghi)) else '0')
 ")"
+      fi
 
       # --- Noise post-processing: spot densities at the five stated
       # frequencies (each re-derived from the CSV and asserted, never
@@ -261,21 +259,12 @@ if [[ "${n_rows}" -ne "${expected}" ]]; then
 fi
 
 # --- Worst-corner summary (per metric) for the record's README-style table.
-WORST="$(python3 - "${CSV_OUT}" <<'PYEOF'
+WORST="$(PYTHONPATH="${SIM_DIR}/tools" python3 - "${CSV_OUT}" <<'PYEOF'
 import csv, sys
 
-rows = list(csv.DictReader(open(sys.argv[1])))
+from csv_summary import numeric
 
-def numeric(key):
-    out = []
-    for r in rows:
-        try:
-            v = float(r[key])
-        except ValueError:
-            continue
-        if v == v:
-            out.append((v, r))
-    return out
+rows = list(csv.DictReader(open(sys.argv[1])))
 
 def line(label, pairs, worst):
     if not pairs:
@@ -284,17 +273,17 @@ def line(label, pairs, worst):
     v, r = worst(pairs, key=lambda t: t[0])
     print(f"{label}: {v:.4g} at {r['point_id']}")
 
-line("worst_vni_int_vrms", numeric("vni_int_vrms"), max)
-line("best_vni_int_vrms", numeric("vni_int_vrms"), min)
-line("worst_vni_100hz_v_rthz", numeric("vni_100hz_v_rthz"), max)
-line("worst_vni_1khz_v_rthz", numeric("vni_1khz_v_rthz"), max)
-line("worst_vni_1mhz_v_rthz", numeric("vni_1mhz_v_rthz"), max)
-line("worst_thermal_floor_v_rthz", numeric("thermal_floor_v_rthz"), max)
-line("highest_flicker_corner_hz", numeric("flicker_corner_hz"), max)
-line("lowest_flicker_corner_hz", numeric("flicker_corner_hz"), min)
-line("lowest_flicker_frac_of_msq", numeric("flicker_frac_of_msq"), min)
+line("worst_vni_int_vrms", numeric(rows, "vni_int_vrms"), max)
+line("best_vni_int_vrms", numeric(rows, "vni_int_vrms"), min)
+line("worst_vni_100hz_v_rthz", numeric(rows, "vni_100hz_v_rthz"), max)
+line("worst_vni_1khz_v_rthz", numeric(rows, "vni_1khz_v_rthz"), max)
+line("worst_vni_1mhz_v_rthz", numeric(rows, "vni_1mhz_v_rthz"), max)
+line("worst_thermal_floor_v_rthz", numeric(rows, "thermal_floor_v_rthz"), max)
+line("highest_flicker_corner_hz", numeric(rows, "flicker_corner_hz"), max)
+line("lowest_flicker_corner_hz", numeric(rows, "flicker_corner_hz"), min)
+line("lowest_flicker_frac_of_msq", numeric(rows, "flicker_frac_of_msq"), min)
 line("worst_int_crosscheck_ratio_dev",
-     [(abs(v - 1.0), r) for v, r in numeric("vni_int_crosscheck_ratio")], max)
+     [(abs(v - 1.0), r) for v, r in numeric(rows, "vni_int_crosscheck_ratio")], max)
 PYEOF
 )"
 

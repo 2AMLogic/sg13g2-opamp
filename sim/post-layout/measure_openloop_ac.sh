@@ -22,11 +22,18 @@
 #
 # The grid is NOT looped here. It is two `klt sim` requests (an AC analysis and
 # an OP analysis -- klt sim runs one analysis per corner) whose corners go to
-# whatever backend the request declares ("batch": the Spot fleet). This script
+# whatever backend the request declares ("batch": the Spot fleet), submitted
+# through the shared klt_run_request (sim/tools/klt_run_common.sh), like every
+# sim/<bench>/klt/run.sh (issue #629). A new batch submission therefore waits
+# for fleet capacity: `--wait-for-capacity ${KLT_CAPACITY_WAIT_S:-600}` (issue
+# #484) has the client retry a vCPU-budgeted refusal (batch_no_capacity) with
+# backoff for up to that long, so each submission can take up to 600 s beyond
+# the simulation itself; KLT_CAPACITY_WAIT_S=0 is a single attempt. This script
 # never launches ngspice itself, so there is no local-grid path to refuse.
 # Override with KLT_PEX_SIM_BACKEND=local|local-parallel on a box where a local
-# grid is appropriate; SG13G2_PEX_POINTS="mos_tt:27:1.20" restricts the grid to
-# one point (a debug probe). KLT selects the klt executable (default `klt`).
+# grid is appropriate (no batch-only flag is then sent);
+# SG13G2_PEX_POINTS="mos_tt:27:1.20" restricts the grid to one point (a debug
+# probe). KLT selects the klt executable (default `klt`).
 #
 # Loud, never partial: any corner that is not graded pass/fail, a missing
 # value, a corner-count mismatch, a failed batch submit, or a non-regulating DC
@@ -49,6 +56,8 @@ REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 # PDK / PDK_ROOT resolution only (klt sim resolves the models through them).
 # shellcheck source=/dev/null
 source "${REPO_ROOT}/sim/env.sh" >&2
+# shellcheck source=/dev/null
+source "${REPO_ROOT}/sim/tools/klt_run_common.sh"
 
 read -r -a KLT_CMD <<< "${KLT:-klt}"
 command -v "${KLT_CMD[0]}" >/dev/null 2>&1 || { echo "${NAME}: klt not found (${KLT_CMD[*]})" >&2; exit 1; }
@@ -65,14 +74,15 @@ cd "${REPO_ROOT}"
 SIMOUT="$(mktemp -d "${TMPDIR:-/tmp}/klt-pex-sim.XXXXXX")"
 trap 'rm -rf "${SIMOUT}"' EXIT
 for kind in ac op; do
-  rc=0
-  "${KLT_CMD[@]}" sim "${ART}/openloop_${kind}.request.json" -o "${SIMOUT}/${kind}" --format json \
-    > "${ART}/${kind}.envelope.json" 2> "${ART}/${kind}.stderr" || rc=$?
-  # klt sim: 0 = pass, 3 = ran and a limit failed -- both gradable. Anything
-  # else did not produce a gradable envelope.
-  if [[ "${rc}" -ne 0 && "${rc}" -ne 3 ]]; then
-    echo "${NAME}: klt sim (${kind}) exited ${rc} -- no measurement document." >&2
-    sed 's/^/  stderr: /' "${ART}/${kind}.stderr" >&2 || true
+  # klt_run_request logs its command line on stdout; stdout here is the
+  # measurement document and nothing else. It adds --format json itself, and
+  # sets `incomplete` unless klt sim exited 0 (pass) or 3 (ran, a limit
+  # failed) -- both gradable; anything else did not produce a gradable envelope.
+  klt_run_request "${ART}/openloop_${kind}.request.json" "${ART}/${kind}.envelope.json" \
+    "${ART}/${kind}.stderr" -o "${SIMOUT}/${kind}" 1>&2
+  # shellcheck disable=SC2154  # incomplete is set by the sourced klt_run_common.sh
+  if [[ "${incomplete}" -ne 0 ]]; then
+    echo "${NAME}: klt sim (${kind}) produced no gradable envelope -- no measurement document." >&2
     python3 -I - "${ART}/${kind}.envelope.json" >&2 <<'PY' || true
 import json, sys
 try:

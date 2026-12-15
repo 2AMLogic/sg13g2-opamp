@@ -10,7 +10,11 @@ re-pointed at <dut-netlist>) and the AC and OP `klt sim` requests next to it.
 A flat DUT is included as-is; a `.SUBCKT` DUT (the netlist `klt pex` extracts)
 is included and instantiated as `Xdut` with pins matched BY NAME to the bench
 nodes (vdd vss inn inp out ibias). Internal-node measurements (d1/d2/tail) are
-dropped from the OP request so BOTH legs run the identical bench.
+dropped from the OP request so BOTH legs run the identical bench. Returns a
+summary: `netlist_sha256` is the deck digest klt records as
+`provenance.input.content_hash` (the deck embeds the DUT's absolute path, so
+it reproduces only from the checkout that built it), `deck_content_sha256` is
+the path-independent digest of the same deck (issue #460).
 
 `convert` joins the two envelopes on (process, vdd, temperature) and prints the
 measurement document `klt pex --measure-command` expects. Loud, never partial:
@@ -21,6 +25,7 @@ Environment (optional): SG13G2_PEX_POINTS="mos_tt:27:1.20" restricts the grid to
 those points (debug probe). KLT_PEX_SIM_BACKEND overrides the requests' own
 `"backend": "batch"` (the shared-host rule is that grids go to the batch fleet).
 """
+import hashlib
 import json
 import math
 import os
@@ -48,11 +53,36 @@ def parse_points(spec):
     return pts
 
 
+def sha256_file(path):
+    with open(path, "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()
+
+
+def restrict_corners(req, spec, caller="klt_measure"):
+    """Keep only the grid axes SG13G2_PEX_POINTS names, in place; return the
+    corner count. Loud: a spec that matches no axis of the grid exits."""
+    pts = parse_points(spec)
+    cs = req["corners"]
+    vdds, vinps = cs["supply_v"]["vdd"], cs["supply_v"]["vinp"]
+    keep_v = [i for i, v in enumerate(vdds) if any(round(v, 4) == p[2] for p in pts)]
+    keep_t = [t for t in cs["temperature_c"] if any(float(t) == p[1] for p in pts)]
+    keep_p = [p for p in cs["process"] if any(p["name"] == q[0] for q in pts)]
+    if not (keep_v and keep_t and keep_p):
+        sys.exit(f"{caller}: SG13G2_PEX_POINTS={spec!r} matches no grid axis")
+    cs["supply_v"] = {"vdd": [vdds[i] for i in keep_v], "vinp": [vinps[i] for i in keep_v]}
+    cs["temperature_c"], cs["process"] = keep_t, keep_p
+    return len(keep_p) * len(keep_t) * len(keep_v)
+
+
+def dut_include(dut):
+    return f'.include "{dut}"'
+
+
 def dut_lines(dut):
     """Return (include+instance lines, pin list or None)."""
     text = open(dut).read()
     m = re.search(r"^\s*\.subckt\s+(\S+)\s+(.*)$", text, re.I | re.M)
-    inc = f'.include "{dut}"'
+    inc = dut_include(dut)
     if not m:
         return [inc]
     name, pins = m.group(1), m.group(2).split()
@@ -61,6 +91,26 @@ def dut_lines(dut):
     if missing:
         sys.exit(f"klt_measure: .SUBCKT {name} has no pin(s) {missing} (pins: {pins})")
     return [inc, "Xdut " + " ".join(low) + " " + name]
+
+
+def deck_content_sha256(body_text, dut):
+    """Return the sha256 of a built deck with its DUT include path replaced by
+    `<DUT:sha256(dut)>`.
+
+    klt records the sha256 of the deck as written (`provenance.input.
+    content_hash`), and that deck carries the DUT's absolute path, so the
+    digest reproduces only from the checkout that built the deck. With the
+    path replaced by a digest of the DUT's bytes this is a function of the
+    bench and the DUT content alone. `dut` is the path exactly as the deck's
+    include line carries it (the generators write it absolute). Loud: the
+    deck must carry exactly the one include line `dut_lines` wrote for `dut`.
+    """
+    lines = body_text.split("\n")
+    hits = [i for i, line in enumerate(lines) if line == dut_include(dut)]
+    if len(hits) != 1:
+        sys.exit(f"klt_measure: deck has {len(hits)} DUT .include lines for {dut}, expected 1")
+    lines[hits[0]] = f'.include "<DUT:{sha256_file(dut)}>"'
+    return hashlib.sha256("\n".join(lines).encode("utf-8")).hexdigest()
 
 
 def build(dut, art):
@@ -73,9 +123,10 @@ def build(dut, art):
                      "\n".join(dut_lines(dut)), body, flags=re.M)
     if n != 1:
         sys.exit("klt_measure: bench body has no single DUT .include line")
-    open(os.path.join(art, "tb_openloop_ac.body.spice"), "w").write(new)
+    body_path = os.path.join(art, "tb_openloop_ac.body.spice")
+    open(body_path, "w").write(new)
 
-    pts = parse_points(os.environ["SG13G2_PEX_POINTS"]) if os.environ.get("SG13G2_PEX_POINTS") else None
+    pts_spec = os.environ.get("SG13G2_PEX_POINTS")
     for fname in ("openloop_ac.request.json", "openloop_op.request.json"):
         req = json.load(open(os.path.join(KLT_DIR, fname)))
         req.pop("_comment", None)
@@ -91,17 +142,13 @@ def build(dut, art):
             for m in req["measurements"]:
                 if m["name"] == "ivdd_total_a":
                     m.pop("limits", None)
-        if pts is not None:
-            cs = req["corners"]
-            vdds, vinps = cs["supply_v"]["vdd"], cs["supply_v"]["vinp"]
-            keep_v = [i for i, v in enumerate(vdds) if any(round(v, 4) == p[2] for p in pts)]
-            keep_t = [t for t in cs["temperature_c"] if any(float(t) == p[1] for p in pts)]
-            keep_p = [p for p in cs["process"] if any(p["name"] == q[0] for q in pts)]
-            if not (keep_v and keep_t and keep_p):
-                sys.exit(f"klt_measure: SG13G2_PEX_POINTS={os.environ['SG13G2_PEX_POINTS']!r} matches no grid axis")
-            cs["supply_v"] = {"vdd": [vdds[i] for i in keep_v], "vinp": [vinps[i] for i in keep_v]}
-            cs["temperature_c"], cs["process"] = keep_t, keep_p
+        if pts_spec:
+            restrict_corners(req, pts_spec)
         json.dump(req, open(os.path.join(art, fname), "w"), indent=1)
+    reqs = ("openloop_ac.request.json", "openloop_op.request.json")
+    return {"netlist": body_path, "netlist_sha256": sha256_file(body_path),
+            "deck_content_sha256": deck_content_sha256(new, dut), "dut": dut,
+            "dut_sha256": sha256_file(dut), "requests": [os.path.join(art, f) for f in reqs]}
 
 
 def _corners(path, what):
@@ -139,6 +186,13 @@ def convert(ac_path, op_path, out=sys.stdout):
         a, o = ac[key], op[key]
         vcm = vdd / 2
         vout = o["vout_dc_v"]
+        # vout-only DC sanity, deliberately NOT the shared op_pass predicate
+        # (sim/tools/op_sanity.py, issue #380): this check sys.exit()s the
+        # whole conversion on a non-regulating point ("loud, never partial")
+        # rather than recording a 0/1, and the OP request drops d1/d2/tail
+        # (DROP_NODES) so BOTH legs run the identical bench -- a .SUBCKT DUT
+        # from klt pex hides internal nodes, so the rail window cannot span
+        # them here.
         if abs(vout - vcm) > 0.15 * vdd or not (0.02 * vdd <= vout <= 0.98 * vdd):
             sys.exit(f"klt_measure: {proc}/{vdd}V/{temp}C: non-regulating DC point (vout={vout:.4g} V, vcm={vcm:.4g} V)")
         pm = 180.0 + math.degrees(a["phase_at_ugf_rad"])

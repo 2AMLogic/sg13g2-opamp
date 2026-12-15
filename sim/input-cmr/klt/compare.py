@@ -164,47 +164,13 @@ def margin_pair_lo(t: Dict[str, object]) -> float:
 
 
 # --------------------------------------------------------------- envelopes
-def _check_envelope(env: dict, label: str, problems: List[str]) -> None:
-    """Envelope-level rules beyond the shared gate: nothing errored or
-    inconclusive, and every integrity row carries exactly the pinned bounds."""
-    for field in ("errored", "inconclusive"):
-        if env.get(field) not in (0, None):
-            raise InputError(f"{label}: {field} = {env.get(field)!r}, expected 0")
-    top = {m.get("name"): m for m in env.get("measurements") or [] if isinstance(m, dict)}
-    for n, lim in INTEGRITY_LIMITS.items():
-        got = (top.get(n) or {}).get("limits")
-        if got != lim:
-            problems.append(f"{n}: envelope limits {got!r} != literal integrity bound {lim!r}")
-
-
-def _literal_verdict(value: float, limits: Dict[str, float]) -> str:
-    lo, hi = limits.get("min"), limits.get("max")
-    return "pass" if (lo is None or value >= lo) and (hi is None or value <= hi) else "fail"
-
-
-def _check_measurement(k: Key, n: str, m: dict, v: float, problems: List[str]) -> bool:
-    if m.get("unit") != MEASUREMENT_UNITS[n]:
-        problems.append(f"{key_str(k)}: measurement {n} unit {m.get('unit')!r} != {MEASUREMENT_UNITS[n]!r}")
-        return False
-    if n in INTEGRITY_LIMITS:
-        if m["status"] != _literal_verdict(v, INTEGRITY_LIMITS[n]):
-            problems.append(f"{key_str(k)}: measurement {n} status {m['status']!r} contradicts value {v!r} "
-                            f"against the literal bound {INTEGRITY_LIMITS[n]!r}")
-            return False
-        if m["status"] != "pass":
-            problems.append(f"{key_str(k)}: integrity measurement {n} = {v!r} failed -- the bounds are an "
-                            "artifact at this point, not evidence")
-            return False
-    return True
-
-
 def index_envelope(env: dict, label: str = "envelope",
                    points: Sequence[Key] = POINT_SETS["grid"]) -> Dict[Key, Dict[str, object]]:
-    """The shared envelope gate (klt_envelope.index_envelope) on the vcm supply
-    key and the requested point set, plus the two hooks above."""
-    return E.index_envelope(env, label, MEASUREMENTS, accept_statuses=("pass", "fail"), supply_key="vcm",
-                            points=points, envelope_check=_check_envelope,
-                            measurement_check=_check_measurement)
+    """Validate the requested point set with the request's pinned integrity bounds."""
+    return E.index_pinned_envelope(
+        env, label, MEASUREMENT_UNITS, points=points, integrity_limits=INTEGRITY_LIMITS,
+        integrity_failure="the bounds are an artifact at this point, not evidence",
+    )
 
 
 # ----------------------------------------------------------- harness CSV

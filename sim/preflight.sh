@@ -6,19 +6,29 @@
 # missing OSDI build, missing ngspice) every harness in sim/ needs before it
 # can run a single corner, plus one WARN-ONLY check (never an exit): the live
 # ngspice against sim/pdk.json's pin, per DR-0005 -- see its own block below.
-# Exports NGSPICE_VERSION for the caller, exactly as
+# Two paths (issue #428). A wrapper that will run on the batch fleet sets
+# KLT_RUNNER_IDENTITY=1 first (klt_select_backend, tools/klt_backend.sh): the
+# OSDI-manifest and ngspice guards and the trip-wire are then skipped, because
+# the simulator is the fleet runner and the record's OSDI identity is the
+# runner's own report in the envelope, not this host's build manifest. Only
+# the PDK resolution is common to both: the client stages the SPICE model
+# files from this install. Exports NGSPICE_VERSION for the caller, exactly as
 # each script did on its own before this file existed, plus
 # SG13G2_MOS_CORNERS, the PDK's MOS process-corner set every harness sweeps,
 # SG13G2_TEMPS / SG13G2_VDDS / SG13G2_CL_F (the grid's other two axes and the
 # stated load),
 # and SG13G2_NGSPICE_ERR_RE, the broken-simulation log signature every harness
-# scans its raw ngspice log for (see their own headers below). Eight companion
+# scans its raw ngspice log for (see their own headers below). Ten companion
 # functions cover the remaining shared per-caller work:
 # sg13g2_preflight_require_netlist (the DUT_NETLIST_SRC guard most -- not all
 # -- callers need), sg13g2_preflight_record_paths (the record-id and
 # output-path block all ten callers need), sg13g2_sim_broken (the per-point
 # "did this simulation actually solve?" gate all ten callers apply),
-# sg13g2_latest_record_csv (resolve the newest committed sibling record every
+# sg13g2_read_log_fields (the single-scan per-point marker reader the sweep
+# runners read their OP_*/TR_*/NOISE_*/AC_* fields through, issue #471),
+# sg13g2_op_sanity (the per-point "is this DC operating point sane?" gate
+# behind every bench's op_pass column), sg13g2_latest_record_csv (resolve
+# the newest committed sibling record every
 # cross-referencing caller joins against), sg13g2_csv_lookup (read one
 # column out of such a record by header name, keyed on point_id),
 # sg13g2_render_netlist (the shared sed-template render three callers each
@@ -59,47 +69,63 @@ if [[ -z "${PDK_ROOT:-}" || ! -d "${PDK_ROOT}/${PDK}/libs.tech/ngspice" ]]; then
   exit 3
 fi
 
-if ! "${SIM_DIR}/tools/build-osdi.sh" --check >/dev/null 2>&1; then
-  echo "${_sg13g2_preflight_self}: OSDI models missing/stale/unloadable -- run sim/tools/build-osdi.sh first:" >&2
-  "${SIM_DIR}/tools/build-osdi.sh" --check || true
-  exit 3
-fi
+if [[ "${KLT_RUNNER_IDENTITY:-0}" -eq 1 ]]; then
+  # Batch path (issue #428). KLT_RUNNER_IDENTITY=1 is set by klt_select_backend
+  # (tools/klt_backend.sh) BEFORE this file is sourced, when the request will
+  # be simulated by the batch fleet (or re-attach to a job that was). The host
+  # then needs neither built OSDI models nor ngspice: the fleet runner has its
+  # own, and the record's OSDI identity is the runner's report in the envelope
+  # (sg13g2_env_identity_finalize_batch, env-identity.sh), not this host's
+  # `.build-manifest` -- which a provisioned fleet worker does not have, since
+  # its models are installed from a pinned artifact and never built here.
+  # Requiring it gated batch records on the wrong machine (#325, #428). The
+  # SPICE model files still matter: the client stages them from this install,
+  # so PDK resolution above and the identity lifecycle below still apply.
+  NGSPICE_VERSION="n/a (simulated on the batch fleet)"
+else
+  # Local path: a harness that solves on this host needs built OSDI device
+  # models and a simulator, and the record's OSDI identity is the manifest.
+  if ! "${SIM_DIR}/tools/build-osdi.sh" --check >/dev/null 2>&1; then
+    echo "${_sg13g2_preflight_self}: OSDI models missing/stale/unloadable -- run sim/tools/build-osdi.sh first:" >&2
+    "${SIM_DIR}/tools/build-osdi.sh" --check || true
+    exit 3
+  fi
 
-command -v ngspice >/dev/null 2>&1 || { echo "${_sg13g2_preflight_self}: ngspice not on PATH." >&2; exit 3; }
-NGSPICE_VERSION="$(ngspice -v 2>&1 | sed -n '2p' | sed -E 's/^\*\* *//; s/ *:.*$//')"
+  command -v ngspice >/dev/null 2>&1 || { echo "${_sg13g2_preflight_self}: ngspice not on PATH." >&2; exit 3; }
+  NGSPICE_VERSION="$(ngspice -v 2>&1 | sed -n '2p' | sed -E 's/^\*\* *//; s/ *:.*$//')"
 
-# Pinned-ngspice trip-wire -- WARNS, never fails (issue #74).
-#
-#   sim/pdk.json's osdi_toolchain.ngspice_actually_used is the ngspice build
-#   every committed record in this tree was produced with, and the build
-#   DR-0005 (spec/decision-records/0005-ngspice-reltol-policy.md) ran its
-#   solver-tolerance screen against. That record's own follow-through notes
-#   that "a future ngspice release changing its own defaults would warrant
-#   re-running this screen" -- an obligation nothing enforced before this
-#   check, so a host ngspice upgrade was silently baked into new records.
-#
-#   The pin is read by sed, NOT by a JSON parser: nothing in sim/
-#   requires jq today and this check must not be the reason it starts to.
-#   ngspice_actually_used is the only occurrence of that key in the file, so
-#   a single-key extraction is unambiguous. Keeping the pin in its existing
-#   nested home (rather than duplicating it into a top-level key) means
-#   there is exactly one value to bump, so the check can never disagree with
-#   the fact sheet it reads.
-#
-#   DELIBERATELY NOT an `exit 3` like the three guards above. DR-0005's
-#   obligation is "re-run the screen", not "stop the fleet": every harness in
-#   sim/ sources this file, so a hard failure here would strand the whole
-#   tree on the next ngspice upgrade. Both sides are compared in the
-#   NORMALIZED form (the `ngspice -v` line-2 shape above), and an
-#   unreadable value on either side falls into the mismatch branch with a
-#   self-describing placeholder -- an unparseable version warns rather than
-#   silently matching.
-_sg13g2_ngspice_pin="$(sed -n 's/.*"ngspice_actually_used"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "${SIM_DIR}/pdk.json" 2>/dev/null | head -n 1)"
-_sg13g2_ngspice_live="${NGSPICE_VERSION}"
-[[ -n "${_sg13g2_ngspice_live}" ]] || _sg13g2_ngspice_live="(unreadable -- 'ngspice -v' line 2 did not match the expected '** ngspice-NN : ...' shape)"
-[[ -n "${_sg13g2_ngspice_pin}" ]] || _sg13g2_ngspice_pin="(unreadable -- no \"ngspice_actually_used\" string in ${SIM_DIR}/pdk.json)"
+  # Pinned-ngspice trip-wire -- WARNS, never fails (issue #74).
+  #
+  #   sim/pdk.json's osdi_toolchain.ngspice_actually_used is the ngspice build
+  #   every committed record in this tree was produced with, and the build
+  #   DR-0005 (spec/decision-records/0005-ngspice-reltol-policy.md) ran its
+  #   solver-tolerance screen against. That record's own follow-through notes
+  #   that "a future ngspice release changing its own defaults would warrant
+  #   re-running this screen" -- an obligation nothing enforced before this
+  #   check, so a host ngspice upgrade was silently baked into new records.
+  #
+  #   The pin is read by sed, NOT by a JSON parser: nothing in sim/
+  #   requires jq today and this check must not be the reason it starts to.
+  #   ngspice_actually_used is the only occurrence of that key in the file, so
+  #   a single-key extraction is unambiguous. Keeping the pin in its existing
+  #   nested home (rather than duplicating it into a top-level key) means
+  #   there is exactly one value to bump, so the check can never disagree with
+  #   the fact sheet it reads.
+  #
+  #   DELIBERATELY NOT an `exit 3` like the three guards above. DR-0005's
+  #   obligation is "re-run the screen", not "stop the fleet": every harness in
+  #   sim/ sources this file, so a hard failure here would strand the whole
+  #   tree on the next ngspice upgrade. Both sides are compared in the
+  #   NORMALIZED form (the `ngspice -v` line-2 shape above), and an
+  #   unreadable value on either side falls into the mismatch branch with a
+  #   self-describing placeholder -- an unparseable version warns rather than
+  #   silently matching.
+  _sg13g2_ngspice_pin="$(sed -n 's/.*"ngspice_actually_used"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "${SIM_DIR}/pdk.json" 2>/dev/null | head -n 1)"
+  _sg13g2_ngspice_live="${NGSPICE_VERSION}"
+  [[ -n "${_sg13g2_ngspice_live}" ]] || _sg13g2_ngspice_live="(unreadable -- 'ngspice -v' line 2 did not match the expected '** ngspice-NN : ...' shape)"
+  [[ -n "${_sg13g2_ngspice_pin}" ]] || _sg13g2_ngspice_pin="(unreadable -- no \"ngspice_actually_used\" string in ${SIM_DIR}/pdk.json)"
 
-if [[ "${_sg13g2_ngspice_live}" != "${_sg13g2_ngspice_pin}" ]]; then
+  if [[ "${_sg13g2_ngspice_live}" != "${_sg13g2_ngspice_pin}" ]]; then
   cat >&2 <<BANNER
 ${_sg13g2_preflight_self}: WARNING: ngspice does not match sim/pdk.json's pin.
 ${_sg13g2_preflight_self}:   pinned (sim/pdk.json, osdi_toolchain.ngspice_actually_used): ${_sg13g2_ngspice_pin}
@@ -114,6 +140,7 @@ ${_sg13g2_preflight_self}: WARNING ONLY -- this run continues and this check nev
 ${_sg13g2_preflight_self}: status. Either restore the pinned build, or re-run DR-0005's screen and bump
 ${_sg13g2_preflight_self}: the pin in sim/pdk.json with a decision record.
 BANNER
+  fi
 fi
 
 # sg13g2_capture_env_identity / sg13g2_env_identity_begin /
@@ -229,6 +256,127 @@ sg13g2_sim_broken() {
   fi
   grep -qiE "${re}" "${log}" && return 0
   return 1
+}
+
+# sg13g2_read_log_fields <map-name> <log> <marker> [<marker> ...]
+#   Read one ngspice log's per-point measurement markers -- the OP_*/TR_*/
+#   NOISE_*/AC_* lines every bench's .control block prints -- in a SINGLE
+#   scan, filling the caller's associative array <map-name> with
+#   marker -> value. <marker> names the line's first whitespace field and
+#   value is its second (what the awk half of every pre-#471 `grep '^MARKER '
+#   | awk '{print $2}'` pipeline read); the FIRST occurrence of a repeated
+#   marker wins. Every requested marker gets a key (empty when the log does
+#   not carry it), so "${map[MARKER]:-}" is safe under set -u.
+#
+#   Status: 0 every requested marker carried a non-empty value; 1 at least
+#   one was absent or empty -- exactly the condition the per-bench
+#   `[[ -z "${vout}" || ... ]]` guards tested before this reader existed.
+#   Callers MUST test that status in a condition, never bare:
+#
+#     declare -A op_fields
+#     if ! sg13g2_read_log_fields op_fields "${log}" OP_VOUT OP_VD1 ...; then
+#       echo "...: SIM FAILED ${point_id} -- missing OP_* line(s), see ${log}" >&2
+#       sim_fail_points+=("${point_id}")
+#       continue
+#     fi
+#     vout="${op_fields[OP_VOUT]}"
+#
+#   Under the runners' `set -euo pipefail` a bare call that returns 1 would
+#   exit the script -- which is precisely the failure this reader removes:
+#   before it, each field was its own grep|awk pipeline, one absent marker
+#   made the assignment exit 1, and bash killed the whole sweep before the
+#   failure branch above could record the point and continue (issue #471;
+#   four runners carried 25 such pipelines). An unreadable <log> also
+#   reports 1 (with awk's own diagnostic on stderr): after sg13g2_sim_broken
+#   has scanned it, that path is unreachable in practice.
+#
+#   <map-name> must not collide with this function's own locals (log, marks,
+#   out, mark, val, ok, __fields). The reader-vs-old-pipeline parity on
+#   committed evidence, and the one-degraded-point sweep regression, are
+#   pinned offline by sim/tools/test_log_field_reader.py.
+sg13g2_read_log_fields() {
+  if [[ $# -lt 3 ]]; then
+    echo "${_sg13g2_preflight_self}: sg13g2_read_log_fields: expected <map-name> <log> <marker> [<marker> ...], got $# argument(s)" >&2
+    exit 3
+  fi
+  local -n __fields="$1"
+  local log="$2"
+  shift 2
+  local marks=("$@")
+  local out mark val ok=0
+  __fields=()
+  out="$(awk -v want="${marks[*]}" '
+    BEGIN { n = split(want, w, " "); for (i = 1; i <= n; i++) wanted[w[i]] = 1 }
+    !/^[[:space:]]/ && ($1 in wanted) && !($1 in seen) { seen[$1] = 1; print $1 "\t" $2 }
+  ' "${log}")" || out=""
+  if [[ -n "${out}" ]]; then
+    while IFS=$'\t' read -r mark val; do
+      __fields["${mark}"]="${val}"
+    done <<< "${out}"
+  fi
+  for mark in "${marks[@]}"; do
+    if [[ -z "${__fields["${mark}"]:-}" ]]; then
+      __fields["${mark}"]=""
+      ok=1
+    fi
+  done
+  return "${ok}"
+}
+
+# sg13g2_op_sanity <vdd> <vcm> <vout> <vd1> <vd2> <vtail>
+#   Decide whether one simulated point's DC operating point is sane, echoing
+#   "1" (sane) or "0" (not) -- the per-point `op_pass` column every
+#   evidence-producing bench records. The rule (README.md "Per-point sanity
+#   checks"): the output sits within 15% of VDD of mid-rail
+#   (|Vout-Vcm| <= 0.15*VDD) and none of vd1/vd2/vtail/vout is railed to a
+#   supply (each within [0.02*VDD, VDD-0.02*VDD]). Both ends of both windows
+#   are inclusive; the rail window's upper edge is VDD-0.02*VDD, NOT
+#   0.98*VDD -- those are not the same double, and the committed records
+#   were gated with the former.
+#
+#   This was four byte-identical inline python3 blocks, one per runner
+#   (issue #366), then four more copies elsewhere (issue #380) -- and
+#   op_pass is not cosmetic: it is an evidence-admission gate.
+#   signoff/characterization/defchecks.py (_check_open_loop_klt, ~line 390)
+#   refuses a dc_continuity point whose op_pass is not "1", so every copy
+#   was an independent definition of "this corner counts as evidence",
+#   with nothing in the tree comparing them. Since #380 the definition
+#   itself is ONE importable function, op_sane in sim/tools/op_sanity.py:
+#   this helper delegates to it, as do both cmrr-mismatch Monte Carlo gates
+#   (mc_samples.point_stats and make_draws_csv.sh) and input-offset's rail
+#   window (run_offset_sweep.sh, via rail_ok). A threshold change is
+#   therefore now necessarily a change to ONE function, reviewed by every
+#   bench whose op_pass derives from this rule at once. Two deliberate
+#   exceptions, neither a copy of this rule: post-layout's vout-only DC
+#   check (sim/post-layout/klt_measure.py -- different failure semantics
+#   and node set, see its comment) and input-cmr / output-swing's
+#   bench-specific op_pass predicates.
+#
+#   The thresholds are spec-bearing: they decide which simulated corners are
+#   admissible evidence against the ratified spec. DO NOT tune 0.15 / 0.02
+#   in a refactor. A threshold that looks wrong is a spec/ question with a
+#   decision record, exactly as for any other ratified number -- and if it
+#   ever is changed there, re-run the committed-record replay in
+#   sim/tools/test_op_sanity.py against records re-read (not re-gated) to
+#   keep the old and new gates honestly distinguished.
+#
+#   input-noise composes a bench-specific band-edge gain guard ON TOP of
+#   this gate at its own call site (0.9 <= closed-loop gain <= 1.1 at both
+#   band edges); that guard is deliberately not folded in here, because no
+#   other bench applies it -- the same call-site-visible widening pattern
+#   sg13g2_sim_broken's --extra hook uses.
+#
+#   The module path resolves from SIM_DIR, which callers must set before
+#   sourcing this file (see this file's header) -- NOT from
+#   ${BASH_SOURCE[0]}, which inside a sourced file resolves to this file's
+#   own directory.
+sg13g2_op_sanity() {
+  if [[ $# -ne 6 ]]; then
+    echo "${_sg13g2_preflight_self}: sg13g2_op_sanity: expected <vdd> <vcm> <vout> <vd1> <vd2> <vtail>, got $# argument(s)" >&2
+    exit 3
+  fi
+
+  python3 "${SIM_DIR}/tools/op_sanity.py" "$1" "$2" "$3" "$4" "$5" "$6"
 }
 
 # SG13G2_MOS_CORNERS

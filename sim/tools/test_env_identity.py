@@ -40,6 +40,9 @@ def make_install(root: Path, marker: str = "0.3.0", mos_body: str = "* mos tt\n"
     models.mkdir(parents=True)
     (models / "cornerMOSlv.lib").write_text('.lib mos_tt\n.include "sub/mos.inc"\n.endl\n', encoding="utf-8")
     (models / "cornerCAP.lib").write_text("* cap\n", encoding="utf-8")
+    (models / "cornerRES.lib").write_text(
+        '.lib res_typ\n.include "resistors_mod.lib"\n.endl res_typ\n', encoding="utf-8")
+    (models / "resistors_mod.lib").write_text("* resistor subcircuits\n", encoding="utf-8")
     (models / "sub").mkdir()
     (models / "sub" / "mos.inc").write_text(mos_body, encoding="utf-8")
     (inst / ".fetched-version").write_text(marker + "\n", encoding="utf-8")
@@ -70,7 +73,9 @@ class EnvIdentity(unittest.TestCase):
     def test_valid_sidecar_verifies_and_closure_follows_includes(self):
         s = self.sidecar()
         self.assertEqual(ei.verify(s, PIN, RID), [])
-        self.assertIn("libs.tech/ngspice/models/sub/mos.inc", [f["path"] for f in s["models"]["files"]])
+        paths = {f["path"] for f in s["models"]["files"]}
+        for name in ("sub/mos.inc", "cornerRES.lib", "resistors_mod.lib"):
+            self.assertIn(f"{ei.MODELS_SUBDIR}/{name}", paths)
         self.assertEqual(s["models"]["unresolved"], [])
 
     def test_same_release_marker_different_model_bytes_differ(self):
@@ -138,7 +143,43 @@ class EnvIdentity(unittest.TestCase):
     def test_wrong_record_or_simulator_is_error(self):
         s = self.sidecar()
         self.assertTrue(any("bound to record" in e for e in ei.verify(s, PIN, "20260202-000000-0000abc")))
-        self.assertTrue(any("simulator" in e for e in ei.verify(s, PIN, RID, ngspice="ngspice-47")))
+
+    def with_ngspice(self, version, pin=PIN):
+        if not hasattr(self, "_base"):
+            self._base = self.sidecar()
+        s = copy.deepcopy(self._base)
+        s["observed"]["ngspice"] = version
+        return ei.verify(s, pin, RID)
+
+    def test_ngspice_floor_accepts_46_47_and_multidigit_rejects_below_or_garbage(self):
+        for ok in ("ngspice-46", "ngspice-47", "ngspice-100"):
+            self.assertEqual(self.with_ngspice(ok), [], ok)
+        for bad in ("ngspice-45", "garbage", "", None):
+            self.assertTrue(any("floor" in e for e in self.with_ngspice(bad)), bad)
+
+    def test_ngspice_exact_fallback_when_floor_absent(self):
+        pin = copy.deepcopy(PIN)
+        del pin["osdi_toolchain"]["ngspice_min_major"]
+        self.assertEqual(self.with_ngspice("ngspice-46", pin), [])
+        self.assertTrue(any("expected" in e for e in self.with_ngspice("ngspice-47", pin)))
+
+    def test_check_ngspice_version_helper_enforces_floor_and_exact_fallback(self):
+        for ok in ("ngspice-46", "ngspice-47", "ngspice-100"):
+            self.assertIsNone(ei.check_ngspice_version(ok, PIN, "ngspice-46"), ok)
+        for bad in ("ngspice-45", "ngspice-4", "garbage", "", None):
+            err = ei.check_ngspice_version(bad, PIN, "ngspice-46")
+            self.assertIsNotNone(err, bad)
+            self.assertIn("floor ngspice-46", err)
+
+        no_floor = copy.deepcopy(PIN)
+        del no_floor["osdi_toolchain"]["ngspice_min_major"]
+        self.assertIsNone(ei.check_ngspice_version("ngspice-46", no_floor))
+        err = ei.check_ngspice_version("ngspice-47", no_floor)
+        self.assertIsNotNone(err)
+        self.assertIn("expected 'ngspice-46'", err)
+        self.assertIsNone(ei.check_ngspice_version("ngspice-47", no_floor, "ngspice-47"))
+        self.assertIsNone(ei.check_ngspice_version("ngspice-46", None, "ngspice-46"))
+        self.assertIsNotNone(ei.check_ngspice_version("ngspice-47", None, "ngspice-46"))
 
     def test_cli_capture_refuses_overwrite_and_verify_roundtrips(self):
         make_install(self.tmp / "c")
@@ -338,6 +379,340 @@ class OsdiOutputValidation(unittest.TestCase):
         self.assertEqual(schema, ei.OSDI_MANIFEST_SCHEMA)
         # the script renders exactly the entry shape the validator parses
         self.assertIn('echo "output.${model}.osdi=', text)
+
+
+class BatchIdentity(unittest.TestCase):
+    """Issue #428: a batch run's sidecar takes its OSDI identity from the
+    fleet runner's report in the envelope, not from this host's build
+    manifest. The fake install has NO `.build-manifest` (and no simulator is
+    consulted) throughout; the envelopes are built by batch_fixtures.py."""
+
+    PDK = "ihp-sg13g2"
+    DECK = "sim/bench/klt/tb.body.spice"
+    VARIANTS = {  # defect -> needles the refusal must name
+        "digest_null": ("psp103.osdi", "lacks a valid sha256"),
+        "digest_malformed": ("psp103.osdi", "lacks a valid sha256"),
+        "digest_field_missing": ("no runner_osdi_preload",),
+        "digest_block_null": ("runner_osdi_preload is null",),
+        "digest_block_empty": ("runner_osdi_preload is empty",),
+        "digest_short": ("lacks mosvar.osdi",),
+        "digest_duplicate": ("duplicate file psp103.osdi",),
+        "join_disagrees": ("disagrees with the executing jobs",),
+        "join_null": ("psp103.osdi", "lacks a valid sha256"),
+        "job_without_id": ("without a job_id",),
+        "backend_local": ("not a resolved batch run",),
+        "backend_unresolved": ("not a resolved batch run",),
+        "engine_unknown": ("identified ngspice engine",),
+        "engine_banner_disagrees": ("banner reports", "expected ngspice-46"),
+        "staged_source_drift": ("staged from different bytes",),
+        "staged_unattested": ("worker models",),
+        "runner_models_differ": ("runner_model_inputs",),
+        "attach_mismatch": ("netlist_closure " + DECK, "this checkout's file hashes"),
+        "dut_mismatch": ("netlist_closure design/netlist/opamp_core.spice",),
+        "input_hash_mismatch": ("provenance.input.content_hash",),
+        "closure_not_repo": ("unsupported scope 'external'",),
+        "closure_escape": ("unusable path",),
+        "pdk_provenance_other": ("fetched:0.2.9",),
+        "no_netlist_closure": ("records neither a netlist nor a netlist closure",),
+    }
+    FLEET_VARIANTS = {
+        "member_digest_differs": ("differs from job",),
+        "member_field_missing": ("no runner_osdi_preload",),
+        "member_null": ("runner_osdi_preload is null",),
+        "fleet_empty": ("no executing batch job",),
+        "fleet_parent_only": ("without a job_id",),
+    }
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.tmp = Path(self._tmp.name)
+        self.root = self.tmp / "a"
+        self.inst = make_install(self.root)
+        (self.inst / ei.OSDI_MANIFEST_REL).unlink()  # a provisioned worker has none
+        self.repo = self.tmp / "repo"
+        (self.repo / "sim/bench/klt").mkdir(parents=True)
+        (self.repo / "design/netlist").mkdir(parents=True)
+        (self.repo / self.DECK).write_text("* body deck\n.include design/netlist/opamp_core.spice\n", encoding="utf-8")
+        (self.repo / "design/netlist/opamp_core.spice").write_text("* DUT\n", encoding="utf-8")
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def begin(self) -> dict:
+        return ei.capture_staged(self.root, self.PDK, PIN, RID)
+
+    def envelope(self, jobs=1, variant="") -> dict:
+        import batch_fixtures as F
+        env = F.build_envelope(self.root, self.repo, self.DECK, jobs=jobs)
+        F.mutate(env, variant)
+        return env
+
+    def finalize(self, env, before=None, record_id=RID):
+        return ei.finalize_batch(self.begin() if before is None else before, env, self.root, self.PDK, PIN, self.repo, record_id)
+
+    def refuses(self, env, *needles, before=None):
+        with self.assertRaises(ei.IdentityError) as cm:
+            self.finalize(env, before=before)
+        msg = str(cm.exception)
+        for n in needles:
+            self.assertIn(n, msg)
+        return msg
+
+    def test_begin_capture_needs_no_manifest_and_no_simulator(self):
+        side = self.begin()
+        self.assertEqual(side["schema"], ei.SCHEMA_RUNNER)
+        self.assertEqual(side["stage"], "begin")
+        self.assertEqual(side["record_id"], RID)
+        self.assertEqual(side["observed"], {"release_marker": "0.3.0"})
+        self.assertEqual(side["models"]["roots"], sorted(ei.DEFAULT_MODELS))
+        self.assertEqual({f["path"].rsplit("/", 1)[-1] for f in side["models"]["files"]},
+                         {"cornerMOSlv.lib", "mos.inc", "cornerCAP.lib", "cornerRES.lib", "resistors_mod.lib"})
+        self.assertEqual(side["models"]["unresolved"], [])
+        for absent in ("osdi", "identity_sha256"):
+            self.assertNotIn(absent, side)
+
+    def test_begin_capture_refuses_an_unresolved_include_and_a_foreign_marker(self):
+        (self.inst / ei.MODELS_SUBDIR / "sub/mos.inc").unlink()
+        with self.assertRaises(ei.IdentityError) as cm:
+            self.begin()
+        self.assertIn("unresolved", str(cm.exception))
+        (self.inst / ei.MODELS_SUBDIR / "sub/mos.inc").write_text("* mos tt\n", encoding="utf-8")
+        (self.inst / ".fetched-version").write_text("0.2.9\n", encoding="utf-8")
+        with self.assertRaises(ei.IdentityError) as cm:
+            self.begin()
+        self.assertIn("observed install release '0.2.9'", str(cm.exception))
+
+    def test_single_job_finalizes_to_a_schema_2_sidecar_that_verifies(self):
+        import batch_fixtures as F
+        side = self.finalize(self.envelope())
+        self.assertEqual(side["schema"], ei.SCHEMA_RUNNER)
+        self.assertEqual(side["observed"], {"release_marker": "0.3.0", "ngspice": "ngspice-47"})
+        self.assertEqual(side["osdi"]["source"], "runner")
+        self.assertEqual(side["osdi"]["digests"], F.OSDI)
+        self.assertEqual([j["job_id"] for j in side["osdi"]["jobs"]], ["klt-sim-000000000000"])
+        self.assertEqual(side["osdi"]["jobs"][0]["runner_klt_version"], F.RUNNER_KLT)
+        self.assertEqual(side["osdi"]["backend"], {"resolved": "batch", "source": "request", "requested": "batch"})
+        self.assertNotIn("manifest_sha256", side["osdi"])
+        self.assertEqual(side["models"], self.begin()["models"])  # the submitting host's closure, as captured
+        self.assertEqual(ei.verify(side, PIN, RID), [])
+        self.assertEqual(side["identity_sha256"], ei.identity_of(side["models"]["files"], side["osdi"]))
+
+    def test_fleet_finalizes_with_every_member_bound(self):
+        side = self.finalize(self.envelope(jobs=5))
+        self.assertEqual([j["job_id"] for j in side["osdi"]["jobs"]], [f"klt-sim-{i:012d}" for i in range(5)])
+        self.assertEqual(ei.verify(side, PIN, RID), [])
+        # the same closure and the same runner bytes: one identity, however the job was sharded
+        self.assertEqual(side["identity_sha256"], self.finalize(self.envelope())["identity_sha256"])
+
+    def test_identity_binds_the_digest_map_not_just_the_closure(self):
+        import batch_fixtures as F
+        other = self.envelope()
+        for job in F._members(other):  # another runner image: same models, other psp103 bytes
+            job["runner_osdi_preload"][0]["sha256"] = "a" * 64
+        other["environment"]["osdi_preload_runner_resolved"][0]["sha256"] = "a" * 64
+        a, b = self.finalize(self.envelope()), self.finalize(other)
+        self.assertEqual(a["models"], b["models"])
+        self.assertNotEqual(a["identity_sha256"], b["identity_sha256"])
+
+    def test_runner_ngspice_comes_from_the_envelope_and_is_judged_by_the_pin(self):
+        import batch_fixtures as F
+        env = self.envelope()
+        banner45 = F.BANNER.replace("ngspice-" + F.NGSPICE, "ngspice-45")
+        env["environment"]["engine_version"] = "45"
+        env["environment"]["engine_build"]["version_banner"] = banner45
+        env["environment"]["remote"]["worker_environment"]["simulator"]["version_banner"] = banner45
+        # the runner's ngspice is judged by the same sim/pdk.json floor as a local record's
+        self.refuses(env, "observed simulator 'ngspice-45'", "floor ngspice-46")
+
+    def test_committed_old_runner_envelope_is_refused_before_any_install_is_read(self):
+        # the November 1 output-swing record: runner klt 0.8.0, no digest block. No
+        # PDK is consulted -- the refusal is the envelope's alone.
+        import os
+        path = HERE.parent / "output-swing/klt/records/20261101-010941-b7a1a86.sim.json"
+        self.assertTrue(os.path.exists(path))
+        env = json.loads(path.read_text(encoding="utf-8"))
+        with self.assertRaises(ei.IdentityError) as cm:
+            ei.finalize_batch({"schema": ei.SCHEMA_RUNNER, "stage": "begin", "record_id": RID},
+                              env, self.tmp / "no-such-install", self.PDK, PIN, self.repo, RID)
+        self.assertIn("no runner_osdi_preload", str(cm.exception))
+
+    def test_each_envelope_defect_refuses_naming_it(self):
+        for variant, needles in self.VARIANTS.items():
+            with self.subTest(variant=variant):
+                self.refuses(self.envelope(variant=variant), *needles)
+        for variant, needles in self.FLEET_VARIANTS.items():
+            with self.subTest(variant=variant):
+                self.refuses(self.envelope(jobs=3, variant=variant), *needles)
+
+    def test_model_drift_since_the_begin_capture_refuses(self):
+        before = self.begin()
+        (self.inst / ei.MODELS_SUBDIR / "sub/mos.inc").write_text("* edited after submit\n", encoding="utf-8")
+        self.refuses(self.envelope(), "sub/mos.inc", "changed during the run", before=before)
+
+    def test_closure_growth_and_a_reverted_marker_are_drift(self):
+        before = self.begin()
+        (self.inst / ei.MODELS_SUBDIR / "cornerCAP.lib").write_text('.include "extra.inc"\n', encoding="utf-8")
+        (self.inst / ei.MODELS_SUBDIR / "extra.inc").write_text("* extra\n", encoding="utf-8")
+        self.refuses(self.envelope(), "added to the closure", "extra.inc", before=before)
+
+    def test_begin_capture_must_be_this_records_schema_2_begin(self):
+        env = self.envelope()
+        cases = (
+            ({"schema": ei.SCHEMA, "record_id": RID}, "schema-2 begin capture"),  # a local begin capture
+            ({"schema": ei.SCHEMA_RUNNER, "record_id": RID}, "schema-2 begin capture"),  # not a begin capture
+            ({"schema": ei.SCHEMA_RUNNER, "stage": "begin", "record_id": "20260202-000000-0000abc"}, "bound to record"),
+            ([], "schema-2 begin capture"),
+        )
+        for bad, needle in cases:
+            with self.subTest(bad=bad):
+                with self.assertRaises(ei.IdentityError) as cm:
+                    ei.finalize_batch(bad, env, self.root, self.PDK, PIN, self.repo, RID)
+                self.assertIn(needle, str(cm.exception))
+        with self.assertRaises(ei.IdentityError):
+            self.finalize([])
+
+    def test_sidecar_verification_refuses_tampering(self):
+        good = self.finalize(self.envelope())
+        import copy
+        bad = copy.deepcopy(good)
+        bad["osdi"]["digests"]["psp103.osdi"] = "0" * 64
+        self.assertTrue(any("tampered" in e for e in ei.verify(bad, PIN, RID)))
+        bad = copy.deepcopy(good)
+        del bad["osdi"]["digests"]["mosvar.osdi"]
+        self.assertTrue(any("lacks mosvar.osdi" in e for e in ei.verify(bad, PIN, RID)))
+        bad = copy.deepcopy(good)
+        bad["osdi"]["manifest_sha256"] = "f" * 64
+        self.assertTrue(any("build-manifest identity beside" in e for e in ei.verify(bad, PIN, RID)))
+        bad = copy.deepcopy(good)
+        bad["osdi"]["jobs"] = []
+        self.assertTrue(any("osdi.jobs" in e for e in ei.verify(bad, PIN, RID)))
+        bad = copy.deepcopy(good)
+        bad["osdi"]["source"] = "manifest"
+        self.assertTrue(any("no runner OSDI identity" in e for e in ei.verify(bad, PIN, RID)))
+        bad = copy.deepcopy(good)
+        bad["osdi"]["digests"]["psp103.osdi"] = None
+        self.assertTrue(any("is not a {name, sha256} pair" in e for e in ei.verify(bad, PIN, RID)))
+        bad = copy.deepcopy(good)
+        bad["observed"]["ngspice"] = "ngspice-45"
+        self.assertTrue(any("floor ngspice-46" in e for e in ei.verify(bad, PIN, RID)))
+        bad = copy.deepcopy(good)
+        bad["schema"] = "sg13g2-opamp/env-identity/3"
+        self.assertTrue(any("sidecar schema is" in e for e in ei.verify(bad, PIN, RID)))
+        bad = copy.deepcopy(good)
+        bad["identity_sha256"] = "0" * 64
+        self.assertTrue(any("tampered" in e for e in ei.verify(bad, PIN, RID)))
+
+    def test_every_committed_sidecar_still_verifies_under_its_own_schema(self):
+        # the four sidecars committed before #428: schema 1, build-manifest identity, unchanged
+        import glob
+        found = sorted(glob.glob(str(HERE.parent / "*" / "klt" / "records" / "*.env.json")))
+        self.assertEqual(len(found), 4, found)
+        for path in found:
+            with self.subTest(path=path):
+                side = json.loads(Path(path).read_text(encoding="utf-8"))
+                self.assertEqual(side["schema"], ei.SCHEMA)
+                self.assertEqual(ei.verify(side, PIN, side["record_id"]), [])
+
+    def test_both_schemas_report_the_shared_checks_identically_and_in_order(self):
+        """#640: one code path for the checks every sidecar is held to. The same
+        defects are applied to schema-1 sidecars (a fresh capture and the four
+        committed ones) and to schema-2 sidecars (single job and fleet); each
+        must report the same list, in the same order, differing only in the two
+        lines a schema owns: its OSDI identity rule and its identity digest."""
+        import glob
+        schema1 = [capture(self.tmp / "local")]
+        schema1 += [json.loads(Path(p).read_text(encoding="utf-8"))
+                    for p in sorted(glob.glob(str(HERE.parent / "*" / "klt" / "records" / "*.env.json")))]
+        schema2 = [self.finalize(self.envelope()), self.finalize(self.envelope(jobs=5))]
+        other = "20260202-000000-0000abc"
+        schema_owns = {
+            ei.SCHEMA: ["sidecar carries no OSDI build-manifest identity (osdi.manifest_sha256)",
+                        "identity_sha256 does not match the recorded model closure and OSDI manifest (tampered or corrupt)"],
+            ei.SCHEMA_RUNNER: ["sidecar carries no runner OSDI identity (osdi.source 'runner' with a non-empty osdi.digests map)",
+                               "identity_sha256 does not match the recorded model closure and runner OSDI digests (tampered or corrupt)"],
+        }
+        malformed = "sidecar is malformed: models.files must be a non-empty list of {path, sha256}"
+        relative = "sidecar model paths must be relative to the PDK install root (host paths cannot define identity)"
+        unresolved = "model closure has unresolved includes: ['missing.lib']"
+        source = f"incompatible: record was run against configured source 'elsewhere', sim/pdk.json now says {PIN['source']!r}"
+        release = f"incompatible: observed install release '0.2.9' is not the configured release {PIN['release_tag']!r}"
+        simulator = f"incompatible: observed simulator 'ngspice-45', floor ngspice-{PIN['osdi_toolchain']['ngspice_min_major']}"
+        bound, own_rules, digest, own_record = object(), object(), object(), object()
+
+        def escape(side):
+            side["models"]["files"][0]["path"] = "../" + side["models"]["files"][0]["path"]
+
+        def lose_includes(side):
+            side["models"]["unresolved"] = ["missing.lib"]
+
+        def dead_osdi(side):
+            if side["schema"] == ei.SCHEMA_RUNNER:
+                side["osdi"]["source"] = "manifest"
+            else:
+                side["osdi"]["manifest_sha256"] = None
+
+        def tamper(side):
+            side["identity_sha256"] = "0" * 64
+
+        def other_pin(side):
+            side["configured"]["source"] = "elsewhere"
+            side["observed"].update(release_marker="0.2.9", ngspice="ngspice-45")
+
+        cases = [
+            ("none", [], own_record, []),
+            ("a malformed file list, beside every other defect",
+             [escape, lose_includes, dead_osdi, tamper, other_pin, lambda d: d["models"].update(files=[])], other, [malformed]),
+            ("a file hash that is not a sha256", [lambda d: d["models"]["files"][0].update(sha256="nothex")], other, [malformed]),
+            ("a host path in the closure", [escape], own_record, [relative, digest]),
+            ("an unresolved include", [lose_includes], own_record, [unresolved]),
+            ("a sidecar bound to another record", [], other, [bound]),
+            ("an incompatible simulator", [lambda d: d["observed"].update(ngspice="ngspice-45")], own_record, [simulator]),
+            ("another source and release", [other_pin], own_record, [source, release, simulator]),
+            ("a dead OSDI identity", [dead_osdi], own_record, [own_rules]),
+            ("a tampered identity digest", [tamper], own_record, [digest]),
+            ("every shared defect at once", [lose_includes, other_pin], other, [unresolved, bound, source, release, simulator]),
+            ("every defect at once", [escape, lose_includes, dead_osdi, tamper, other_pin], other,
+             [relative, unresolved, own_rules, bound, source, release, simulator]),
+        ]
+        for side in schema1 + schema2:
+            for name, defects, asked, expected in cases:
+                with self.subTest(schema=side["schema"], record=side["record_id"], defect=name):
+                    bad = copy.deepcopy(side)
+                    for defect in defects:
+                        defect(bad)
+                    asked = side["record_id"] if asked is own_record else asked
+                    want = []
+                    for item in expected:
+                        if item is bound:
+                            item = f"sidecar is bound to record {side['record_id']!r}, not {asked!r}"
+                        elif item is own_rules:
+                            want += schema_owns[side["schema"]]
+                            continue
+                        elif item is digest:
+                            item = schema_owns[side["schema"]][1]
+                        want.append(item)
+                    self.assertEqual(ei.verify(bad, PIN, asked), want)
+
+    def test_cli_capture_staged_finalize_batch_and_verify_roundtrip(self):
+        import batch_fixtures as F
+        env_path, begin_path, out_path = self.tmp / "e.json", self.tmp / "b.json", self.tmp / "s.json"
+        env_path.write_text(json.dumps(F.build_envelope(self.root, self.repo, self.DECK)), encoding="utf-8")
+        common = ["--pdk-root", str(self.root), "--pdk", self.PDK, "--pin", str(HERE.parent / "pdk.json"), "--record-id", RID]
+        self.assertEqual(ei.main(["capture-staged", *common, "--out", str(begin_path)]), 0)
+        self.assertEqual(ei.main(["capture-staged", *common, "--out", str(begin_path)]), 1)  # never overwrites
+        def finalize_argv(out):
+            return ["finalize-batch", "--before", str(begin_path), "--envelope", str(env_path), *common,
+                    "--repo-root", str(self.repo), "--out", str(out)]
+        self.assertEqual(ei.main(finalize_argv(out_path)), 0)
+        self.assertEqual(ei.main(finalize_argv(out_path)), 1)  # append-only
+        self.assertEqual(ei.main(["verify", "--sidecar", str(out_path), "--pin", str(HERE.parent / "pdk.json"),
+                                  "--record-id", RID]), 0)
+        # a refused envelope writes nothing, even to a fresh path
+        bad = self.envelope(variant="digest_block_null")
+        env_path.write_text(json.dumps(bad), encoding="utf-8")
+        never = self.tmp / "never.json"
+        self.assertEqual(ei.main(finalize_argv(never)), 1)
+        self.assertFalse(never.exists())
 
 
 if __name__ == "__main__":

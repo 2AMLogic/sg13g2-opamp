@@ -2,16 +2,23 @@
 
   python3 -m unittest sim/post-layout/test_post_layout.py   (or run directly)
 """
+import hashlib
 import importlib.util
 import io
 import json
 import math
 import os
+import shutil
+import subprocess
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+REPO_ROOT = os.path.dirname(os.path.dirname(HERE))
+# Committed 45-corner envelopes of the same bench, replayed by the stub klt.
+KLT_RECORD = os.path.join(HERE, "..", "open-loop-ac", "klt", "records", "20261016-161057-8caa272")
+AC_SIM, OP_SIM = KLT_RECORD + ".ac.sim.json", KLT_RECORD + ".op.sim.json"
 
 
 def load(name):
@@ -104,12 +111,111 @@ class KltMeasure(unittest.TestCase):
             self.assertEqual(len(ac["corners"]["process"]) * len(ac["corners"]["temperature_c"])
                              * len(ac["corners"]["supply_v"]["vdd"]), 45)
 
+    @mock.patch.dict(os.environ, {"SG13G2_PEX_POINTS": ""})
+    def test_build_empty_points_keeps_full_grid(self):
+        with tempfile.TemporaryDirectory() as d:
+            dut = os.path.join(d, "flat.spice")
+            with open(dut, "w") as f:
+                f.write("* flat\nM1 a b c d x\n")
+            km.build(dut, d)
+            for name in ("openloop_ac.request.json", "openloop_op.request.json"):
+                with self.subTest(request=name), open(os.path.join(d, name)) as f:
+                    corners = json.load(f)["corners"]
+                    count = (len(corners["process"]) * len(corners["temperature_c"])
+                             * len(corners["supply_v"]["vdd"]))
+                    self.assertEqual(count, 45)
+
     def test_subckt_missing_pin_is_loud(self):
         with tempfile.TemporaryDirectory() as d:
             sub = os.path.join(d, "sub.spice")
             open(sub, "w").write(".SUBCKT opamp_core VDD VSS INN INP OUT\n.ENDS\n")
             with self.assertRaises(SystemExit):
                 km.build(sub, os.path.join(d, "s"))
+
+    def test_build_reports_a_path_independent_deck_digest_and_unchanged_files(self):
+        """klt's content_hash embeds the DUT path, so it differs per checkout;
+        deck_content_sha256 must not, and the written files must not change.
+        One DUT path carries regex metacharacters on purpose."""
+        subckt = ".SUBCKT opamp_core VDD VSS INN INP OUT IBIAS\nM1 a b c d x\n.ENDS\n"
+        reqs = ("openloop_ac.request.json", "openloop_op.request.json")
+        with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b, \
+                mock.patch.dict(os.environ):
+            os.environ.pop("SG13G2_PEX_POINTS", None)
+            os.environ.pop("KLT_PEX_SIM_BACKEND", None)
+            dut_a = os.path.join(a, "pex[1](v2).spice")
+            dut_b = os.path.join(b, "nested", "deeper", "pex.spice")
+            os.makedirs(os.path.dirname(dut_b))
+            for dut in (dut_a, dut_b):
+                open(dut, "w").write(subckt)
+            s_a = km.build(dut_a, os.path.join(a, "art"))
+            s_b = km.build(dut_b, os.path.join(b, "elsewhere", "art"))
+            for fname in reqs:
+                self.assertEqual(open(os.path.join(a, "art", fname), "rb").read(),
+                                 open(os.path.join(b, "elsewhere", "art", fname), "rb").read())
+            committed = json.load(open(os.path.join(km.KLT_DIR, "openloop_ac.request.json")))
+            committed.pop("_comment")
+            committed["netlist"] = "tb_openloop_ac.body.spice"
+            self.assertEqual(json.load(open(os.path.join(a, "art", reqs[0]))), committed)
+
+            self.assertEqual(set(s_a), {"netlist", "netlist_sha256", "deck_content_sha256",
+                                        "dut", "dut_sha256", "requests"})
+            self.assertEqual(s_a["requests"], [os.path.join(a, "art", f) for f in reqs])
+            self.assertEqual((s_a["netlist"], s_a["dut"]),
+                             (os.path.join(a, "art", "tb_openloop_ac.body.spice"), dut_a))
+            self.assertEqual(s_a["deck_content_sha256"], s_b["deck_content_sha256"])
+            self.assertNotEqual(s_a["netlist_sha256"], s_b["netlist_sha256"])
+            self.assertEqual(s_a["dut_sha256"], s_b["dut_sha256"])
+            body_a, body_b = open(s_a["netlist"]).read(), open(s_b["netlist"]).read()
+            for s, body in ((s_a, body_a), (s_b, body_b)):
+                self.assertIn(f'\n.include "{s["dut"]}"\nXdut vdd vss inn inp out ibias opamp_core\n',
+                              body)
+                self.assertEqual(s["netlist_sha256"],
+                                 hashlib.sha256(open(s["netlist"], "rb").read()).hexdigest())
+                self.assertEqual(s["dut_sha256"],
+                                 hashlib.sha256(open(s["dut"], "rb").read()).hexdigest())
+                self.assertEqual(s["deck_content_sha256"], km.deck_content_sha256(body, s["dut"]))
+                token = f'.include "<DUT:{s["dut_sha256"]}>"'
+                self.assertEqual(s["deck_content_sha256"], hashlib.sha256(
+                    body.replace(f'.include "{s["dut"]}"', token).encode()).hexdigest())
+            self.assertEqual(body_a.replace(f'.include "{dut_a}"', ".include DUT"),
+                             body_b.replace(f'.include "{dut_b}"', ".include DUT"))
+
+    def test_deck_content_sha256_covers_a_flat_dut_and_tracks_content(self):
+        flat = "* flat\nM1 a b c d x\n"
+        with tempfile.TemporaryDirectory() as d:
+            dut = os.path.join(d, "flat.spice")
+            open(dut, "w").write(flat)
+            s = km.build(dut, os.path.join(d, "art"))
+            body = open(s["netlist"]).read()
+            self.assertNotIn("Xdut", body)
+            self.assertEqual(s["deck_content_sha256"], km.deck_content_sha256(body, dut))
+            open(dut, "a").write("M2 a b c d x\n")
+            s_dut = km.build(dut, os.path.join(d, "art-dut"))
+            bench = tempfile.mkdtemp()
+            try:
+                shutil.copytree(km.KLT_DIR, bench, dirs_exist_ok=True)
+                path = os.path.join(bench, "tb_openloop_ac.body.spice")
+                text = open(path).read()
+                open(path, "w").write(text.replace("Cload out vss 2e-12", "Cload out vss 1e-12"))
+                saved = km.KLT_DIR
+                km.KLT_DIR = bench
+                try:
+                    s_bench = km.build(dut, os.path.join(d, "art-bench"))
+                finally:
+                    km.KLT_DIR = saved
+            finally:
+                shutil.rmtree(bench)
+        self.assertEqual(len({s["deck_content_sha256"], s_dut["deck_content_sha256"],
+                              s_bench["deck_content_sha256"]}), 3)
+
+    def test_deck_content_sha256_is_loud_without_exactly_one_dut_include(self):
+        with tempfile.TemporaryDirectory() as d:
+            dut = os.path.join(d, "dut.spice")
+            open(dut, "w").write("M1 a b c d x\n")
+            inc = f'.include "{dut}"'
+            for text in ("* no include\n", f"{inc}\n{inc}\n", f'.include "{dut}.bak"\n', f"  {inc}\n"):
+                with self.assertRaises(SystemExit, msg=text):
+                    km.deck_content_sha256(text, dut)
 
 
 def report(over=None):
@@ -137,6 +243,131 @@ class Bounds(unittest.TestCase):
         self.assertFalse(cb.grade(r)[0])
         r = report(); r["measurement"]["mode"] = "testbench"
         self.assertFalse(cb.grade(r)[0])
+
+
+# Issue #629: measure_openloop_ac.sh is driven end to end with a stub klt that
+# records each `klt sim` argv as one JSON line and prints the committed
+# 45-corner envelopes. STUB_KLT_REFUSE=ac|op makes that submission print an
+# error envelope and exit 87 (a refused batch submit); STUB_KLT_RC is the exit
+# status of every other submission.
+STUB_KLT = """#!/usr/bin/env python3
+import json, os, sys
+with open(os.environ["STUB_KLT_LOG"], "a", encoding="utf-8") as fh:
+    fh.write(json.dumps(sys.argv[1:]) + "\\n")
+kind = "ac" if "openloop_ac" in os.path.basename(sys.argv[2]) else "op"
+if kind == os.environ.get("STUB_KLT_REFUSE"):
+    sys.stdout.write(json.dumps({"error": {"code": "batch_no_capacity",
+                                           "message": "batch_no_capacity: BATCH_MAX_VCPU exhausted"}}))
+    sys.stderr.write("klt: submit refused: batch_no_capacity\\n")
+    sys.exit(87)
+with open(os.environ["STUB_KLT_" + kind.upper()], encoding="utf-8") as fh:
+    sys.stdout.write(fh.read())
+sys.exit(int(os.environ.get("STUB_KLT_RC", "0")))
+"""
+
+MEASURE_KEYS = ("KLT", "KLT_SIM_BACKEND", "KLT_CAPACITY_WAIT_S", "KLT_PEX_SIM_BACKEND",
+                "KLT_PEX_ARTIFACTS_DIR", "KLT_PEX_SIDE", "SG13G2_PEX_POINTS",
+                "KLT_MEASURE_EXPECTED_CORNERS")
+
+
+def measure(env=None, refuse=None, rc="0"):
+    """Run measure_openloop_ac.sh on a flat DUT with the stub klt; -> (process, [klt sim argv...])."""
+    with tempfile.TemporaryDirectory() as d:
+        stub = os.path.join(d, "klt")
+        with open(stub, "w") as f:
+            f.write(STUB_KLT)
+        os.chmod(stub, 0o755)
+        dut = os.path.join(d, "dut.spice")
+        with open(dut, "w") as f:
+            f.write("* flat\nM1 a b c d x\n")
+        log = os.path.join(d, "argv.jsonl")
+        clean = {k: v for k, v in os.environ.items() if k not in MEASURE_KEYS}
+        clean.update(KLT=stub, STUB_KLT_LOG=log, STUB_KLT_RC=rc, STUB_KLT_AC=AC_SIM,
+                     STUB_KLT_OP=OP_SIM, KLT_PEX_ARTIFACTS_DIR=os.path.join(d, "art"))
+        if refuse:
+            clean["STUB_KLT_REFUSE"] = refuse
+        clean.update(env or {})
+        r = subprocess.run(["bash", os.path.join(HERE, "measure_openloop_ac.sh"), dut],
+                           cwd=REPO_ROOT, env=clean, capture_output=True, text=True, check=False,
+                           timeout=120)
+        calls = []
+        if os.path.exists(log):
+            with open(log) as f:
+                calls = [json.loads(line) for line in f.read().splitlines() if line.strip()]
+    return r, calls
+
+
+def requests(calls):
+    return [os.path.basename(c[1]) for c in calls]
+
+
+def expected_document():
+    with mock.patch("sys.stderr", new_callable=io.StringIO):
+        buf = io.StringIO()
+        km.convert(AC_SIM, OP_SIM, buf)
+    return buf.getvalue()
+
+
+class MeasureScript(unittest.TestCase):
+    """The two `klt sim` submissions go through klt_run_request (issue #629):
+    a new batch submission carries the shared capacity wait (issue #484) and
+    the helper's 0/3 exit gate; the stdout document and the hard failure on a
+    refused submit are unchanged."""
+
+    def assert_document(self, r, calls, wait):
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(requests(calls), ["openloop_ac.request.json", "openloop_op.request.json"])
+        for c in calls:
+            self.assertEqual(c[0], "sim", c)
+            self.assertEqual(c.count("--wait-for-capacity"), 0 if wait is None else 1, c)
+            if wait is not None:
+                self.assertEqual(c[c.index("--wait-for-capacity") + 1], wait, c)
+            self.assertEqual(c[-2:], ["--format", "json"], c)
+        self.assertEqual(r.stdout, expected_document())
+
+    def test_batch_submissions_wait_600s_each_and_the_document_is_unchanged(self):
+        r, calls = measure()
+        self.assert_document(r, calls, "600")
+        doc = json.loads(r.stdout)
+        self.assertEqual(len(doc["corners"]), 45)
+        self.assertEqual(doc["corners"][0]["corner_id"], "mos_ff/1.08V/-40C")
+        row = next(c for c in doc["corners"] if c["corner_id"] == "mos_tt/1.20V/27C")
+        self.assertEqual([m["name"] for m in row["measurements"]], ["av0_db", "gbw_hz", "pm_deg", "iq_a"])
+        got = {m["name"]: m["value"] for m in row["measurements"]}
+        with open(AC_SIM) as f:
+            raw = next(c for c in json.load(f)["corners"]
+                       if (c["process"], c["supply_v"]["vdd"], c["temperature_c"]) == ("mos_tt", 1.2, 27))
+        v = {m["name"]: m["value"] for m in raw["measurements"]}
+        self.assertEqual((got["av0_db"], got["gbw_hz"]), (v["av0_db"], v["gbw_hz"]))
+        self.assertAlmostEqual(got["pm_deg"], 180.0 + math.degrees(v["phase_at_ugf_rad"]))
+
+    def test_local_backends_send_no_batch_only_flag(self):
+        for backend in ("local", "local-parallel"):
+            with self.subTest(KLT_PEX_SIM_BACKEND=backend):
+                r, calls = measure({"KLT_PEX_SIM_BACKEND": backend})
+                self.assert_document(r, calls, None)
+
+    def test_capacity_wait_override_is_forwarded_including_zero(self):
+        r, calls = measure({"KLT_CAPACITY_WAIT_S": "0"})
+        self.assert_document(r, calls, "0")
+
+    def test_limit_failure_exit_3_is_still_gradable(self):
+        r, calls = measure(rc="3")
+        self.assert_document(r, calls, "600")
+
+    def test_refused_ac_submit_exits_1_with_no_stdout_and_no_op_submission(self):
+        r, calls = measure(refuse="ac")
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual(r.stdout, "")
+        self.assertEqual(requests(calls), ["openloop_ac.request.json"])
+        self.assertIn("  error: batch_no_capacity: BATCH_MAX_VCPU exhausted", r.stderr)
+
+    def test_refused_op_submit_exits_1_with_no_stdout(self):
+        r, calls = measure(refuse="op")
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual(r.stdout, "")
+        self.assertEqual(requests(calls), ["openloop_ac.request.json", "openloop_op.request.json"])
+        self.assertIn("  error: batch_no_capacity: BATCH_MAX_VCPU exhausted", r.stderr)
 
 
 if __name__ == "__main__":

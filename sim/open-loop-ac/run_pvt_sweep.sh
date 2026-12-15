@@ -79,6 +79,7 @@ total=0
 passed=0
 op_fail_points=()
 sim_fail_points=()
+declare -A op_fields
 
 for corner in "${CORNERS[@]}"; do
   for temp in "${TEMPS[@]}"; do
@@ -103,39 +104,32 @@ for corner in "${CORNERS[@]}"; do
         continue
       fi
 
-      vout="$(grep '^OP_VOUT ' "${log}" | awk '{print $2}')"
-      vd1="$(grep '^OP_VD1 ' "${log}" | awk '{print $2}')"
-      vd2="$(grep '^OP_VD2 ' "${log}" | awk '{print $2}')"
-      vtail="$(grep '^OP_VTAIL ' "${log}" | awk '{print $2}')"
-      vibias="$(grep '^OP_VIBIAS ' "${log}" | awk '{print $2}')"
-      ivdd="$(grep '^OP_IVDD ' "${log}" | awk '{print $2}')"
-
-      if [[ -z "${vout}" || -z "${vd1}" || -z "${vd2}" || -z "${vtail}" || -z "${ivdd}" ]]; then
+      # One scan of the log for every OP_* field this bench records (the
+      # shared reader, issue #471): a marker missing from a point's log
+      # reports through the status and lands here, in the per-point failure
+      # accounting, instead of exiting the sweep under set -e.
+      if ! sg13g2_read_log_fields op_fields "${log}" OP_VOUT OP_VD1 OP_VD2 OP_VTAIL OP_VIBIAS OP_IVDD; then
         echo "run_pvt_sweep.sh: SIM FAILED ${point_id} -- missing OP_* line(s), see ${log}" >&2
         sim_fail_points+=("${point_id}")
         continue
       fi
+      vout="${op_fields[OP_VOUT]}"
+      vd1="${op_fields[OP_VD1]}"
+      vd2="${op_fields[OP_VD2]}"
+      vtail="${op_fields[OP_VTAIL]}"
+      vibias="${op_fields[OP_VIBIAS]}"
+      ivdd="${op_fields[OP_IVDD]}"
 
       # --- Per-point DC sanity check (issue #9 Test Plan "Edge cases"):
       # output within 15% of VDD of mid-rail, and no internal node fully
       # railed to a supply -- a non-regulating point must not read as a
-      # plausible margin. See README.md "Per-point sanity checks" for the
-      # exact rule and its honest scope (a necessary, not sufficient,
-      # saturation proxy -- this OSDI/PSP103 build exposes no per-device
-      # queryable operating-point parameters, same limitation
-      # sim/gm-id-characterization/README.md documents).
-      op_pass="$(python3 -c "
-vdd=${vdd}; vcm=${vcm}
-vout=${vout}; vd1=${vd1}; vd2=${vd2}; vtail=${vtail}
-tol=0.15*vdd
-rail_lo=0.02*vdd
-rail_hi=vdd-0.02*vdd
-ok = (abs(vout-vcm) <= tol)
-for node in (vd1, vd2, vtail, vout):
-    if not (rail_lo <= node <= rail_hi):
-        ok = False
-print('1' if ok else '0')
-")"
+      # plausible margin. The rule lives once in sim/preflight.sh
+      # (sg13g2_op_sanity), shared with the sibling benches; see README.md
+      # "Per-point sanity checks" for the exact rule and its honest scope
+      # (a necessary, not sufficient, saturation proxy -- this OSDI/PSP103
+      # build exposes no per-device queryable operating-point parameters,
+      # same limitation sim/gm-id-characterization/README.md documents).
+      op_pass="$(sg13g2_op_sanity "${vdd}" "${vcm}" "${vout}" "${vd1}" "${vd2}" "${vtail}")"
 
       # --- AC post-processing: Av0 (at the lowest swept frequency, 1 Hz --
       # see testbench header for why the L=1e18H loop-break choice keeps
@@ -243,20 +237,12 @@ if [[ "${n_rows}" -ne "${expected}" ]]; then
 fi
 
 # --- Worst-corner summary (per metric) for the record's README-style table.
-WORST="$(python3 - "${CSV_OUT}" <<'PYEOF'
+WORST="$(PYTHONPATH="${SIM_DIR}/tools" python3 - "${CSV_OUT}" <<'PYEOF'
 import csv, sys
 
+from csv_summary import numeric
+
 rows = list(csv.DictReader(open(sys.argv[1])))
-def numeric(rows, key):
-    out = []
-    for r in rows:
-        try:
-            v = float(r[key])
-        except ValueError:
-            continue
-        if v == v:  # not NaN
-            out.append((v, r))
-    return out
 
 av0 = numeric(rows, "av0_db")
 gbw = numeric(rows, "gbw_hz")

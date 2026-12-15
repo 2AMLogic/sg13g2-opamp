@@ -17,8 +17,10 @@ same job's klt install (`.github/workflows/signoff.yml`).
 
   python3 signoff/check_signoff.py              # offline checks only
   python3 signoff/check_signoff.py --run-klt    # + re-grade with klt, compare
+  python3 signoff/check_signoff.py --print-klt-command    # klt launcher only
 
-Exit codes: 0 pass, 1 a check failed.
+Exit codes: 0 pass, 1 a check failed (or, with --print-klt-command, 1 when the
+launcher cannot be assembled, with the setup message on stderr).
 """
 
 from __future__ import annotations
@@ -28,6 +30,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -445,24 +448,36 @@ def check_lvs_reference(manifest_evidence: dict, failures: Failures) -> None:
             print(f"  ok  evidence[{label}] LVS match is against current {rel(ref_path)}")
 
 
-def latest_report(failures: Failures) -> Path | None:
-    if not REPORTS_DIR.is_dir():
-        failures.add(f"no report directory at {rel(REPORTS_DIR)}")
-        return None
-    reports = sorted(p for p in REPORTS_DIR.glob("*.signoff.json"))
+def newest_record(reports_dir: Path) -> tuple[Path | None, list[str]]:
+    """Which committed record is the verdict of record, and any problems.
+
+    The one "newest *.signoff.json under a reports directory" selector: glob,
+    lexicographic sort, record-id screening, last wins. latest_report feeds
+    the problems into its Failures; sync_integrator.py imports this helper so
+    both entry points pick -- and refuse -- the same record.
+    """
+    if not reports_dir.is_dir():
+        return None, [f"no report directory at {rel(reports_dir)}"]
+    reports = sorted(p for p in reports_dir.glob("*.signoff.json"))
     if not reports:
-        failures.add(
-            f"{rel(REPORTS_DIR)} holds no *.signoff.json record -- the manifest's "
+        return None, [
+            f"{rel(reports_dir)} holds no *.signoff.json record -- the manifest's "
             "verdict of record is missing"
-        )
-        return None
-    for report in reports:
-        if not RECORD_ID_RE.match(report.name):
-            failures.add(
-                f"report {report.name} does not use the "
-                "<YYYYMMDD>-<HHMMSS>-<short-sha>.signoff.json record id"
-            )
-    return reports[-1]
+        ]
+    problems = [
+        f"report {report.name} does not use the "
+        "<YYYYMMDD>-<HHMMSS>-<short-sha>.signoff.json record id"
+        for report in reports
+        if not RECORD_ID_RE.match(report.name)
+    ]
+    return reports[-1], problems
+
+
+def latest_report(failures: Failures) -> Path | None:
+    path, problems = newest_record(REPORTS_DIR)
+    for problem in problems:
+        failures.add(problem)
+    return path
 
 
 def check_report(report_doc, manifest, manifest_evidence: dict, failures: Failures) -> None:
@@ -785,7 +800,22 @@ def main(argv: list[str]) -> int:
         help="also re-run `klt signoff --manifest` and diff it against the "
         "committed report (needs klt, or uvx + network)",
     )
+    parser.add_argument(
+        "--print-klt-command",
+        action="store_true",
+        help="print the shell-quoted `klt` launcher that --run-klt would run "
+        "(signoff/regenerate.sh reads it this way) and exit without checking; "
+        "exit 1 with the setup message when it cannot be assembled",
+    )
     args = parser.parse_args(argv)
+
+    if args.print_klt_command:
+        try:
+            print(shlex.join(klt_command()))
+        except KltSetupError as exc:
+            print(exc, file=sys.stderr)
+            return 1
+        return 0
 
     failures = Failures()
 

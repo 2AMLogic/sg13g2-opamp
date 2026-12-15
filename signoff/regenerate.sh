@@ -5,11 +5,11 @@
 #   bash signoff/regenerate.sh            # write signoff/reports/<record-id>.signoff.json
 #   bash signoff/regenerate.sh --dry-run  # print the text report, write nothing
 #
-# Runs `klt signoff --manifest signoff/block-manifest.json` at the revision
-# pinned in signoff/klt-pin.txt -- via `uvx`, in a throwaway environment, so
-# whatever `klt` happens to be on PATH is irrelevant and the graded checklist
-# is the pinned one. Needs network on first run (uvx caches afterwards); needs
-# no PDK, no ngspice and no klayout install of its own.
+# Runs `klt signoff --manifest signoff/block-manifest.json` through the klt
+# launcher signoff/check_signoff.py selects (`--print-klt-command`): by default
+# the revision pinned in signoff/klt-pin.txt via `uvx`, so a `klt` on PATH never
+# grades; KLT_SIGNOFF_CMD overrides it. Needs network on first run (uvx caches
+# afterwards); needs no PDK, no ngspice and no klayout install of its own.
 #
 # Records are append-only evidence, exactly like sim/*/records: this script
 # adds a file, never rewrites one. The record id is
@@ -35,19 +35,8 @@ for arg in "$@"; do
   esac
 done
 
-PIN="$(grep -v '^[[:space:]]*#' signoff/klt-pin.txt | grep -v '^[[:space:]]*$' | head -1)"
-if [ -z "${PIN}" ]; then
-  echo "signoff/klt-pin.txt names no revision" >&2
-  exit 1
-fi
-
-if ! command -v uvx >/dev/null 2>&1; then
-  echo "uvx not found -- install uv (https://docs.astral.sh/uv/) or set" >&2
-  echo "KLT_SIGNOFF_CMD and run signoff/check_signoff.py --run-klt directly" >&2
-  exit 1
-fi
-
-KLT=(uvx --from "git+https://github.com/2AMLogic/klayout-tools@${PIN}" klt)
+KLT_CMD="$(python3 signoff/check_signoff.py --print-klt-command)" || exit 1
+read -r -a KLT <<<"${KLT_CMD}"
 
 # `klt signoff --manifest` exits 3 when the block is not yet T1 (at least one
 # item `unmet`) and 0 only at full T1 -- both mean "the report rendered".
@@ -63,7 +52,7 @@ run_klt() {
   fi
 }
 
-echo "== klt signoff (klayout-tools @ ${PIN:0:12}) =="
+echo "== klt signoff (${KLT_CMD}) =="
 run_klt signoff --manifest signoff/block-manifest.json
 
 if [ "${DRY_RUN}" -eq 1 ]; then

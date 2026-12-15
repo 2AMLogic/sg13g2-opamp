@@ -86,12 +86,15 @@ KLT_RECORD_EXTS=(.ac.sim.json .op.sim.json .compare.json)
 # bench keeps its existing behaviour -- no capture, no sidecar.
 KLT_IDENTITY=0
 klt_begin_record openloop
-BACKEND_ARGS=()
-[[ -n "${OPENLOOP_KLT_BACKEND:-}" ]] && BACKEND_ARGS=(--backend "${OPENLOOP_KLT_BACKEND}")
 
 for kind in ac op; do
-  klt_run_request "${SCRIPT_DIR}/openloop_${kind}.request.json" \
-    "${SCRATCH}/${kind}.sim.json" "${SCRATCH}/${kind}.stderr" "${BACKEND_ARGS[@]}"
+  # Bash 3.2 (the stock macOS /bin/bash) treats the expansion of an empty
+  # array as an unbound variable under `set -u` (#664): the argument list is
+  # born populated and only appended to, never expanded empty.
+  run_argv=("${SCRIPT_DIR}/openloop_${kind}.request.json"
+    "${SCRATCH}/${kind}.sim.json" "${SCRATCH}/${kind}.stderr")
+  [[ -n "${OPENLOOP_KLT_BACKEND:-}" ]] && run_argv+=(--backend "${OPENLOOP_KLT_BACKEND}")
+  klt_run_request "${run_argv[@]}"
   klt_validate_envelope "${SCRATCH}/${kind}.sim.json" --kind "${kind}"
 done
 klt_require_complete

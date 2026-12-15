@@ -26,7 +26,11 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+# compare.py imports the shared envelope core from sim/tools (issue #142).
+sys.path.insert(0, os.path.normpath(os.path.join(HERE, "..", "..", "tools")))
 import compare as C  # noqa: E402
+import envelope_control_mixin as M  # noqa: E402
+import envelope_fixtures as F  # noqa: E402
 
 BENCH = os.path.dirname(HERE)
 HARNESS_ID = "20260910-221601-22feaba"
@@ -45,8 +49,7 @@ def _write(path, text):
 
 
 def _harness_rows():
-    with open(HARNESS_CSV, newline="") as f:
-        return list(csv.DictReader(f))
+    return F.harness_rows(HARNESS_CSV)
 
 
 REQUEST_AC = os.path.join(HERE, "openloop_ac.request.json")
@@ -72,50 +75,42 @@ def _wrap_rad(phi):
     return w - math.pi
 
 
+def _vals_ac(r, bias):
+    """This bench's AC measurement dict for one harness row."""
+    k = C.make_key(r["corner"], r["temp_c"], r["vdd_v"])
+    return {
+        "av0_db": float(r["av0_db"]),
+        "gbw_hz": float(r["gbw_hz"]) * (1 + bias[k]),
+        "phase_at_ugf_rad": math.radians(float(r["pm_deg"]) - 180.0),
+    }
+
+
+def _vals_op(r):
+    """This bench's OP measurement dict for one harness row."""
+    vdd = float(r["vdd_v"])
+    vout, vd1, vd2, vtail = (float(r[c]) for c in ("vout_dc_v", "vd1_dc_v", "vd2_dc_v", "vtail_dc_v"))
+    return {
+        "ivdd_total_a": float(r["ivdd_total_a"]),
+        "vout_dc_v": vout,
+        "vd1_dc_v": vd1,
+        "vd2_dc_v": vd2,
+        "vtail_dc_v": vtail,
+        "vibias_dc_v": float(r["vibias_dc_v"]),
+        "op_vcm_frac": 0.5,
+        "op_vout_offset_frac": abs(vout - vdd / 2) / vdd,
+        "op_vout_rail_frac": vout / vdd,
+        "op_vd1_rail_frac": vd1 / vdd,
+        "op_vd2_rail_frac": vd2 / vdd,
+        "op_vtail_rail_frac": vtail / vdd,
+    }
+
+
 def _envelope(kind, rows, bias):
     """A synthetic klt-sim-shaped envelope carrying the harness's own numbers."""
-    corners = []
-    for r in rows:
-        k = C.make_key(r["corner"], r["temp_c"], r["vdd_v"])
-        vdd = float(r["vdd_v"])
-        if kind == "ac":
-            vals = [
-                ("av0_db", float(r["av0_db"]), "min", 37.8),
-                ("gbw_hz", float(r["gbw_hz"]) * (1 + bias[k]), "min", 4.74e6),
-                ("phase_at_ugf_rad", math.radians(float(r["pm_deg"]) - 180.0), "range",
-                 (PHASE_MIN_RAD, 0.0)),
-            ]
-        else:
-            vout, vd1, vd2, vtail = (float(r[c]) for c in ("vout_dc_v", "vd1_dc_v", "vd2_dc_v", "vtail_dc_v"))
-            vals = [
-                ("ivdd_total_a", float(r["ivdd_total_a"]), "max", 119.7e-6),
-                ("vout_dc_v", vout, None, None),
-                ("vd1_dc_v", vd1, None, None),
-                ("vd2_dc_v", vd2, None, None),
-                ("vtail_dc_v", vtail, None, None),
-                ("vibias_dc_v", float(r["vibias_dc_v"]), None, None),
-                ("op_vcm_frac", 0.5, None, None),
-                ("op_vout_offset_frac", abs(vout - vdd / 2) / vdd, "max", 0.15),
-                ("op_vout_rail_frac", vout / vdd, None, None),
-                ("op_vd1_rail_frac", vd1 / vdd, None, None),
-                ("op_vd2_rail_frac", vd2 / vdd, None, None),
-                ("op_vtail_rail_frac", vtail / vdd, None, None),
-            ]
-        ms = [{"name": n, "value": v, "status": _status(v, kd, b)} for n, v, kd, b in vals]
-        st = "fail" if any(m["status"] == "fail" for m in ms) else "pass"
-        corners.append({
-            "corner_id": f"{k[0]}/vdd={vdd:.3f}_vinp={vdd / 2:.3f}V/{k[1]}C",
-            "process": k[0], "temperature_c": k[1],
-            "supply_v": {"vdd": vdd, "vinp": vdd / 2},
-            "status": st, "measurements": ms,
-        })
-    return {
-        "schema_version": 3,
-        "status": "fail" if any(c["status"] == "fail" for c in corners) else "pass",
-        "corner_count": len(corners),
-        "coverage": {"nothing_checked": False, "skipped": []},
-        "corners": corners,
-    }
+    if kind == "ac":
+        return F.build_envelope(rows, lambda r: _vals_ac(r, bias), C.make_key,
+                                F.request_limits(REQUEST_AC))
+    return F.build_envelope(rows, _vals_op, C.make_key, F.request_limits(REQUEST_OP))
 
 
 class Base(unittest.TestCase):
@@ -130,12 +125,18 @@ class Base(unittest.TestCase):
         return _envelope("ac", self.rows, self.bias), _envelope("op", self.rows, self.bias)
 
     def run_compare(self, ac_env, op_env, harness=None):
-        ac = C.index_envelope(ac_env, "ac")
-        op = C.index_envelope(op_env, "op")
+        ac = C.index_envelope(ac_env, kind="ac")
+        op = C.index_envelope(op_env, kind="op")
         return C.compare(ac, op, harness or self.harness, self.bias, ac_env, op_env)
 
 
-class TestHarnessInputs(Base):
+class TestHarnessInputs(M.HarnessCsvControlMixin, Base):
+    harness_csv = HARNESS_CSV
+    nonfinite_col = "av0_db"
+
+    def load_csv(self, path):
+        return C.load_harness_csv(path)
+
     def test_committed_record_is_the_full_grid(self):
         self.assertEqual(sorted(self.harness), sorted(C.expected_keys()))
         self.assertEqual(len(self.harness), 45)
@@ -161,50 +162,6 @@ class TestHarnessInputs(Base):
             frac = db[i - 1] / (db[i - 1] - db[i])
             g = 10 ** (math.log10(fr[i - 1]) + frac * (math.log10(fr[i]) - math.log10(fr[i - 1])))
             self.assertAlmostEqual(g / self.harness[k]["gbw_hz"], 1.0, delta=1e-5, msg=C.key_str(k))
-
-    def test_duplicate_harness_row_rejected(self):
-        with tempfile.TemporaryDirectory() as d:
-            p = os.path.join(d, "dup.csv")
-            lines = _read(HARNESS_CSV).splitlines()
-            _write(p, "\n".join(lines + [lines[5]]) + "\n")
-            with self.assertRaisesRegex(C.InputError, r"duplicate row"):
-                C.load_harness_csv(p)
-
-    def test_nonfinite_harness_value_rejected(self):
-        with tempfile.TemporaryDirectory() as d:
-            p = os.path.join(d, "nan.csv")
-            rows = copy.deepcopy(self.rows)
-            rows[3]["av0_db"] = "nan"
-            with open(p, "w", newline="") as f:
-                w = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
-                w.writeheader()
-                w.writerows(rows)
-            with self.assertRaisesRegex(C.InputError, rf"{rows[3]['point_id']}: harness CSV av0_db"):
-                C.load_harness_csv(p)
-
-    def test_short_or_malformed_row_is_input_error(self):
-        """A truncated row or an unparsable temp_c is exit-2 material (an
-        InputError), never a raw KeyError/ValueError/TypeError (issue #286)."""
-        lines = _read(HARNESS_CSV).splitlines()
-        short = lines[0] + "\n" + lines[1].split(",")[0] + "\n" + "\n".join(lines[2:]) + "\n"
-        cells = lines[1].split(",")
-        cells[lines[0].split(",").index("temp_c")] = "hot"
-        malformed = "\n".join([lines[0], ",".join(cells)] + lines[2:]) + "\n"
-        for text in (short, malformed):
-            with tempfile.TemporaryDirectory() as d:
-                p = os.path.join(d, "h.csv")
-                _write(p, text)
-                with self.assertRaisesRegex(C.InputError, "unparsable row"):
-                    C.load_harness_csv(p)
-
-    def test_missing_harness_row_rejected(self):
-        with tempfile.TemporaryDirectory() as d:
-            p = os.path.join(d, "short.csv")
-            lines = _read(HARNESS_CSV).splitlines()
-            dropped = lines.pop(10).split(",")[0]
-            _write(p, "\n".join(lines) + "\n")
-            with self.assertRaisesRegex(C.InputError, rf"{dropped}: missing from harness CSV"):
-                C.load_harness_csv(p)
 
 
 class TestBaselineControl(Base):
@@ -236,93 +193,27 @@ class TestBaselineControl(Base):
         self.assertEqual(rep["points"], base["points"])
 
 
-class TestEnvelopeNegativeControls(Base):
-    def test_missing_corner(self):
-        ac, _ = self.envs()
-        gone = ac["corners"].pop(7)
-        ac["corner_count"] = len(ac["corners"])
-        with self.assertRaisesRegex(C.InputError, rf"{gone['process']}_{gone['temperature_c']}C_.*missing from"):
-            C.index_envelope(ac, "ac")
+class TestEnvelopeNegativeControls(M.EnvelopeControlMixin, Base):
+    """The shared gate's thirteen generic envelope refusals
+    (envelope_control_mixin), each run through this bench's own comparator
+    gate. The controls deliberately alternate between the two envelope
+    kinds, as before: the OP_CONTROLS below tamper the OP envelope, the
+    rest the AC one."""
 
-    def test_duplicate_corner(self):
-        _, op = self.envs()
-        op["corners"].append(copy.deepcopy(op["corners"][4]))
-        op["corner_count"] = len(op["corners"])
-        with self.assertRaisesRegex(C.InputError, r"duplicate corner"):
-            C.index_envelope(op, "op")
+    WORST = ("mos_tt", 27, 1.2)
+    null_meas = "gbw_hz"
+    nonfinite_meas = "ivdd_total_a"
+    absent_meas = "op_vd2_rail_frac"
+    OP_CONTROLS = frozenset({
+        "test_duplicate_corner", "test_nonfinite_measurement", "test_absent_measurement",
+        "test_nothing_checked", "test_skipped_coverage",
+    })
 
-    def test_extra_off_grid_corner(self):
-        ac, _ = self.envs()
-        extra = copy.deepcopy(ac["corners"][0])
-        extra["temperature_c"] = 85
-        ac["corners"].append(extra)
-        ac["corner_count"] = len(ac["corners"])
-        with self.assertRaisesRegex(C.InputError, r"mos_tt_85C_1.08V: not a point of the ratified grid"):
-            C.index_envelope(ac, "ac")
-
-    def test_corner_count_mismatch(self):
-        ac, _ = self.envs()
-        ac["corner_count"] = 44
-        with self.assertRaisesRegex(C.InputError, r"corner_count 44"):
-            C.index_envelope(ac, "ac")
-
-    def test_null_measurement(self):
-        ac, _ = self.envs()
-        ac["corners"][12]["measurements"][1]["value"] = None
-        pid = C.key_str(C.make_key(ac["corners"][12]["process"], ac["corners"][12]["temperature_c"],
-                                   ac["corners"][12]["supply_v"]["vdd"]))
-        with self.assertRaisesRegex(C.InputError, rf"{pid}: measurement gbw_hz value None"):
-            C.index_envelope(ac, "ac")
-
-    def test_nonfinite_measurement(self):
-        _, op = self.envs()
-        op["corners"][30]["measurements"][0]["value"] = float("inf")
-        with self.assertRaisesRegex(C.InputError, r"measurement ivdd_total_a value inf"):
-            C.index_envelope(op, "op")
-
-    def test_absent_measurement(self):
-        _, op = self.envs()
-        op["corners"][2]["measurements"] = [m for m in op["corners"][2]["measurements"]
-                                            if m["name"] != "op_vd2_rail_frac"]
-        with self.assertRaisesRegex(C.InputError, r"measurement op_vd2_rail_frac missing"):
-            C.index_envelope(op, "op")
-
-    def test_vcm_not_half_vdd(self):
-        ac, _ = self.envs()
-        ac["corners"][20]["supply_v"]["vinp"] = 0.6
-        ac["corners"][20]["supply_v"]["vdd"] = 1.32
-        with self.assertRaisesRegex(C.InputError, r"vinp 0.6 != vdd/2"):
-            C.index_envelope(ac, "ac")
-
-    def test_errored_corner_is_not_evidence(self):
-        ac, _ = self.envs()
-        ac["corners"][0]["status"] = "error"
-        with self.assertRaisesRegex(C.InputError, r"mos_tt_-40C_1.08V: corner status 'error'"):
-            C.index_envelope(ac, "ac")
-
-    def test_inconclusive_run_is_not_evidence(self):
-        ac, _ = self.envs()
-        ac["status"] = "inconclusive"
-        with self.assertRaisesRegex(C.InputError, r"aggregate status 'inconclusive'"):
-            C.index_envelope(ac, "ac")
-
-    def test_nothing_checked(self):
-        _, op = self.envs()
-        op["coverage"]["nothing_checked"] = True
-        with self.assertRaisesRegex(C.InputError, r"nothing_checked"):
-            C.index_envelope(op, "op")
-
-    def test_skipped_coverage(self):
-        _, op = self.envs()
-        op["coverage"]["skipped"] = [{"id": "limit:x", "reason": "unavailable_measurement"}]
-        with self.assertRaisesRegex(C.InputError, r"coverage.skipped is non-empty"):
-            C.index_envelope(op, "op")
-
-    def test_klt_error_envelope(self):
-        with self.assertRaisesRegex(C.InputError, r"klt error envelope"):
-            C.index_envelope({"schema_version": 1, "error": {"command": "sim", "message": "x"}}, "ac")
-
-
+    def control(self, name):
+        ac, op = self.envs()
+        if name in self.OP_CONTROLS:
+            return op, lambda e: C.index_envelope(e, kind="op")
+        return ac, lambda e: C.index_envelope(e, kind="ac")
 class TestComparisonNegativeControls(Base):
     def _perturb(self, env, idx, name, fn):
         for m in env["corners"][idx]["measurements"]:
@@ -547,7 +438,9 @@ class TestCli(Base):
             args = ["compare", "--ac", pa, "--op", po, "--harness-csv", pb, "--json-out", pj]
             rc = C.main(args)
             rep = json.loads(_read(pj))
-            self.assertEqual(rep["inputs"]["harness_ac_dir"]["path"], None)
+            # run_cli skips an optional input that was not given, so the key is
+            # absent rather than carrying a null path (issue #357).
+            self.assertNotIn("harness_ac_dir", rep["inputs"])
             self.assertNotIn("method_bias", rep["points"][0]["metrics"]["gbw_hz"])
             self.assertNotIn("vout_dc_v", rep["points"][0]["metrics"])
             self.assertEqual(rc, 0 if rep["status"] == "agree" else 1)

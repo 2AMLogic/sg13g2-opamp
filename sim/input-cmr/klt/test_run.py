@@ -1,0 +1,421 @@
+#!/usr/bin/env python3
+"""Offline controls for klt/run.sh, the input-cmr `klt sim` runner (issue #652).
+
+    python3 -m unittest discover -s sim/input-cmr/klt -p 'test_*.py'
+
+The real run.sh is driven in a throwaway repo tree with no PDK, OSDI build,
+ngspice or klt binary: the request files, comparator and shared wrappers are
+the checked-out files, `klt` and sim/preflight.sh are stubs, and the synthetic
+envelopes are test_compare's (built from the committed harness record, so the
+comparison joins and agrees, as a real in-tolerance run would). Two views:
+
+* Pipeline  -- with the real sim/tools/klt_run_common.sh: exit codes, the one
+               `klt sim` call, what lands in records/ and the comparison's
+               provenance, for the nominal point and for the batch grid.
+* CallOrder -- with the shared helpers stubbed to a log: the sequence run.sh
+               gives them and the arguments of each call. Nothing in that
+               view needs Bash 4, so the same cases also run under a Bash 3.2
+               binary when SIM_TEST_BASH32 names one (the stock macOS
+               /bin/bash, where `set -u` treats an empty array expansion as an
+               unbound variable).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import test_compare as T  # the synthetic envelopes
+
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
+HARNESS_ID = "20260921-174405-65f5fb4"
+HARNESS_CSV = f"sim/input-cmr/records/{HARNESS_ID}.csv"
+RECORD = "20260101-000000-abc1234"
+REMOTE = {"job_id": "stub-job-7", "runner": "stub-runner"}
+BASH32 = os.environ.get("SIM_TEST_BASH32", "")
+
+# `--version` answers klt_check_client (0.10.0 is the batch client floor); a
+# `sim` invocation is logged and replays the envelope parked in
+# STUB_KLT_ENVELOPE, or exits STUB_KLT_RC: a run that produced no gradable
+# envelope.
+STUB_KLT = r"""#!/usr/bin/env bash
+if [[ "$1" == "--version" ]]; then echo "stub-klt 0.10.0"; exit 0; fi
+if [[ "$1" != "sim" ]]; then echo "stub klt: unexpected invocation: $*" >&2; exit 9; fi
+printf '%s\n' "$*" >> "${STUB_KLT_LOG}"
+if [[ -n "${STUB_KLT_RC:-}" && "${STUB_KLT_RC}" != "0" ]]; then
+  echo "stub klt: simulated klt sim exit ${STUB_KLT_RC}" >&2
+  exit "${STUB_KLT_RC}"
+fi
+cat "${STUB_KLT_ENVELOPE}"
+"""
+
+# Stand-in for sim/preflight.sh (the real one needs a PDK install and the OSDI
+# build): no checks, the #209/#428 identity lifecycle reduced to a log line
+# naming the branch run.sh's backend selection chose BEFORE sourcing this file.
+# PDK / PDK_ROOT / NGSPICE_VERSION cover the provenance klt_compare_and_finish
+# reads.
+STUB_PREFLIGHT = r"""#!/usr/bin/env bash
+sg13g2_preflight_require_netlist() { :; }
+sg13g2_env_identity_begin() { echo "begin host" >> "${STUB_IDENTITY_LOG}"; }
+sg13g2_env_identity_begin_batch() { echo "begin runner" >> "${STUB_IDENTITY_LOG}"; }
+sg13g2_env_identity_finalize() { echo "finalize host" >> "${STUB_IDENTITY_LOG}"; }
+sg13g2_env_identity_finalize_batch() { echo "finalize runner" >> "${STUB_IDENTITY_LOG}"; }
+echo "preflight KLT_RUNNER_IDENTITY=${KLT_RUNNER_IDENTITY:-unset}" >> "${STUB_IDENTITY_LOG}"
+PDK="${PDK:-ihp-sg13g2}"
+PDK_ROOT="${PDK_ROOT:-/nonexistent-pdk-root}"
+NGSPICE_VERSION="${NGSPICE_VERSION:-stub-ngspice}"
+"""
+
+# Stand-in for sim/tools/klt_run_common.sh: every helper logs its call (its
+# name, then one line per argument) and does the least run.sh needs from it.
+STUB_COMMON = r"""#!/usr/bin/env bash
+log() {
+  printf 'call %s\n' "$1" >> "${STUB_HELPER_LOG}"
+  shift
+  if [[ $# -gt 0 ]]; then printf '  %s\n' "$@" >> "${STUB_HELPER_LOG}"; fi
+}
+klt_check_client() { KLT_CMD=(stub-klt); KLT_VERSION="stub-klt 0.10.0"; }
+klt_begin_record() {
+  log begin "$@"
+  RECORD_SUFFIX="${2:-}"
+  REPO_GIT_SHA=abc1234
+  RECORD_ID="20260101-000000-abc1234"
+  RECORDS_DIR="${SCRIPT_DIR}/records"
+  SCRATCH="${STUB_SCRATCH}"
+  mkdir -p "${SCRATCH}"
+  cd "${REPO_ROOT}"
+}
+klt_run_request() {
+  log run "$@"
+  printf '{"environment": {"remote": {"job_id": "stub-job-7"}}}\n' > "$2"
+}
+klt_validate_envelope() { log validate "$@"; }
+klt_require_complete() { log complete; }
+klt_write_envelope() { log write "$@"; }
+klt_compare_and_finish() {
+  log compare "$@"
+  local kv
+  for kv in "${KLT_PROVENANCE_EXTRA[@]}"; do log provenance "${kv}"; done
+}
+"""
+
+
+def _sha256(path):
+    with open(path, "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()
+
+
+def _grid_envelope():
+    env = T._envelope(T._rows())
+    env["environment"] = {"remote": dict(REMOTE)}
+    return env
+
+
+def _nominal_envelope():
+    return T._envelope(T._nominal_rows())
+
+
+def _perturbed(env, point_id, name, delta):
+    T._set(env, point_id, name, lambda m: m.__setitem__("value", m["value"] + delta))
+    return env
+
+
+class RunnerFixture:
+    """A throwaway repo tree driving the real sim/input-cmr/klt/run.sh.
+
+    With stub_helpers=False the shared record pipeline is the checked-out
+    sim/tools/klt_run_common.sh; with True it is STUB_COMMON, so the test sees
+    the calls run.sh makes and nothing else.
+    """
+
+    COPIES = (
+        "sim/input-cmr/klt/run.sh",
+        "sim/input-cmr/klt/compare.py",
+        "sim/input-cmr/klt/make_requests.py",
+        "sim/input-cmr/klt/icmr.request.json",
+        "sim/input-cmr/klt/icmr.nominal.request.json",
+        HARNESS_CSV,
+        "sim/tools/klt_backend.sh",
+        "sim/tools/klt_envelope.py",
+        "sim/record-paths.sh",
+        "sim/tools/klt_run_common.sh",
+    )
+
+    def __init__(self, root, stub_helpers=False):
+        self.root = Path(root)
+        for rel in self.COPIES:
+            dst = self.root / rel
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(os.path.join(REPO, rel), dst)
+        (self.root / "sim" / "preflight.sh").write_text(STUB_PREFLIGHT)
+        if stub_helpers:
+            (self.root / "sim" / "tools" / "klt_run_common.sh").write_text(STUB_COMMON)
+        self.klt_dir = self.root / "sim" / "input-cmr" / "klt"
+        self.records = self.klt_dir / "records"
+        self.run_sh = self.klt_dir / "run.sh"
+        self.envelope = self.root / "stub.sim.json"
+        self.log = self.root / "klt-sim-calls.log"
+        self.identity_log = self.root / "identity.log"
+        self.helper_log = self.root / "helpers.log"
+        self.scratch = self.root / "stub-scratch"
+        self.tmp = self.root / "tmp"
+        self.tmp.mkdir()
+        self.klt = self.root / "klt"
+        self.klt.write_text(STUB_KLT)
+        self.klt.chmod(0o755)
+
+    def park(self, env):
+        with open(self.envelope, "w") as f:
+            json.dump(env, f)
+
+    def invoke(self, *args, env=None, bash="bash"):
+        e = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+             "KLT": str(self.klt),
+             "STUB_KLT_LOG": str(self.log),
+             "STUB_KLT_ENVELOPE": str(self.envelope),
+             "STUB_IDENTITY_LOG": str(self.identity_log),
+             "STUB_HELPER_LOG": str(self.helper_log),
+             "STUB_SCRATCH": str(self.scratch),
+             "TMPDIR": str(self.tmp),
+             # A deterministic record id: `date` and `git` are shadowed by
+             # exported bash functions (the sim/tools/test_klt_run_common.py
+             # pattern); `$0` re-execs the very shell the test chose.
+             "FAKE_TS": "20260101-000000", "FAKE_SHA": "abc1234",
+             "RUNNER": str(self.run_sh)}
+        e.update(env or {})
+        wrapper = ('date() { echo "$FAKE_TS"; }\n'
+                   'git() { echo "$FAKE_SHA"; }\n'
+                   'export -f date git\n'
+                   'exec "$0" "$RUNNER" "$@"\n')
+        return subprocess.run([bash, "-c", wrapper, bash, *args], check=False, cwd=str(self.root), env=e,
+                              capture_output=True, text=True, timeout=60)
+
+    def sim_calls(self):
+        if not self.log.exists():
+            return []
+        return [ln.split() for ln in self.log.read_text().splitlines() if ln.strip()]
+
+    def helper_calls(self):
+        """[(helper name, [args...])] in call order, from the stubbed helpers."""
+        calls = []
+        for line in self.helper_log.read_text().splitlines():
+            if line.startswith("call "):
+                calls.append((line[5:], []))
+            else:
+                calls[-1][1].append(line[2:])
+        return calls
+
+    def published(self):
+        return sorted(p.name for p in self.records.iterdir()) if self.records.exists() else []
+
+    def report(self, suffix=""):
+        with open(self.records / f"{RECORD}{suffix}.compare.json") as f:
+            return json.load(f)
+
+    def identity_lines(self):
+        return self.identity_log.read_text().splitlines()
+
+
+class Pipeline(unittest.TestCase):
+    """run.sh over the real shared helpers: both modes, one record pipeline."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.fx = RunnerFixture(tmp.name)
+
+    def assert_local_nominal(self, call):
+        self.assertEqual(call, ["sim", str(self.fx.klt_dir / "icmr.nominal.request.json"),
+                                "--backend", "local", "--format", "json"])
+        self.assertEqual(self.fx.published(), [f"{RECORD}.nominal.compare.json",
+                                                f"{RECORD}.nominal.sim.json"])
+        rep = self.fx.report(".nominal")
+        self.assertEqual((rep["points_compared"], rep["status"], rep["point_set"]),
+                         (1, "agree", ["mos_tt_27C_1.20V"]))
+        prov = rep["provenance"]
+        self.assertEqual(prov["command"], f"{self.fx.klt} sim icmr.nominal.request.json --backend local --format json")
+        self.assertEqual(prov["request_sha256"], _sha256(self.fx.klt_dir / "icmr.nominal.request.json"))
+        self.assertEqual(prov["identity_source"], "host")
+        self.assertNotIn("remote", prov)
+        self.assertEqual(rep["inputs"]["harness_csv"]["path"], HARNESS_CSV)
+        self.assertEqual(self.fx.identity_lines(),
+                         ["preflight KLT_RUNNER_IDENTITY=0", "begin host", "finalize host"])
+
+    def assert_batch_grid(self, call, attach=None):
+        self.assertEqual(call, ["sim", str(self.fx.klt_dir / "icmr.request.json"), "--backend", "batch",
+                                *(["--attach", attach] if attach else []),
+                                *([] if attach else ["--wait-for-capacity", "600"]),
+                                "--format", "json"])
+        self.assertEqual(self.fx.published(), [f"{RECORD}.compare.json", f"{RECORD}.sim.json"])
+        rep = self.fx.report()
+        self.assertEqual((rep["points_compared"], rep["status"]), (45, "agree"))
+        self.assertEqual(len(rep["point_set"]), 45)
+        prov = rep["provenance"]
+        self.assertEqual(prov["command"], f"{self.fx.klt} sim icmr.request.json --backend batch"
+                                          + (f" --attach {attach}" if attach else "") + " --format json")
+        self.assertEqual(prov["request_sha256"], _sha256(self.fx.klt_dir / "icmr.request.json"))
+        self.assertEqual(prov["identity_source"], "runner")
+        self.assertEqual(json.loads(prov["remote"]), REMOTE)
+        self.assertEqual(rep["inputs"]["harness_csv"]["path"], HARNESS_CSV)
+        self.assertEqual(self.fx.identity_lines(),
+                         ["preflight KLT_RUNNER_IDENTITY=1", "begin runner", "finalize runner"])
+
+    def test_default_nominal_is_one_local_point(self):
+        self.fx.park(_nominal_envelope())
+        r = self.fx.invoke()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        call, = self.fx.sim_calls()
+        self.assert_local_nominal(call)
+        self.assertIn(f"run.sh: {self.fx.klt} sim icmr.nominal.request.json --backend local --format json", r.stdout)
+        self.assertIn("run.sh: wrote records/20260101-000000-abc1234.nominal.compare.json (within tolerance)", r.stdout)
+
+    def test_new_grid_is_one_batch_submission_with_remote_provenance(self):
+        self.fx.park(_grid_envelope())
+        r = self.fx.invoke("grid")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        call, = self.fx.sim_calls()
+        self.assert_batch_grid(call)
+        self.assertIn(f"run.sh: {self.fx.klt} sim icmr.request.json --backend batch --wait-for-capacity 600 --format json",
+                      r.stdout)
+        self.assertIn("run.sh: wrote records/20260101-000000-abc1234.sim.json", r.stdout)
+        self.assertIn("run.sh: wrote records/20260101-000000-abc1234.compare.json (within tolerance)", r.stdout)
+
+    def test_grid_attach_resumes_the_job_without_a_new_submission(self):
+        self.fx.park(_grid_envelope())
+        r = self.fx.invoke("grid", env={"ICMR_KLT_ATTACH": "job-42"})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        call, = self.fx.sim_calls()
+        self.assert_batch_grid(call, attach="job-42")
+
+    def test_nominal_ignores_the_attach_variable(self):
+        self.fx.park(_nominal_envelope())
+        r = self.fx.invoke("nominal", env={"ICMR_KLT_ATTACH": "job-42"})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        call, = self.fx.sim_calls()
+        self.assert_local_nominal(call)
+
+    def test_unknown_mode_is_a_usage_error_before_any_klt_call(self):
+        r = self.fx.invoke("sweep")
+        self.assertEqual(r.returncode, 3)
+        self.assertIn("usage: run.sh [nominal|grid]", r.stderr)
+        self.assertEqual(self.fx.sim_calls(), [])
+        self.assertEqual(self.fx.published(), [])
+
+    def test_failed_klt_sim_publishes_nothing(self):
+        self.fx.park(_grid_envelope())
+        r = self.fx.invoke("grid", env={"STUB_KLT_RC": "4"})
+        self.assertEqual(r.returncode, 4)
+        self.assertIn("klt sim exited 4", r.stderr)
+        self.assertNotIn("wrote records/", r.stdout)
+        self.assertEqual(self.fx.published(), [])
+        self.assertEqual(self.fx.identity_lines(), ["preflight KLT_RUNNER_IDENTITY=1", "begin runner"])
+
+    def test_envelope_failing_validation_publishes_nothing(self):
+        env = _grid_envelope()
+        del env["corners"][7]
+        env["corner_count"] = 44
+        self.fx.park(env)
+        r = self.fx.invoke("grid")
+        self.assertEqual(r.returncode, 4)
+        self.assertIn("envelope failed validation", r.stderr)
+        self.assertNotIn("wrote records/", r.stdout)
+        self.assertEqual(self.fx.published(), [])
+
+    def test_comparison_failure_is_published_and_exits_5(self):
+        for mode, suffix, env, point in (("nominal", ".nominal", _nominal_envelope(), "mos_tt_27C_1.20V"),
+                                         ("grid", "", _grid_envelope(), "mos_ss_125C_1.08V")):
+            with self.subTest(mode=mode):
+                shutil.rmtree(self.fx.records, ignore_errors=True)
+                h = {r["point_id"]: r for r in T._rows()}[point]
+                delta = 1.01 * T.C.tolerance("icmr_hi_v", float(h["icmr_hi_v"]))
+                self.fx.park(_perturbed(env, point, "icmr_hi_v", delta))
+                r = self.fx.invoke(mode)
+                self.assertEqual(r.returncode, 5, r.stderr)
+                self.assertEqual(self.fx.published(), [f"{RECORD}{suffix}.compare.json",
+                                                       f"{RECORD}{suffix}.sim.json"])
+                rep = self.fx.report(suffix)
+                self.assertEqual(rep["status"], "disagree")
+                self.assertTrue(any(s.startswith(f"{point} icmr_hi_v") for s in rep["out_of_tolerance"]), rep["out_of_tolerance"])
+
+
+def _expected_calls(fx, mode, attach=None):
+    """The helper calls run.sh must make for one mode, as (name, args) pairs."""
+    suffix, points = (".nominal", "nominal") if mode == "nominal" else ("", "grid")
+    stem = f"icmr{suffix}"
+    req = str(fx.klt_dir / f"{stem}.request.json")
+    out = str(fx.scratch / f"{stem}.sim.json")
+    run = ["--backend", "local"] if mode == "nominal" else ["--backend", "batch"] + (["--attach", attach] if attach else [])
+    command = f"stub-klt sim {stem}.request.json {' '.join(run)} --format json"
+    prov = [f"command={command}", f"request_sha256={_sha256(req)}",
+            f"identity_source={'host' if mode == 'nominal' else 'runner'}"]
+    if mode == "grid":
+        prov.append('remote={"job_id": "stub-job-7"}')
+    return [
+        ("begin", ["icmr", suffix]),
+        ("run", [req, out, str(fx.scratch / f"{stem}.stderr"), *run]),
+        ("validate", [out, "--points", points]),
+        ("complete", []),
+        ("write", [out]),
+        ("compare", ["--points", points, "--harness-csv", HARNESS_CSV]),
+        *[("provenance", [p]) for p in prov],
+    ]
+
+
+def _shells():
+    """[(bash binary, label)]: the host's shell, plus the Bash 3.2 binary
+    SIM_TEST_BASH32 names when it is set."""
+    shells = [("bash", "host bash")]
+    if BASH32:
+        shells.append((BASH32, "bash 3.2"))
+    return shells
+
+
+class CallOrder(unittest.TestCase):
+    """run.sh over stubbed shared helpers: the calls themselves, on every shell
+    the host offers. These pin the behavior the single pipeline preserved
+    (mode table, call order, arguments, provenance) and, on Bash 3.2, that a
+    grid run with no ICMR_KLT_ATTACH gets past run.sh's own argument building."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.fx = RunnerFixture(tmp.name, stub_helpers=True)
+
+    def cases(self):
+        return (([], "nominal", None),
+                (["grid"], "grid", None),
+                (["grid"], "grid", "job-42"),
+                (["nominal"], "nominal", "job-42"))
+
+    def test_modes_call_one_pipeline_in_the_same_order(self):
+        for bash, label in _shells():
+            for args, mode, attach in self.cases():
+                with self.subTest(shell=label, args=args, attach=attach):
+                    Path(self.fx.helper_log).unlink(missing_ok=True)
+                    env = {"ICMR_KLT_ATTACH": attach} if attach else None
+                    r = self.fx.invoke(*args, env=env, bash=bash)
+                    self.assertEqual(r.returncode, 0, r.stderr)
+                    self.assertNotIn("unbound variable", r.stderr)
+                    self.assertEqual(self.fx.helper_calls(), _expected_calls(self.fx, mode, attach))
+
+    @unittest.skipUnless(BASH32, "set SIM_TEST_BASH32 to a Bash 3.2 binary (e.g. the stock macOS /bin/bash)")
+    def test_unset_attach_variable_on_bash_32(self):
+        r = subprocess.run([BASH32, "--version"], check=False, capture_output=True, text=True, timeout=30)
+        self.assertIn("GNU bash, version 3.2.", r.stdout, r.stdout)
+        r = self.fx.invoke("grid", bash=BASH32)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("unbound variable", r.stderr)
+        self.assertEqual(self.fx.helper_calls(), _expected_calls(self.fx, "grid"))
+
+
+if __name__ == "__main__":
+    unittest.main()

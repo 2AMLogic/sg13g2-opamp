@@ -3,9 +3,10 @@
 
   python3 -m unittest discover -s signoff -p 'test_regenerate.py' -v
 
-The script is copied into a temp repo root next to a stub klt-pin.txt and
-manifest, with fake `uvx`, `git` and `date` first on PATH. No network, PDK,
-klt or SPICE. FAKE_UVX_MODE selects the fake klt behaviour.
+The script and signoff/check_signoff.py (its klt launcher) are copied into a
+temp repo root next to a stub klt-pin.txt and manifest, with fake `uvx`, `git`
+and `date` first on PATH. No network, PDK, klt or SPICE. FAKE_UVX_MODE selects
+the fake klt behaviour.
 """
 
 from __future__ import annotations
@@ -21,6 +22,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 SCRIPT = HERE / "regenerate.sh"
+CHECKER = HERE / "check_signoff.py"
 
 FAKE_UVX = """#!/usr/bin/env bash
 json=0
@@ -52,6 +54,7 @@ class RegenerateTest(unittest.TestCase):
         self.root = Path(self._td.name) / "repo"
         (self.root / "signoff" / "reports").mkdir(parents=True)
         shutil.copy(SCRIPT, self.root / "signoff" / "regenerate.sh")
+        shutil.copy(CHECKER, self.root / "signoff" / "check_signoff.py")
         (self.root / "signoff" / "klt-pin.txt").write_text("# pin\ndeadbeef\n")
         (self.root / "signoff" / "block-manifest.json").write_text("{}")
         self.bin = Path(self._td.name) / "bin"
@@ -63,12 +66,21 @@ class RegenerateTest(unittest.TestCase):
         self.reports = self.root / "signoff" / "reports"
         self.final = self.reports / "20260101-000000-abcdef1.signoff.json"
 
-    def run_script(self, mode, *args):
-        env = dict(os.environ, PATH=f"{self.bin}:{os.environ['PATH']}", FAKE_UVX_MODE=mode)
+    def run_script(self, mode, *args, path=None, env=None):
+        e = {k: v for k, v in os.environ.items() if k != "KLT_SIGNOFF_CMD"}
+        e.update(PATH=path or f"{self.bin}:{os.environ['PATH']}", FAKE_UVX_MODE=mode)
+        e.update(env or {})
         return subprocess.run(
             ["bash", str(self.root / "signoff" / "regenerate.sh"), *args],
-            env=env, capture_output=True, text=True,
+            env=e, capture_output=True, text=True,
         )
+
+    def no_uvx_path(self):
+        sysbin = Path(self._td.name) / "sysbin"
+        sysbin.mkdir()
+        for name in ("bash", "dirname", "python3", "mkdir", "mktemp", "ln", "rm"):
+            sysbin.joinpath(name).symlink_to(shutil.which(name))
+        return f"{self.bin}:{sysbin}"
 
     def listing(self):
         return sorted(p.name for p in self.reports.iterdir())
@@ -116,6 +128,26 @@ class RegenerateTest(unittest.TestCase):
     def test_dry_run_writes_nothing(self):
         r = self.run_script("ok", "--dry-run")
         self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.listing(), [])
+
+    def test_override_honoured_without_pin_or_uvx(self):
+        (self.root / "signoff" / "klt-pin.txt").write_text("# no pin\n")
+        (self.bin / "uvx").unlink()
+        p = self.bin / "klt"
+        p.write_text(FAKE_UVX)
+        p.chmod(0o755)
+        r = self.run_script("ok", path=self.no_uvx_path(), env={"KLT_SIGNOFF_CMD": "klt"})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("== klt signoff (klt) ==", r.stdout)
+        self.assertEqual(self.listing(), [self.final.name])
+
+    def test_no_uvx_and_no_override_refuses_before_any_klt_run(self):
+        (self.bin / "uvx").unlink()
+        r = self.run_script("ok", path=self.no_uvx_path())
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("uvx not found", r.stderr)
+        self.assertIn("KLT_SIGNOFF_CMD", r.stderr)
+        self.assertEqual(r.stdout, "")
         self.assertEqual(self.listing(), [])
 
 

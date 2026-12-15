@@ -8,8 +8,8 @@ hand-written, from committed evidence only:
 | File | What it is |
 |---|---|
 | [`selection.json`](selection.json) | The **explicit record selection**: every record the report reads, by path and pinned by sha256, and every claimed row (column, extremum, unit, load, ratified bound copied verbatim from the spec, decision record). Nothing is discovered by glob or file mtime. |
-| [`generate.py`](generate.py) | Stdlib-only generator: audits the selected records, aggregates, and renders the report. |
-| [`test_generate.py`](test_generate.py) | Negative controls (removed corner, injected failing point, failed simulation point, duplicate point, non-finite value, missing record, unpinned change, mixed ngspice, different netlist, dB-domain CMRR, fabricated MC statistic, broken draws population, spec/inventory drift, append-only minting) plus reproduction tests. |
+| [`generate.py`](generate.py) and its sibling modules | The CLI audits the selected records, aggregates the results, and renders the report. See the [module map](#module-map). |
+| [`test_generate.py`](test_generate.py) | Negative controls (removed corner, injected failing point, failed simulation point, duplicate point, non-finite value, missing record, unpinned change, mixed ngspice, different netlist, dB-domain CMRR, fabricated MC statistic, broken draws population, spec/inventory drift, append-only minting, historical-evidence declaration) plus reproduction tests. |
 | [`reports/`](reports/) | Minted records, **append-only**: `<UTC yyyymmdd-HHMMSS>-<short sha of HEAD>.json` (machine-readable) and its `.md` rendering. |
 
 ## Regenerate from a cold checkout (no ngspice, no PDK, no network)
@@ -30,6 +30,37 @@ ngspice, and long PVT / Monte Carlo grids) — see each bench README's
 mints new `sim/*/records/`; this report only changes when `selection.json` is
 deliberately edited to select them.
 
+## Module map
+
+The generator uses ten stdlib-only modules. `generate.py` is the CLI
+entrypoint.
+
+| Module | What it holds | Imports |
+|---|---|---|
+| [`common.py`](common.py) | Shared constants and helpers for hashing, numeric parsing, CSV rows, and verification of referenced records and netlist snapshots. | — (leaf) |
+| [`paths.py`](paths.py) | The seven `sys.path` hops onto the shared bench modules (`env_identity`, `draws_contract`, `mc_samples`, `noise_post`, `slew_post`, `swing_post`, `offset_post`) and their imports, in one place. | — (leaf) |
+| [`defchecks.py`](defchecks.py) | The definition checks — per-point identities a record's derived column must obey — and the `DEFINITION_CHECKS` table `load_record` dispatches on. | `common`, `paths` |
+| [`rows.py`](rows.py) | Spec-clause bound parsing, CL/load validation and `evaluate_row`. | `common` |
+| [`raw_records.py`](raw_records.py) | Five population loaders for per-point samples, noise, slew, swing, and two-pass swing evidence. | `common`, `paths` |
+| [`klt_records.py`](klt_records.py) | Four batch `klt sim` loaders for open-loop AC, slew, CMRR/PSRR, and input offset. They verify pinned envelopes, requests, and bench bodies. | `common`, `paths`, `rows` |
+| [`records.py`](records.py) | `load_record` dispatches to the population loaders, checks PDK and simulator provenance, the historical-record declaration and the cross-record join rule, and determines grid coverage and per-point validity. | `common`, `paths`, `defchecks`, `rows`, `raw_records`, `klt_records` |
+| [`selection.py`](selection.py) | `load_selection`, the `_validate_*_selection` family that holds every raw-artifact pin to its bench's measurement configuration, and the shape of the `historical` declarations. | `common`, `paths`, `defchecks` |
+| [`render.py`](render.py) | `render_markdown` and its cell helpers. `check()` re-renders a committed record and compares it to its `.md` twin, so this output is part of the reproduction contract. | — (leaf) |
+| [`generate.py`](generate.py) | CLI, report construction and minting, the item 8 envelope and `--check`. | `common`, `paths`, `defchecks`, `rows`, `records`, `selection`, `render` |
+
+A valid import order places every dependency before its callers. The two
+population-loader modules can load in either order.
+
+```
+common -> paths -> defchecks -> rows -> (raw_records, klt_records) -> records -> selection -> render -> generate
+```
+
+`record_metadata.generator_sha256` hashes the **module set** (the sorted
+`generator_modules` list, each path with its own sha256), not one file, so the
+provenance stamp still covers all the generator's code. It is excluded from
+reproduction — `--check` compares `content` and `content_sha256` only — so
+records minted before the split keep reproducing unchanged.
+
 ## What every row carries
 
 Units; load and operating conditions; the ratified bound and the decision
@@ -45,12 +76,15 @@ and a verdict:
 | `INCOMPLETE` | no violation seen, but expected points are missing or failed their bench's own validity flags — a failed point is never an extremum and can never turn into a pass |
 | `ERROR` | the evidence cannot be trusted as selected: missing record, hash differs from its pin, duplicate `point_id`, non-finite or non-numeric value, point outside the grid or mislabelled, mixed ngspice version, a different simulated netlist, a broken definition (e.g. CMRR not in the linear domain), or a bound that no longer matches the spec text / a record the item 9 inventory does not cite |
 | `MEASURED` | an unratified quantity (`[P]` or "Measured (not yet ratified)"): reported with its evidence, never given pass/fail |
+| `UNVERIFIED` | the row's only selected evidence is a record declared `historical`: it simulated a superseded netlist (DR-0015). The row's class and bound are unchanged and its figures are shown as labelled context for that netlist, but nothing is compared with the bound on behalf of the committed design — it ranks with `INCOMPLETE` and is released only by new evidence on the committed design (see [Historical (superseded) evidence](#historical-superseded-evidence-across-a-netlist-change-issue-628)) |
 | `PENDING` | no evidence by construction (Area, `[TBD-12]`) |
 
 The report's overall verdict is `ERROR` > `FAIL` (ratified rows only) >
-`INCOMPLETE` > `PASS`. The superseded systematic CMRR floor is shown as context
-and never fails the report. Separately, the generator refuses a selection that
-leaves any spec section 2 row or any item 9 inventory row uncovered.
+`INCOMPLETE` > `PASS`; an `UNVERIFIED` row ranks with `INCOMPLETE`, so a
+binding row can never pass on historical evidence. The superseded systematic
+CMRR floor is shown as context and never fails the report. Separately, the
+generator refuses a selection that leaves any spec section 2 row or any item 9
+inventory row uncovered.
 
 **Comparison is literal.** Every valid grid point's raw value, scaled to the
 bound's unit, must satisfy the ratified bound exactly as written. `>= 37.8`
@@ -124,6 +158,105 @@ duplicated OP/AC pairs, non-finite tokens, stale pins and a wrong Av0 join are
 point-specific errors. Historical sim records are untouched; only a new
 report is minted.
 
+## Historical (superseded) evidence across a netlist change (issue #628)
+
+Every selected record's `netlist_snapshot` must hash (comments and blank lines
+dropped) to the committed design netlist. A mismatch means "this record
+characterizes a different circuit" and is an error on every row that reads
+the record. When the design netlist changes, the records simulated on the old
+netlist cannot follow it. DR-0015
+(`spec/decision-records/0015-mc-rows-superseded-evidence-across-netlist-change.md`,
+the operator ruling on #326) keeps the two Monte Carlo records
+(`input-offset-mc`, `cmrr-mismatch`) selected, pinned and byte-identical as
+**superseded** evidence until #105 produces drawn-netlist `klt yield`
+evidence. The generator expresses that with two declarations. The committed
+selection names no historical record, so nothing here changes a committed
+report.
+
+**Record declaration**, on a `records` entry:
+
+```json
+"historical": {
+  "netlist_normalized_sha256": "sha256:<the netlist the evidence simulated>",
+  "superseded_by": "spec/decision-records/0015-mc-rows-superseded-evidence-across-netlist-change.md"
+}
+```
+
+The reader checks that the record's `netlist_snapshot` hashes to the declared
+value and that this value **differs** from the committed design netlist
+(`environment.design_netlist_normalized_sha256` in the report). A declared
+hash that is not the snapshot's is an error, and so is a declaration on a
+record whose snapshot *is* the committed design netlist (drop it). The
+declaration exempts the record from the same-netlist comparison **and from
+nothing else**: sha256 pins, simulator policy, PDK provenance, grid identity,
+validity flags and every definition check (`offset_mc_statistics`,
+`cmrr_linear_3sigma`, `cmrr_mc_statistics`, ...) still audit it exactly as
+they audit any other record.
+
+**Row declaration**, on each `rows[]` entry that reads a historical record:
+
+```json
+"historical": {
+  "netlist_normalized_sha256": "sha256:<the record's hash>",
+  "superseded_by": "spec/decision-records/0015-mc-rows-superseded-evidence-across-netlist-change.md",
+  "release_condition": "re-graded only from drawn-netlist klt yield evidence (#105), through a deliberate selection edit"
+}
+```
+
+`netlist_normalized_sha256` and `superseded_by` must be the record's own. A
+row that reads a historical record without this declaration is an **error**
+(the behavior before this change), and a declared row whose record is not
+declared is refused the same way. The row's `class` and `bound` do not change
+(`cmrr_mismatch` stays `ratified`, binding, with `≥ 26.68 dB` copied from the
+spec and still `spec_check`ed); its verdict becomes `UNVERIFIED`.
+
+**Joins.** A historical record joins only historical records carrying the same
+declaration, in either direction. The rule covers every field through which
+one record reads another (`mc_samples.av0_join`, `offset_klt_raw.av0_join`,
+`klt_raw.dc_continuity`, `cmrr_psrr_klt.control`): the joined record carries
+the same `historical` declaration, or neither record carries one. Comparing
+snapshots alone is not enough: two matching snapshots cannot establish that
+both records were selected as evidence of the same superseded circuit, so a
+join between records whose declarations differ has to be refused at the join.
+Independently, the `mc_samples` Av0 join now also requires the joined record's
+snapshot to be the same circuit as the joining record's, the rule
+`offset_klt_raw` already applied. `cmrr_psrr_klt.control` has no such
+physical snapshot check; only the declaration rule covers that join.
+
+**What `UNVERIFIED` means.** The row's figures are those of the superseded
+netlist, shown as labelled context: the row carries them under a `historical`
+block naming the netlist hash, the superseding decision record and the
+release condition, and no value is compared with the bound on behalf of the
+committed design (`meets_bound` and `violating_points` are absent).
+`UNVERIFIED` ranks with `INCOMPLETE` in the overall verdict, so a binding row
+whose only evidence is historical can never let the report PASS; the item 8
+envelope stays `fail`, and `--mint` no longer refuses. The report renders such
+rows in its own "Historical evidence" section and emits one caveat per
+declared record plus a `historical_rule`. All of that exists only when a
+historical record is selected, which is why the committed reports keep
+reproducing byte-for-byte.
+
+**The selection edit #237 makes, in one change with the netlist.** Declare
+`input-offset-mc`, `cmrr-mismatch` and `open-loop-ac-floating-inn` historical
+(all three snapshots hash to
+`sha256:c71347288feb7061b593eadf24a45c9c6dcc855c2b377c89e1e70da884029bd3`, the
+lumped netlist), give the rows `cmrr_mismatch`, `offset_mc_3sigma` and
+`offset_mc_total` the matching declaration, then mint (DR-0008: the netlist
+cannot move ahead of the re-runs). Two things belong to the same edit:
+
+- `open-loop-ac`'s `klt_raw.dc_continuity` names `open-loop-ac-floating-inn`.
+  Once that record is historical and the open-loop record is on the drawn
+  netlist, the join crosses netlists and is an error: #497's re-selection of
+  the open-loop record has to drop or re-point it before the netlist moves.
+- Nothing releases an `UNVERIFIED` row except new evidence simulated on the
+  committed netlist and selected deliberately. The lumped draws and samples
+  cannot release a drawn-netlist row (#105).
+
+[`selection.json`](selection.json) itself stays byte-identical until that
+edit: its whole-file sha256 is part of every minted report
+(`content.selection.sha256`), so the declarations land there together with
+the re-mint that cites them.
+
 ## Input-noise raw-evidence audit (issue #213)
 
 The `input-noise` record pins, per PVT point, its raw ngspice log and in-band
@@ -173,6 +306,52 @@ curves disagree. The record's cross-bench diagnostic columns
 (`vos_offset_record_v`, `vos_delta_v`, `av0_ac_record_db`, `av0_ratio`,
 `ivdd_ac_record_a`, `ivdd_ratio`) are logged, not gated, and stay outside
 the audit. Historical sim records are untouched; only a new report is minted.
+
+## Input-offset batch record (issue #504)
+
+The `input-offset` record can be selected either as the local-harness CSV
+(the committed selection today: `sim/input-offset/records/20260918-203858-90844d2.csv`,
+`op_pass`/`xcheck_pass` written by `run_offset_sweep.sh`) or as the batch
+record minted by `sim/input-offset/klt/run.sh`
+(`records/<id>.csv` derived from two `klt sim` envelopes -- the open-loop
+null sweep and the closed-loop cross-check -- joined per corner with the
+selected open-loop record's Av0). A batch selection names
+`offset_klt_raw` (six sha256-pinned files: both envelopes, both requests,
+both circuit bodies) plus `av0_join` (the selected same-DUT open-loop
+record the closed-loop referral reads Av0 from), and runs definition check
+`offset_klt_audit` (`OFFSET_KLT_AUDIT_RULE` in the generated report, emitted
+only when a record selects the family so the committed reports reproduce
+byte-for-byte). Column mapping:
+
+| CSV column | recomputed from |
+|---|---|
+| `vos_null_v` | null envelope `vos_null_v` (verbatim; the ratified +/- 21.9 mV [DR-2] bound lives in the pinned request's limits) |
+| `vos_abs_v` | `abs(vos_null_v)` (also the `offset_magnitude` check) |
+| `gain_local_db` | `20*log10(gain_local_vv)` |
+| `vout_null_dc_v`, `vd1_dc_v`, `vd2_dc_v`, `vtail_dc_v`, `vibias_dc_v` | null envelope node voltages at the null |
+| `vcm_v` | `vdd/2` |
+| `av0_db_av_record` | the `av0_join` record's own `av0_db` cell (the summary may not carry its own Av0) |
+| `vout_cl_v` | closed-loop envelope `v(out)` |
+| `vout_cl_err_v`, `vos_closed_loop_v`, `vos_method_delta_v` | the referral `-(vout_cl - Vcm)*(1 + Av0)/Av0` |
+| `op_pass` | re-derived: `sim/tools/op_sanity.py` rail window over Vd1/Vd2/Vtail/Vout-at-the-null, gain >= 10 V/V, exactly one crossing |
+| `xcheck_pass` | re-derived: two-method agreement within `max(200 uV, 5% |Vos|)` |
+
+Every cell is compared at the bench writer's printf %.9g serialization by the
+SAME module the bench mints the record with
+(`sim/input-offset/klt/offset_post.py`). Unlike the open-loop family, a
+corner whose LIMIT check failed is admissible evidence (a ratified-bound miss
+is a result the row grades); only errored/inconclusive or
+diagnostic-carrying corners are refused. The simulator version is the
+envelopes' own engine identity held to `sim/pdk.json`'s toolchain floor
+(`ngspice_min_major`, the fleet policy of `sim/tools/env_identity.py`), not
+the legacy exact-string pin -- the batch fleet runs newer ngspice than the
+harness host did. The Av0 join refuses a row whose own columns do not spell
+its point_id, a point with no finite Av0, and a join record whose netlist
+snapshot does not hash-match this record's (an Av0 from another DUT or
+corner is never joined silently). Selecting the batch record is a two-file
+edit: the `input-offset` entry in `selection.json` (same key, so no row
+moves; the harness CSV's `valid_when` flags carry over unchanged) and the
+`Input offset (systematic)` line in `signoff/evidence/testbenches.txt`.
 
 ## Minting a new record, and the item 8 citation
 
@@ -267,7 +446,39 @@ Other condition prose (`conditions`) is labelled descriptive and unverified.
 measured against, so the CMRR result keeps its real provenance and is **not**
 presented as recomputed against the corrected Av0 (the same dependency holds
 for any other result that joined the old Av0; new numbers need separately
-authorized new evidence).
+authorized new evidence). Once #497 has re-selected the open-loop record and
+the design netlist has moved, this record is declared `historical` and its
+only consumer is the CMRR Av0 join (see
+[Historical (superseded) evidence](#historical-superseded-evidence-across-a-netlist-change-issue-628)).
+
+### CMRR and PSRR from batch evidence (issue #514)
+
+`cmrr-psrr` selects `sim/cmrr-psrr/records/20261125-103814-7fb5ff0.{csv,md}`,
+produced by `sim/cmrr-psrr/klt/summarize_batch.py` from the CMRR and PSRR direct
+decks' `klt sim` envelopes. `cmrr_psrr_klt` = `{control, files}` pins, each with
+its sha256, the envelope, request and bench body of both decks, plus definition
+check `cmrr_psrr_klt_audit` (`CMRR_PSRR_KLT_AUDIT_RULE` in the generated
+report): every cell is re-derived from the envelopes (`cmrr_db` = `Av0 - Acm0`,
+`psrr_db` = `Av0 - Avs0`, dB), the two decks must share DUT, model deck and
+simulator version and agree on Av0, and both plateau guards must hold. `control`
+names the superseded harness record, kept selected as `cmrr-psrr-harness`: only
+its Acm0 is compared. The record carries no `op_pass` and no 1 kHz columns, so
+the PSRR row has no 1 kHz context figure (reasons: `sim/cmrr-psrr/README.md`).
+
+### Slew-rate from batch evidence (issue #501)
+
+A slew record may pin the batch `klt sim` evidence instead of (or beside) the
+local waveforms: `slew_klt` = `{files: {envelope, request, bench_body}}`, each
+with its sha256, plus definition check `slew_klt_audit` (`SLEW_KLT_AUDIT_RULE`
+in the generated report). The envelope returns no waveform, so the audit
+recomputes both edge rates, the inner rates, linearity and `min(rise, fall)`
+from the four measured window crossings, derives the op / linearity / traverse
+/ drive flags from the reported quantities and the request's unrelaxed
+limits, and requires the 45 corners to be decided exactly once, on the
+selected DUT and the pinned bench body, with one consistent ngspice version.
+Rates match within `sim/slew-rate/klt/compare.py`'s 2e-3 relative tolerance
+(a different circuit simply yields different numbers); a corner below the
+bound is a failing row, never an error. `slew_raw` stays accepted.
 
 The new CSV has no `op_pass` / `gm_status` columns and names `iq_a` where the
 old one named `ivdd_total_a`. Nothing was deleted to make it fit: the record

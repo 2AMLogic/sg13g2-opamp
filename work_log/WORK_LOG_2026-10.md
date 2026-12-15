@@ -1,0 +1,251 @@
+# Work Log Archive — 2026-10
+
+Sections moved byte-for-byte from [WORK_LOG.md](../WORK_LOG.md) by `loom-daemon work-docs archive`.
+
+### 2026-10-14
+
+- **Issue #43** (closed): README: embed the fleet burndown chart (one line)
+- **Issue #46** (closed): README: embed the fleet burndown chart (one line)
+
+### 2026-10-13
+
+- **PR #164**: ci: protect nested klt record trees with the append-only evidence gate
+- **Issue #161** (closed): ci: protect nested klt record trees with the append-only evidence gate
+
+### 2026-10-12
+
+- **PR #231**: Audit output-swing summary against pinned DC curves (#230)
+- **Issue #230** (closed): characterization: audit output-swing summaries against pinned DC curves
+
+### 2026-10-11
+
+- **PR #229**: Audit slew-rate summary against pinned transient waveforms (#227)
+- **Issue #223** (closed): Auditor guard review: keep gh-api-rawfield-body-literal-at flagged
+- **Issue #227** (closed): characterization: rederive slew measurements from pinned transient waveforms
+- **PR #228**: sim: freeze admitted AC source bytes for all consumer lookups
+- **Issue #226** (closed): sim: freeze admitted AC source bytes for all consumer lookups
+- **PR #225**: sim: admission check for cross-record AC joins (#224)
+- **Issue #224** (closed): sim: validate circuit and model compatibility before joining AC evidence
+- **PR #220**: sim: refresh observed ngspice version before finalizing records
+- **Issue #212** (closed): sim: refresh observed ngspice version before finalizing records
+- **PR #219**: sim: detect live OSDI binary replacement at record finalization
+- **Issue #218** (closed): sim: detect live OSDI binary replacement at record finalization
+- **PR #217**: sim: bind native input-noise records to observed model identity
+- **Issue #214** (closed): sim: bind native input-noise records to observed model identity
+- **PR #216**: characterization: audit input-noise summaries against pinned logs and spectra
+- **Issue #213** (closed): characterization: audit input-noise summaries against pinned logs and spectra
+- **PR #211**: sim: refuse record finalization when model identity drifts during a run
+- **Issue #209** (closed): sim: refuse record finalization when model identity drifts during a sweep
+- **PR #210**: characterization: audit CMRR statistics against pinned raw sample populations
+- **Issue #208** (closed): characterization: audit CMRR statistics against pinned raw sample populations
+- **PR #207**: characterization: serialize mint publication behind a no-clobber store lock
+- **Issue #205** (closed): characterization: reserve report publication to prevent concurrent mint overwrite
+- **PR #206**: record-paths: exclude concurrent writers of one record (flock)
+- **Issue #204** (closed): cmrr-mismatch: exclude concurrent writers when resuming a campaign
+- **PR #202**: ci: gate byte-for-byte layout regeneration on the pinned PDK and klt
+- **Issue #201** (closed): ci: run layout/opamp_core generate.py --check now that the PDK is provisioned in CI
+- **PR #203**: characterization: audit offset MC statistics against the pinned draws
+- **Issue #199** (closed): characterization: verify offset MC statistics against the recorded draws
+- **PR #197**: ci: fail simulation test discovery on partial enumeration errors
+- **Issue #195** (closed): ci: fail simulation test discovery on partial enumeration errors
+- **PR #200**: characterization: validate reported load against selected source evidence
+- **Issue #194** (closed): characterization: validate reported load against selected source evidence
+- **Issue #193** (closed): Auditor guard telemetry: gh-api-rawfield-body-literal-at
+- **PR #192**: characterization: bind PDK identity to finalized simulation records
+- **Issue #191** (closed): characterization: bind PDK identity to finalized simulation records
+- **PR #196**: ci: verify schematic-to-netlist regeneration (#190)
+- **Issue #190** (closed): ci: verify schematic-to-netlist regeneration before trusting downstream evidence
+- **PR #189**: ci(signoff): discover signoff tests per directory (incl. test_regenerate.py)
+- **Issue #180** (closed): CI: signoff/test_regenerate.py is never run; discover all tests instead of hand-listing
+- **Issue #170** (closed): Auditor guard telemetry: gh-api-rawfield-body-literal-at
+- **PR #198**: sim: pin output-swing integrity bounds in the envelope gate
+- **Issue #154** (closed): sim: pin output-swing integrity bounds in the envelope gate
+- **PR #209**: signoff: classify layout/run_native_drc.py in the testbench inventory (#208)
+- **PR #205**: sim: voltage-driven tank probe and completed input-Q/feed-isolation requirements run (#200, #202)
+- **PR #204**: layout: version-checked native PDK DRC runner and provenance checks
+- **PR #199**: sim: joint Le / input-match study on the finite base feed (#198): NO-GO, noise floor binds
+- **Issue #202** (closed): sim: fix tank-probe drive in the #200 requirements study and complete the run
+- **Issue #207** (closed): sim: correct ideal-choke isolation attribution in the requirements reducer
+- **Issue #128** (closed): sim: keep partially failed core-envelope campaigns resumable
+- **Issue #200** (closed): sim: quantify feed-isolation and input-Q requirements after the Le study NO-GO
+- **Issue #185** (closed): layout: add a version-checked native PDK DRC runner and provenance checks
+- **Issue #198** (closed): sim: jointly choose emitter degeneration and input match for the finite base feed
+- **Issue #179** (closed): Auditor guard review: retain destructive reset and cleanup protection
+- **Issue #153** (closed): Auditor guard review: retain shared stash protection
+- **Issue #124** (closed): Auditor guard review: retain main-checkout write confinement
+
+### 2026-10-10
+
+- **PR #186**: input-cmr: consolidate raw-curve reader and fine hi-bound crossing into cmr_analysis.py
+- **Issue #183** (closed): input-cmr: consolidate repeated raw-curve readers and fine upper-bound crossing
+- **PR #185**: sim: bind OSDI build reuse to source and compiler provenance
+- **Issue #182** (closed): sim: bind OSDI build reuse to source and compiler provenance
+- **PR #184**: Consolidate harness CSV loader across four klt compare.py benches
+- **Issue #181** (closed): Consolidate harness CSV loader duplicated across four klt compare.py scripts
+- **PR #178**: output-swing: move compare.py onto shared klt_envelope gate and run_cli
+- **Issue #176** (closed): Finish #142: move output-swing compare.py onto shared klt_envelope gate and run_cli
+- **PR #179**: cmrr-mismatch: validate raw sample finiteness and unique OP/AC pairs
+- **Issue #174** (closed): cmrr-mismatch: validate raw sample finiteness and unique OP/AC pairs
+- **PR #177**: sim: reserve klt wrapper record destinations before submitting runs
+- **Issue #171** (closed): sim: reserve klt wrapper record destinations before submitting runs
+- **PR #194**: sim: finite resonant base-bias feed vs ideal-choke noise bound (#193)
+- **PR #191**: sim: explicit DC reference on xout for matching verification decks, with measured sensitivity (#190)
+- **PR #188**: sim: nominal-cell matching-network feasibility study with lossy inductors (#186)
+- **PR #175**: test: unit-test sim/tools/reducer_common.py (#172)
+- **PR #171**: sim: full-DUT DC mismatch campaign tooling; fleet run blocked by runner klt skew (#90)
+- **PR #169**: test: unit-test layout/lvs_identity.py sidecar binding (#162)
+- **PR #170**: sim: validate core-envelope wrdata integrity before counting stability violations
+- **PR #167**: docs: spec/README decision-records entry and index (#161)
+- **PR #166**: sim: bind HBT model-validity evidence to the complete DUT device inventory
+- **PR #163**: sim: consolidate duplicated reducer helpers (#160)
+- **PR #157**: sim: offline campaign prep for emitter array and cascode split (#58 milestone A)
+- **PR #151**: docs: disclose missing DC and RF statistical evidence for T1 item 6
+- **PR #147**: ratification: install the two-key reviewer variant (EE key + market key) (#73)
+- **PR #146**: sim: validate and replay DC bias and startup reduction before accepting evidence
+- **PR #142**: docs: correct Stage-1 biasref record id citation (#70)
+- **PR #140**: ci: verify schematic connectivity through headless xschem regeneration
+- **PR #136**: sim: extend 290 K NF measurement across the in-band frequency grid (#134)
+- **PR #135**: sim: validate RF frequency grids before marking campaign points complete
+- **PR #132**: layout: bind LVS verdicts to reference netlists and comparison requests
+- **PR #131**: docs(signoff): refresh evidence status after DR-0003 re-baselining
+- **PR #122**: sim: verify installed PDK identity against release pin in preflight
+- **PR #121**: sim: record expected RF point coverage and validate complete drive pairs
+- **Issue #187** (closed): measurements: use the derived 290 K noise floor in current reachability summaries
+- **Issue #186** (closed): sim: nominal-cell matching-network feasibility study with lossy inductors (unblocks #27 design choice)
+- **Issue #173** (closed): test: unit-test layout/pcell_env.py PDK resolution, PyCell digest, and generate.py grid snapping
+- **Issue #172** (closed): test: unit-test sim/tools/reducer_common.py shared reducer helpers
+- **Issue #165** (closed): sim: validate core-envelope wrdata integrity before counting stability violations
+- **Issue #145** (closed): sim: replay breakdown summaries independently of the simulation runner
+- **Issue #150** (closed): sim: reject invalid RF log measurements before coverage classification
+- **Issue #160** (closed): Consolidate duplicated helpers across sim reducers
+- **Issue #149** (closed): sim: validate and independently replay bias-reference phase reductions
+- **Issue #144** (closed): sim: reject malformed HBT measurement tokens before CSV publication
+- **Issue #117** (closed): sim: validate and replay DC bias and startup reduction before accepting evidence
+- **Issue #70** (closed): docs: biasref-topology README and DR-0003 cite a Stage-1 record id (20260921-154716-f718094) that does not exist
+- **Issue #138** (closed): ci: verify schematic connectivity through headless xschem regeneration
+- **Issue #137** (closed): sim: validate cubic-region IIP3 before reporting accepted intercepts
+- **Issue #133** (closed): sim: validate RF frequency grids before marking campaign points complete
+- **Issue #130** (closed): layout: bind LVS verdicts to reference netlists and comparison requests
+- **Issue #129** (closed): docs: refresh signoff evidence status after DR-0003 re-baselining
+- **Issue #126** (closed): sim: guard core-envelope resume with input identity and immutable publication
+- **Issue #118** (closed): sim: verify installed PDK identity against the release pin before recording results
+- **Issue #116** (closed): sim: record expected RF point coverage and validate complete drive pairs
+
+### 2026-10-10
+
+- **Issue #141** (closed): yield-inputs: validate offset draw identities and gate sample-set reproducibility in CI
+- **Issue #107** (closed): cmrr-mismatch: persist per-draw samples so T1 item 6 can be evidenced with klt yield
+- **Issue #146** (closed): Dedup the compare.py CLI scaffold left after #142 (main/_tol/load_envelope x3)
+- **Issue #151** (closed): Consolidate duplicated klt run.sh and compare.py across sim benches
+- **Issue #157** (closed): signoff: honor the committed klt pin in local re-grading
+- **Issue #158** (closed): signoff: publish verdict records atomically only after successful grading
+- **Issue #162** (closed): integration: validate published port order and ratified bounds against their sources
+- **Issue #135** (closed): Auditor guard telemetry: retain literal body path protection
+- **Issue #155** (closed): characterization: validate the complete ratified bound instead of numeric substrings
+- **Issue #166** (closed): input-offset: reject non-finite and malformed Monte Carlo sweep data
+- **Issue #163** (closed): cmrr-mismatch: bind resumed campaigns to their original inputs
+- **Issue #167** (closed): Auditor guard telemetry: scoped staging cleanup flagged inside source edit
+- **PR #148**: yield-inputs: validate offset draw identities and gate sample-set reproduction in CI
+- **PR #149**: sim: per-draw CMRR draws CSV from committed samples (Closes #107)
+- **PR #150**: sim: share the compare.py CLI scaffold in klt_envelope (Closes #146)
+- **PR #152**: sim: PSRR supply-gain 45-corner fleet envelope, shard bridge, measured comparison (Part of #99)
+- **PR #153**: sim: output-swing one-point klt sim prototype, offline comparator and negative controls
+- **PR #156**: sim: share the klt run.sh wrapper steps (Closes #151)
+- **PR #159**: signoff: honor the committed klt pin in local re-grading
+- **PR #160**: signoff: publish verdict records atomically only after successful grading
+- **PR #165**: signoff: validate integrator ports and ratified bounds against their sources
+- **PR #168**: characterization: validate complete ratified bound against cited clause
+- **PR #172**: input-offset: reject non-finite and malformed MC sweep data
+- **PR #173**: cmrr-mismatch: bind resumed campaigns to their original inputs
+
+### 2026-10-10
+
+- **Issue #142** (closed): Dedup the copy-pasted envelope validation core across sim/*/klt/compare.py
+- **PR #145**: sim: share the klt envelope gate across sim/*/klt/compare.py
+- **Issue #140** (closed): sim: reserve record IDs atomically and refuse overwriting finalized evidence
+- **PR #144**: sim: reserve record IDs atomically and refuse overwriting finalized evidence
+- **Issue #106** (closed): Install ratification/ee-key and ratification/market-key reviewer trees (product#151)
+- **PR #143**: ratification: install ee-key and market-key reviewer trees (#106)
+- **Issue #136** (closed): signoff: enforce LVS reference freshness from schematic netlist to recorded match
+- **PR #138**: signoff: enforce LVS reference freshness from schematic netlist to recorded match
+- **PR #139**: sim: PSRR supply-gain klt sim request, runner and comparator (first increment)
+- **Issue #134** (closed): signoff: bind ERC supply-spec bytes to the structural power-delivery evidence
+- **PR #137**: signoff: bind ERC supply-spec bytes to item-11 evidence
+- **PR #133**: sim: one-corner DUT prototype of the input-noise klt sim request (Part of #96)
+- **Issue #98** (closed): sim: express the ratified mismatch-inclusive CMRR row as klt sim evidence (T1 item 5 coverage, follow-up to #85)
+- **Issue #123** (closed): Auditor guard review: temporary scratch variables blocked by worktree confinement
+
+### 2026-10-09
+
+- **Issue #122** (closed): Auditor Capability Request: Python unavailable for offline signoff validation
+- **PR #130**: sim: input-noise bench as a klt sim request (Part of #96, first increment)
+- **PR #128**: spec: draft reproducible GDS bounding-box area definition for TBD-12
+- **PR #127**: post-layout: klt-sim-based measure command for item 7 (partial; run blocked by batch runner mismatch) (#86)
+- **PR #126**: signoff: post-layout pex harness for T1 item 7 (partial, #86)
+- **PR #125**: ci: enforce append-only evidence against the previous Git tree
+- **PR #120**: ci: run sim/ offline tests and evidence checkers in signoff.yml
+- **PR #118**: sim: express the slew-rate bench as a klt sim request (T1 item 5, #95)
+- **PR #117**: spec: draft DR-0006 resolving the ICMR row (not ratified)
+- **PR #116**: post-layout: klt pex harness for T1 item 7 (#86) - grid NOT run
+- **PR #113**: test(signoff): negative controls for check_signoff.py and sync_integrator.py
+- **PR #112**: sim: guard MC runners against local grid execution under batch backend
+- **PR #109**: signoff: record why T1 item 6 stays unmet; stage offset-MC sample-set (#105)
+- **PR #104**: feat(signoff): continuously validate the item 1/9/10 inventory entries
+- **PR #103**: integration: synchronize published GDS availability and graded maturity
+- **PR #94**: signoff: per-spec-row characterization report from committed evidence (T1 item 8)
+- **Issue #115** (closed): spec: select an area definition (resolve TBD-12) now that a DRC-clean routed GDS exists
+- **Issue #121** (closed): ci: enforce append-only evidence against the previous Git tree
+- **Issue #119** (closed): ci: run the sim/ offline tests and evidence checkers in signoff.yml
+- **Issue #114** (closed): spec: resolve the unratified ICMR row -- measured lower bound excludes mid-rail Vcm at 15 of 45 PVT points
+- **Issue #111** (closed): signoff: negative-control tests for check_signoff.py and sync_integrator.py
+- **Issue #110** (closed): sim: guard MC runners against local grid execution when KLT_SIM_BACKEND=batch
+- **Issue #92** (closed): signoff: continuously validate the static audit inventory entries
+- **Issue #91** (closed): integration: synchronize published GDS availability and graded maturity
+- **Issue #90** (closed): characterization: generate a reproducible per-row report from committed evidence
+- **Issue #89** (closed): Auditor guard review: keep literal body=@path rejection
+- **PR #115**: sim: atomic record-id reservation in sim_record_paths (#113)
+- **PR #111**: test: unit-test layout/lvs_reference.py partition and card-rewrite invariants
+- **PR #110**: ci: add pinned ShellCheck shell-lint job (#105)
+- **PR #107**: test: unit-test parse_core_envelope.py against a trimmed wrdata fixture
+- **PR #99**: sim: validate committed-DUT variant reports and summarize ratified-row coverage
+- **PR #98**: ci: run vendored-model provenance check in signoff workflow
+- **PR #96**: Consolidate duplicated RF helpers in the core-envelope postprocessors
+- **PR #93**: ci: layout-citation scope guard in the signoff drift check (#80)
+- **PR #92**: ci: netlist-freshness gate for lna.sch vs committed netlist (#88)
+- **PR #91**: ci: layout-freshness gate for committed layout evidence
+- **PR #85**: ci: replay the committed core-envelope derivation against retained RF data
+- **PR #74**: sim: preflight klt >= 0.7.0 for the inductor-variant campaign (#72)
+- **PR #71**: docs: add a 'Reproducing the results' index to the top-level README
+- **PR #65**: test: unit tests and CI job for lna-characterization reduction code
+- **Issue #113** (closed): sim: reserve record IDs atomically to prevent same-second evidence collisions
+- **Issue #108** (closed): ci: add a single local runner that mirrors the signoff.yml checks
+- **Issue #109** (closed): test: unit-test layout/lvs_reference.py partition and card-rewrite invariants
+- **Issue #105** (closed): ci: add a shellcheck lint job for the sim runners and check scripts
+- **Issue #104** (closed): test: unit-test parse_core_envelope.py against a trimmed wrdata fixture
+- **Issue #101** (closed): tests: unit-test hbt-characterization/rederive_nf_fixed_t0.py (fixed-T0 NF correction) and run it in CI
+- **Issue #87** (closed): sim: validate committed-DUT variant reports and summarize ratified-row coverage
+- **Issue #94** (closed): Consolidate duplicated RF helpers in the core-envelope postprocessors
+- **Issue #79** (closed): Auditor: refine unresolved-variable confinement guard for temporary LVS diagnostics
+- **Issue #80** (closed): signoff: enforce the partial-layout scope guard before accepting met block rows
+- **Issue #88** (closed): ci: check the committed netlist's device inventory against design/lna.sch, and drop the leaked local sch_path
+- **Issue #86** (closed): ci: layout evidence freshness gate (GDS hash vs provenance, regenerated LVS reference vs committed)
+- **Issue #83** (closed): ci: replay the committed core-envelope derivation against retained RF data
+- **Issue #67** (closed): ci: enforce the sim/ append-only rule mechanically (fail PRs that modify or delete committed records)
+- **Issue #66** (closed): Dedupe PVT corner->section tables repeated across sim run scripts
+- **Issue #63** (closed): layout: bring up the klt layout/DRC/LVS flow on the core + bias island (T1 items 2, 3, 4)
+- **Issue #75** (closed): ci: mechanically check that record ids cited in docs resolve to committed sim/ evidence
+- **Issue #72** (closed): sim: pin and preflight the klt version floor for the inductor-variant campaign (currently prose only)
+- **Issue #69** (closed): docs: add a 'Reproducing the results' index to the top-level README (T1 items 9 and 10)
+
+### 2026-10-08
+
+- **PR #88**: signoff: bind T1 items 1, 9 and 10 to audited artifacts (klt 3a75c3ae)
+- **Issue #84** (closed): signoff: bind T1 items 1, 9 and 10 to audited artifacts (klayout-tools#2718 landed)
+- **PR #62**: spec: correct NF and Gain disclosure notes per decision record 0004, Option A
+- **PR #60**: sim: stamped EM inductor model and lossy-inductor variant bench (issue #56, partial: 45-cell run blocked on fleet klt)
+
+### 2026-10-03
+
+- **Issue #71** (closed): Retire the scaffold_smoke fixture: its DRC coverage is a strict subset of opamp_core's, and nothing cites it
+- **PR #81**: Retire scaffold_smoke fixture; relocate DRC-deck negative control
+

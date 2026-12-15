@@ -55,12 +55,15 @@ HARNESS_CSV="sim/slew-rate/records/${HARNESS_ID}.csv"
 HARNESS_TRAN_DIR="sim/slew-rate/corners/${HARNESS_ID}"
 
 klt_begin_record slew
-BACKEND_ARGS=()
-[[ -n "${SLEW_KLT_BACKEND:-}" ]] && BACKEND_ARGS=(--backend "${SLEW_KLT_BACKEND}")
 
 req="${SCRIPT_DIR}/slew.request.json"
 out="${SCRATCH}/slew.sim.json"
-klt_run_request "${req}" "${out}" "${SCRATCH}/slew.stderr" "${BACKEND_ARGS[@]}"
+# Bash 3.2 (the stock macOS /bin/bash) treats the expansion of an empty
+# array as an unbound variable under `set -u` (#664): the argument list is
+# born populated and only appended to, never expanded empty.
+run_argv=("${req}" "${out}" "${SCRATCH}/slew.stderr")
+[[ -n "${SLEW_KLT_BACKEND:-}" ]] && run_argv+=(--backend "${SLEW_KLT_BACKEND}")
+klt_run_request "${run_argv[@]}"
 klt_validate_envelope "${out}"
 klt_require_complete
 klt_write_envelope "${out}"

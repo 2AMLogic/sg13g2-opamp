@@ -10,15 +10,44 @@ by name).
 
 - `measure_openloop_ac.sh <netlist>` -- prints the `{"corners": [...]}` document
   (`av0_db`, `gbw_hz`, `pm_deg`, `iq_a` per corner). It never launches ngspice:
-  the 45 corners are `klt sim` requests that go to the Spot batch fleet
-  (`"backend": "batch"` in the requests). A failed batch submit is a hard
-  failure, never a local fallback.
+  the 45 corners are two `klt sim` requests (AC + OP) that go to the Spot batch
+  fleet (`"backend": "batch"` in the requests), submitted through the shared
+  `klt_run_request` helper (`sim/tools/klt_run_common.sh`, issue #629) like
+  every `sim/<bench>/klt/run.sh`. A new batch submission therefore carries
+  `--wait-for-capacity ${KLT_CAPACITY_WAIT_S:-600}` (issue #484): a
+  vCPU-budgeted fleet refusal (`batch_no_capacity`) is retried with backoff by
+  the client for up to that long, so each submission can take up to 600 s
+  beyond its simulation; `KLT_CAPACITY_WAIT_S=0` is a single attempt. A
+  batch submit that is still refused is a hard failure, never a local fallback.
 - `klt_measure.py` -- builds the per-DUT requests and converts the two
   envelopes (AC + OP; `klt sim` runs one analysis per corner) into the
   measurement document, refusing any non-gradable corner.
 - `check_bounds.py <pex_report.json>` -- grades extracted values against the
   ratified `spec/target-spec.md` Sec 2 bounds.
-- `test_post_layout.py` -- offline checks (no ngspice/PDK/klt).
+- `test_post_layout.py` -- offline checks (no ngspice/PDK/klt); drives
+  `measure_openloop_ac.sh` end to end against a stub `klt`.
+- `rz_candidate.py` -- builds the `klt sim` legs of a drawn-candidate record
+  (`bench`: the committed benches, with DR-0012's nine passive sections;
+  `control`: diagnostic controls; `bracket`: DR-0013's extracted-leg slew
+  brackets -- body-on-hub and schematic, grid plus nine sections each) and
+  grades a directory of envelopes.
+- `rz_solver.py` -- builds the `klt sim` legs of the issue #451 solver
+  investigation (star surgery, body-resistance ladder, solver-option ladder,
+  the model-alone probe, and three 45-corner grids) from the #430 candidate;
+  `grade` is `rz_candidate.py`'s.
+- `cc-sizing-430/`, `rz-nulling-430/`, `rz-layout-430/` -- the append-only
+  issue #430 records: the capacitor-sizing trial, the ideal-resistor
+  screening, and the drawn resistor's extraction and corner grids.
+- `rz-trim-430/` -- the append-only issue #430 record closing the sizing:
+  the 24.3 µm trim of the drawn candidate clears DR-0012's `cap_wcs`
+  falling-slew bound on the gradeable schematic leg (7.6351 V/µs worst;
+  body-on-hub control bracket 7.5844 V/µs) while every AC bound holds
+  (worst passive section 61.6649°), with the extracted-leg slew row
+  `ungraded` (bracket recorded) per DR-0013 clause 4 and the schematic leg
+  separately gradeable per clause 5.
+- `rz-solver-451/` -- the append-only issue #451 record: the extracted-leg
+  slew abort named (the `rppd` body terminal's star leaf; Newton
+  non-convergence), its controls and grids. Decision: DR-0013.
 - Driver: `layout/opamp_core/run_pex.sh`.
 
 Measurement method: Av0 = `vdb(out)` at 1 Hz, GBW = ngspice `.meas ... when
@@ -60,3 +89,54 @@ klt's `outdir_locked`: `klt pex` locks the tree holding `KLT_PEX_ARTIFACTS_DIR`,
 and `klt sim` defaulted its `.klt/sim` output next to the request inside it.
 `measure_openloop_ac.sh` now passes `-o` to a scratch directory outside that
 tree.
+
+## Verifying a committed envelope's deck (issue #460)
+
+A `klt sim` envelope records `provenance.input.content_hash` (the same value
+as `environment.netlist_sha256`): the SHA-256 of the deck it ran. For these
+benches that deck is the committed bench body with its one DUT `.include`
+re-pointed by `klt_measure.dut_lines` -- at the DUT's **absolute** path. The
+hash therefore reproduces only from the checkout that built the deck, and a
+mismatch reads exactly like tampering.
+
+- `environment.netlist_closure` lists the deck's SHA-256 first, then the
+  SHA-256 of each included file as klt staged it. For these benches that is
+  the DUT, and it is path-free: compare `sha256sum <dut>` with the entry
+  after the deck's to prove which DUT bytes ran.
+- `klt_measure.build` and `rz_screen.slew_build` report
+  `deck_content_sha256`: the deck's SHA-256 with the DUT include line replaced
+  by `.include "<DUT:<SHA-256 of the DUT>>"`. It is a function of the bench
+  and the DUT bytes alone -- equal from any checkout and any artifacts
+  directory, different when either changes. Record it next to
+  `netlist_sha256` with a new leg. A leg that rewrites the deck after the
+  build (`rz_candidate.py`'s `gear` legs, `rz_solver.py`'s `options` legs)
+  has to hash the final deck instead;
+  from the repository root, with the DUT passed exactly as the deck's include
+  line carries it (absolute):
+
+      python3 -c 'import sys; sys.path.insert(0, "sim/post-layout"); \
+        import klt_measure as km; \
+        print(km.deck_content_sha256(open(sys.argv[1]).read(), sys.argv[2]))' \
+        <deck.body.spice> "$PWD/<dut>"
+
+  Today's generators, at `edd2a0f`, built from
+  `rz-layout-430/candidate/opamp_core_pex.spice`, give
+  `091ec7819d36df81b542954a1d8106ccf97df0be14025da18dc15a83b24f91a4` for the
+  committed open-loop bench and
+  `62601233d11f93d980ee10b976e1fdeca5cebfdc5f8090173ac4b29c0e3f4245` for the
+  committed slew bench: what they build now, not what an earlier leg ran.
+- No envelope under `rz-layout-430/` records a `deck_content_sha256`. The only
+  way to check one against its `content_hash` is to regenerate the deck,
+  substitute the author's absolute DUT path for yours, and compare. The
+  envelope does not record that path. Measured on `rz-layout-430/records/`
+  at `edd2a0f`: neither of its two decks (AC `630f231c...`, slew
+  `36493e6b...`) regenerates to the committed hash from another checkout,
+  and 42 plausible author paths reproduce neither.
+- A leg whose DUT was written to a scratch directory stays unverifiable by
+  that route even given the author's checkout root, because its include
+  points into a directory the caller chose. Eleven envelopes under
+  `rz-layout-430/controls/` are of this kind (`ctl_ideal_ss_slew`,
+  `ctl_bodyhub_ss_res_typ_cap_typ_slew`, the nine `ctl_swet1_*`): their DUTs
+  match no committed file, though `rz_candidate.py control` regenerates each
+  byte-for-byte from the committed extraction, as their `netlist_closure`
+  hashes confirm.

@@ -147,6 +147,30 @@ class ParseWrdata(TempCase):
         self.assertIn("column 2", str(cm.exception))
 
 
+class SweepColumns(unittest.TestCase):
+    """The scale and length rules both curve readers share (wrdata and the
+    batch waveform JSON)."""
+
+    def test_splits_values_into_columns_per_vector(self):
+        two = [(1, 0.0, [1.0, -2.0]), (2, 0.5, [2.0, -3.0])]
+        self.assertEqual(swing_post.sweep_columns(iter(two), 2, "sweep"), ([0.0, 0.5], [[1.0, 2.0], [-2.0, -3.0]]))
+        one = [(1, 0.0, [1.0]), (2, 0.5, [2.0])]
+        self.assertEqual(swing_post.sweep_columns(iter(one), 1, "sweep"), ([0.0, 0.5], [[1.0, 2.0]]))
+
+    def test_scale_must_strictly_increase_and_name_the_line(self):
+        for third in (0.5, -0.5):
+            with self.subTest(third=third), self.assertRaises(swing_post.SwingError) as cm:
+                swing_post.sweep_columns(iter([(1, 0.0, [1.0]), (2, 0.5, [2.0]), (3, third, [3.0])]), 1, "sweep")
+            self.assertEqual(str(cm.exception),
+                             f"sweep:3: sweep scale {third!r} does not increase (previous 0.5)")
+
+    def test_at_least_two_samples(self):
+        for rows in ([], [(1, 0.0, [1.0])]):
+            with self.subTest(rows=rows), self.assertRaises(swing_post.SwingError) as cm:
+                swing_post.sweep_columns(iter(rows), 1, "sweep")
+            self.assertEqual(str(cm.exception), f"sweep: {len(rows)} sample(s); need at least 2")
+
+
 class SweepCount(unittest.TestCase):
     def test_the_benchs_windows(self):
         self.assertEqual(swing_post.sweep_count(-0.1, 0.1, 5e-4), 401)
@@ -287,6 +311,75 @@ class Serialize(unittest.TestCase):
         self.assertEqual(swing_post.serialize(-1.82837907e-05), "-1.82837907e-05")
 
 
+class AuditCells(unittest.TestCase):
+    """`audit_cells`: the 11 curve-derived AUDIT_FIELDS cells the batch audit
+    (klt/two_pass.py) and the signoff reader (defchecks._check_swing_raw)
+    both take from this one mapping."""
+
+    def measure(self):
+        cvid, (cvout,) = swing_post.parse_wrdata(synth_coarse(), ("v(out)",))
+        c = swing_post.coarse_measure(cvid, cvout, VCM)
+        fvid, (fvout, fivdd) = swing_post.parse_wrdata(synth_fine(), ("v(out)", "i(vdd)"))
+        m = swing_post.fine_measure(fvid, fvout, fivdd, VDD, VCM, c["clip_high"], c["clip_low"], c["plateau_ok"],
+                                    c["vos"], 42.9, 1.1e-4, 0.0121, 0.5)
+        return c, m
+
+    def test_keys_are_the_curve_derived_audit_fields_in_order(self):
+        cells = swing_post.audit_cells(*self.measure())
+        self.assertEqual(tuple(cells), swing_post.AUDIT_FIELDS[2:])
+        self.assertEqual(len(cells), 11)
+        self.assertTrue({"vdd_v", "vcm_v"}.isdisjoint(cells))
+
+    def test_each_cell_is_its_own_source_serialized(self):
+        c = {"clip_high": 1.1, "clip_low": 0.07}
+        m = {"op_pass": 1, "vout_max_track": 0.91, "vout_min_track": 0.23, "headroom_hi": 0.29, "headroom_lo": 0.23,
+             "span": 0.68, "vos_crossing": 0.0121, "g_pk": 87.5, "ivdd_center": 1.23456789e-5}
+        self.assertEqual(swing_post.audit_cells(c, m), {
+            "op_pass": "1",
+            "vout_max_track_v": "0.91", "vout_min_track_v": "0.23",
+            "headroom_hi_v": "0.29", "headroom_lo_v": "0.23",
+            "swing_span_v": "0.68",
+            "vout_clip_high_v": "1.1", "vout_clip_low_v": "0.07",
+            "vos_crossing_v": "0.0121", "peak_inc_gain_v_v": "87.5",
+            "ivdd_center_a": "1.23456789e-05",
+        })
+        m["op_pass"] = 0
+        self.assertEqual(swing_post.audit_cells(c, m)["op_pass"], "0")
+
+    def test_cells_are_the_runner_row_serialization(self):
+        c, m = self.measure()
+        cells = swing_post.audit_cells(c, m)
+        row = swing_post.format_fields(m, c["clip_high"], c["clip_low"], 42.9, 1.1e-4, 0.0121)
+        self.assertEqual(list(cells.values()), [row[i] for i in (0, 1, 2, 3, 4, 5, 6, 7, 8, 11, 14)])
+        self.assertEqual(cells["op_pass"], "1")
+        self.assertEqual(cells["ivdd_center_a"], "0.0001")
+
+    def test_failed_fine_measurement_gives_zero_flag_and_nan_cells(self):
+        c, _ = self.measure()
+        m = swing_post.fine_measure([0.0, 1e-5], [VCM, VCM + 0.01], [-1e-4] * 2, VDD, VCM,
+                                    c["clip_high"], c["clip_low"], c["plateau_ok"], 0.012, 42.9, 1.1e-4, 0.0121, 0.5)
+        self.assertEqual(m["fail"], "fine_sweep_too_short")
+        cells = swing_post.audit_cells(c, m)
+        self.assertEqual(cells["op_pass"], "0")
+        nan_cells = ("vout_max_track_v", "vout_min_track_v", "headroom_hi_v", "headroom_lo_v",
+                     "swing_span_v", "peak_inc_gain_v_v", "ivdd_center_a")
+        self.assertEqual([cells[k] for k in nan_cells], ["nan"] * len(nan_cells))
+        self.assertEqual(cells["vos_crossing_v"], swing_post.serialize(0.012))
+        self.assertEqual((cells["vout_clip_high_v"], cells["vout_clip_low_v"]),
+                         (swing_post.serialize(c["clip_high"]), swing_post.serialize(c["clip_low"])))
+
+    def test_inputs_are_not_mutated_and_each_call_returns_a_new_dict(self):
+        c, m = self.measure()
+        before = (dict(c), dict(m))
+        cells = swing_post.audit_cells(c, m)
+        self.assertEqual((c, m), before)
+        again = swing_post.audit_cells(c, m)
+        self.assertEqual(cells, again)
+        self.assertIsNot(cells, again)
+        cells["op_pass"] = "tampered"
+        self.assertEqual(swing_post.audit_cells(c, m)["op_pass"], "1")
+
+
 class RenderedConfig(unittest.TestCase):
     def test_fine_and_coarse_netlists(self):
         rc = swing_post.rendered_config(netlist())
@@ -402,6 +495,7 @@ class GoldenRecord(TempCase):
                     "peak_inc_gain_v_v": swing_post.serialize(fine["g_pk"]),
                     "ivdd_center_a": swing_post.serialize(fine["ivdd_center"]),
                 }
+                self.assertEqual(swing_post.audit_cells(coarse, fine), got, pid)
                 for column in self.COLUMNS:
                     self.assertEqual(Decimal(row[column]), Decimal(got[column]), (pid, column))
 

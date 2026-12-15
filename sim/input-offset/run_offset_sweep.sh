@@ -161,38 +161,12 @@ for corner in "${CORNERS[@]}"; do
         continue
       fi
 
-      vos_coarse="$(python3 - "${coarse_csv}" "${vcm}" <<'PYEOF'
-import sys
-# wrdata column layout: one (scale,value) pair per requested vector, in the
-# order requested by the testbench's own wrdata line. The coarse pass
-# requests v(out) alone, so col0 = Vid (v(out)'s own scale) and
-# col1 = v(out). See sim/gm-id-characterization/README.md "wrdata column
-# layout" for this gotcha documented once for the whole tree.
-path, target = sys.argv[1], float(sys.argv[2])
-vid, vout = [], []
-for line in open(path):
-    p = line.split()
-    if len(p) < 2:
-        continue
-    vid.append(float(p[0]))
-    vout.append(float(p[1]))
-crossings = []
-for i in range(1, len(vid)):
-    a, b = vout[i - 1] - target, vout[i] - target
-    if (a <= 0 < b) or (a >= 0 > b):
-        frac = (target - vout[i - 1]) / (vout[i] - vout[i - 1])
-        crossings.append(vid[i - 1] + frac * (vid[i] - vid[i - 1]))
-if len(crossings) != 1:
-    print(f"nan {len(crossings)}")
-else:
-    print(f"{crossings[0]:.9g} 1")
-PYEOF
-)"
-      n_cross_coarse="${vos_coarse##* }"
-      vos_coarse="${vos_coarse%% *}"
-      if [[ "${vos_coarse}" == "nan" ]]; then
-        echo "run_offset_sweep.sh: ANALYSIS FAILED ${point_id} -- coarse sweep has ${n_cross_coarse} Vout=Vcm crossings (expected exactly 1), see ${coarse_csv}" >&2
-        sim_fail_points+=("${point_id}:coarse_crossings=${n_cross_coarse}")
+      # wrdata emits one (scale, value) pair per vector: here (Vid, Vout).
+      coarse_result="$(python3 "${SCRIPT_DIR}/offset_sweep.py" "${coarse_csv}" "${vcm}")"
+      read -r vos_coarse coarse_status <<<"${coarse_result}"
+      if [[ "${coarse_status}" != "ok" ]]; then
+        echo "run_offset_sweep.sh: ANALYSIS FAILED ${point_id} -- coarse ${coarse_status}, see ${coarse_csv}" >&2
+        sim_fail_points+=("${point_id}:coarse_${coarse_status}")
         continue
       fi
 
@@ -245,8 +219,10 @@ PYEOF
       # local small-signal gain, applies the per-point sanity rule
       # (README.md "Per-point sanity checks"), and computes the closed-loop
       # cross-check value.
-      row="$(python3 - "${fine_csv}" "${vcm}" "${vdd}" "${vos_coarse}" "${vout_cl}" "${av0_db_ac}" <<'PYEOF'
+      row="$(PYTHONPATH="${SIM_DIR}/tools" python3 - "${fine_csv}" "${vcm}" "${vdd}" "${vos_coarse}" "${vout_cl}" "${av0_db_ac}" <<'PYEOF'
 import math, sys
+
+from op_sanity import rail_ok
 
 fine_path = sys.argv[1]
 vcm = float(sys.argv[2])
@@ -335,11 +311,16 @@ else:
 av_local_db = 20 * math.log10(av_local) if av_local == av_local and av_local > 0 else float("nan")
 
 # --- per-point sanity rule (README.md "Per-point sanity checks") --------
-rail_lo, rail_hi = 0.02 * vdd, 0.98 * vdd
-op_pass = 1
-for node in (vd1, vd2, vtail, vout_sample):
-    if not (rail_lo <= node <= rail_hi):
-        op_pass = 0
+# The rail window is the shared predicate's rail_ok (sim/tools/op_sanity.py,
+# issue #380): same thresholds, and the same VDD - rail_frac*VDD spelling of
+# the upper edge the committed records were gated with (NOT 0.98*VDD -- not
+# the same double). The full gate's mid-rail gap term (|Vout-Vcm| <=
+# 0.15*VDD) is DELIBERATELY absent, not a narrowed copy: this bench defines
+# its operating point as the Vout = Vcm crossing located above (README), so
+# the gap term is vacuously true at every point that survives to be graded.
+# The guards composed on top are bench-specific, exactly like input-noise's
+# band-edge gain guard:
+op_pass = 1 if rail_ok(vdd, (vd1, vd2, vtail, vout_sample)) else 0
 # The null must be a real amplifying point, not a flat/railed region.
 if not (av_local == av_local and av_local >= 10.0):
     op_pass = 0
@@ -424,31 +405,26 @@ if [[ "${n_rows}" -ne "${expected}" ]]; then
   echo "run_offset_sweep.sh: WARNING -- ${n_rows} rows written, expected ${expected} (${#sim_fail_points[@]} failures)" >&2
 fi
 
-SUMMARY="$(python3 - "${CSV_OUT}" <<'PYEOF'
+SUMMARY="$(PYTHONPATH="${SIM_DIR}/tools" python3 - "${CSV_OUT}" <<'PYEOF'
 import csv, sys
+
+from csv_summary import numeric
 
 rows = list(csv.DictReader(open(sys.argv[1])))
 
-def num(r, k):
-    try:
-        v = float(r[k])
-    except (ValueError, KeyError):
-        return None
-    return v if v == v else None
-
-vals = [(num(r, "vos_null_v"), r) for r in rows if num(r, "vos_null_v") is not None]
+vals = numeric(rows, "vos_null_v")
 worst = max(vals, key=lambda t: abs(t[0]))
 best = min(vals, key=lambda t: abs(t[0]))
 print(f"worst_abs_vos_v: {abs(worst[0]):.6g} ({worst[0]:+.6g}) at {worst[1]['point_id']}")
 print(f"best_abs_vos_v: {abs(best[0]):.6g} ({best[0]:+.6g}) at {best[1]['point_id']}")
 print(f"vos_range_v: {min(v for v, _ in vals):+.6g} .. {max(v for v, _ in vals):+.6g}")
 
-deltas = [(num(r, "vos_method_delta_v"), r) for r in rows if num(r, "vos_method_delta_v") is not None]
+deltas = numeric(rows, "vos_method_delta_v")
 if deltas:
     wd = max(deltas, key=lambda t: abs(t[0]))
     print(f"worst_method_delta_v: {wd[0]:+.6g} at {wd[1]['point_id']} "
           f"(open-loop null minus closed-loop cross-check)")
-cf = [(num(r, "vos_coarse_fine_delta_v"), r) for r in rows if num(r, "vos_coarse_fine_delta_v") is not None]
+cf = numeric(rows, "vos_coarse_fine_delta_v")
 if cf:
     wcf = max(cf, key=lambda t: abs(t[0]))
     print(f"worst_coarse_fine_delta_v: {wcf[0]:+.6g} at {wcf[1]['point_id']} "

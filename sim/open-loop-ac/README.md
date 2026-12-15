@@ -60,6 +60,12 @@ batch fleet (it needs no local grid). Results at all 45 corners: Av0 worst
 38.23 dB (mos_fs/125 C/1.08 V), GBW worst 8.06 MHz (mos_ss/-40 C/1.08 V), PM
 worst 61.99 deg (mos_ff/125 C/1.32 V), all inside the ratified bounds; the
 mos_tt/27 C/1.20 V corner reproduces the #237 probe's lumped `innac` row.
+Before a record is written, its `summarize_klt.py` gates both envelopes with
+the shared kit [`sim/tools/klt_envelope.py`](../tools/klt_envelope.py)
+(`index_envelope`, `check_nominal_pvt_summary`, `check_batch_ngspice`), so an
+incomplete envelope (nothing checked, a skipped limit, a measurement reported
+twice) — which `klt/compare.py validate` refuses before an envelope may enter
+`klt/records/` — is refused on the record path too.
 
 **Choosing `Lbreak`**: the value matters, and a much smaller one *does not
 work here*. With `inn` AC-grounded as above, the only thing that sets the
@@ -242,8 +248,9 @@ does and does not show.
 ### Grid encoding
 
 - Process: one `corners.process` bundle per `cornerMOSlv.lib` section
-  (`mos_tt/ss/ff/sf/fs`), each bundle also selecting `cornerCAP.lib`
-  `cap_typ`. That reproduces the template's fixed `cap_typ` line (the Miller
+  (`mos_tt/ss/ff/sf/fs`), each bundle also selecting
+  `cornerCAP.lib` `cap_typ` and `cornerRES.lib` `res_typ` (DR-0012). That
+  reproduces the template's fixed `cap_typ` and `res_typ` lines (the Miller
   capacitor is a `cap_cmim` device).
 - Supply: `corners.supply_v` sweeps `vdd` `{1.08, 1.20, 1.32}` and `vinp`
   `{0.54, 0.60, 0.66}` **together by index** (klt's semantics for multiple

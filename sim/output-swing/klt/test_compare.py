@@ -28,7 +28,11 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+# compare.py imports the shared envelope core from sim/tools (issue #142);
+# the shared negative-control mixin lives there too (issue #370).
+sys.path.insert(0, os.path.normpath(os.path.join(HERE, "..", "..", "tools")))
 import compare as C  # noqa: E402
+import envelope_control_mixin as M  # noqa: E402
 
 BENCH = os.path.dirname(HERE)
 HARNESS_ID = "20260921-151759-707b34c"
@@ -68,7 +72,6 @@ def _request_limits():
 def _envelope(rows):
     limits = _request_limits()
     corners = []
-    worst = {}
     for r in rows:
         vdd = float(r["vdd_v"])
         vals = _row_measurements(r)
@@ -218,23 +221,27 @@ class TestValidJoins(Base):
                          C.INTEGRITY_LIMITS)
 
 
-class TestEnvelopeRejections(Base):
+class TestEnvelopeNegativeControls(M.EnvelopeControlMixin, Base):
+    """The shared gate's thirteen generic envelope refusals
+    (envelope_control_mixin), each run through this bench's own comparator
+    gate on the ratified grid under the vcm supply key. The bench-specific
+    limit/integrity/verdict rejections stay below."""
+
+    supply_key = "vcm"
+    points = GRID
+    WORST = ("mos_tt", 27, 1.2)
+    null_meas = "headroom_hi_v"
+    nonfinite_meas = "vmax_track_v"
+    absent_meas = "swing_span_v"
+
+    def control(self, name):
+        return self.grid_env(), lambda e: self.index(e, GRID)
+
     def corner(self, env, i=0):
         return env["corners"][i]
 
     def meas(self, c, name):
         return next(m for m in c["measurements"] if m["name"] == name)
-
-    def test_missing_point(self):
-        env = self.grid_env()
-        env["corners"].pop()
-        env["corner_count"] -= 1
-        self.assertRejects(env, "missing from envelope")
-
-    def test_duplicate_point(self):
-        env = self.grid_env()
-        env["corners"][1] = copy.deepcopy(env["corners"][0])
-        self.assertRejects(env, "duplicate corner")
 
     def test_extra_point(self):
         env = self.nom_env()
@@ -244,36 +251,11 @@ class TestEnvelopeRejections(Base):
         env["corner_count"] = 2
         self.assertRejects(env, "unexpected point", NOM)
 
-    def test_grid_envelope_with_extra_off_grid_point(self):
-        env = self.grid_env()
-        extra = copy.deepcopy(env["corners"][0])
-        extra["supply_v"] = {"vdd": 1.5, "vcm": 0.75}
-        env["corners"].append(extra)
-        env["corner_count"] += 1
-        self.assertRejects(env, "unexpected point")
-
-    def test_missing_measurement(self):
-        env = self.nom_env()
-        c = self.corner(env)
-        c["measurements"] = [m for m in c["measurements"] if m["name"] != "swing_span_v"]
-        self.assertRejects(env, "measurement swing_span_v missing", NOM)
-
     def test_duplicate_measurement(self):
         env = self.nom_env()
         c = self.corner(env)
         c["measurements"].append(copy.deepcopy(c["measurements"][0]))
         self.assertRejects(env, "reported twice", NOM)
-
-    def test_null_value(self):
-        env = self.nom_env()
-        self.meas(self.corner(env), "headroom_hi_v")["value"] = None
-        self.assertRejects(env, "headroom_hi_v value None is missing or non-finite", NOM)
-
-    def test_nonfinite_values(self):
-        for bad in (float("nan"), float("inf"), float("-inf")):
-            env = self.nom_env()
-            self.meas(self.corner(env), "vmax_track_v")["value"] = bad
-            self.assertRejects(env, "vmax_track_v", NOM)
 
     def test_boolean_value_is_not_a_number(self):
         env = self.nom_env()
@@ -298,47 +280,16 @@ class TestEnvelopeRejections(Base):
             self.meas(self.corner(env), "swing_span_v")["status"] = st
             self.assertRejects(env, f"swing_span_v status {st!r}", NOM)
 
-    def test_corner_status_errored(self):
-        for st in ("error", "inconclusive"):
-            env = self.nom_env()
-            self.corner(env)["status"] = st
-            self.assertRejects(env, f"corner status {st!r}", NOM)
-
-    def test_aggregate_status_not_pass_fail(self):
-        for st in ("error", "inconclusive", "not_checked", None):
-            env = self.nom_env()
-            env["status"] = st
-            self.assertRejects(env, "only a complete pass/fail run is evidence", NOM)
-
     def test_errored_or_inconclusive_counts(self):
         for field in ("errored", "inconclusive"):
             env = self.nom_env()
             env[field] = 1
             self.assertRejects(env, f"{field} = 1", NOM)
 
-    def test_nothing_checked(self):
-        for v in (True, None):
-            env = self.nom_env()
-            env["coverage"]["nothing_checked"] = v
-            self.assertRejects(env, "nothing_checked", NOM)
-
-    def test_skipped_coverage(self):
-        env = self.nom_env()
-        env["coverage"]["skipped"] = [{"id": "limit:x", "reason": "r"}]
-        self.assertRejects(env, "coverage.skipped is non-empty", NOM)
-
     def test_missing_coverage_block(self):
         env = self.nom_env()
         del env["coverage"]
         self.assertRejects(env, "no coverage block", NOM)
-
-    def test_klt_error_envelope(self):
-        self.assertRejects({"error": "batch_runner_version_mismatch"}, "klt error envelope", NOM)
-
-    def test_corner_count_mismatch(self):
-        env = self.nom_env()
-        env["corner_count"] = 2
-        self.assertRejects(env, "corner_count", NOM)
 
     def test_relaxed_limit_is_not_evidence(self):
         env = self.nom_env()
@@ -410,18 +361,19 @@ class TestEnvelopeRejections(Base):
             self.assertRejects(env, f"measurement {name} status 'pass' contradicts value {val!r} "
                                     f"against the literal bound {C.INTEGRITY_LIMITS[name]!r}", NOM)
 
-    def test_vcm_not_mid_rail(self):
-        env = self.nom_env()
-        self.corner(env)["supply_v"]["vcm"] = 0.55
-        self.assertRejects(env, "!= vdd/2", NOM)
-
     def test_missing_vcm(self):
         env = self.nom_env()
         del self.corner(env)["supply_v"]["vcm"]
         self.assertRejects(env, "missing process or supply_v", NOM)
 
 
-class TestHarnessCsv(Base):
+class TestHarnessCsv(M.HarnessCsvControlMixin, Base):
+    harness_csv = HARNESS_CSV
+    nonfinite_col = "swing_span_v"
+
+    def load_csv(self, path):
+        return C.load_harness_csv(path)
+
     def write(self, rows, header=None):
         header = header or list(rows[0].keys())
         f = tempfile.NamedTemporaryFile("w", suffix=".csv", delete=False, newline="")
@@ -432,19 +384,6 @@ class TestHarnessCsv(Base):
         f.close()
         return f.name
 
-    def test_missing_row(self):
-        rows = _rows()[:-1]
-        with self.assertRaises(C.InputError) as cm:
-            C.load_harness_csv(self.write(rows))
-        self.assertIn("missing from harness CSV", str(cm.exception))
-
-    def test_duplicate_row(self):
-        rows = _rows()
-        rows[1] = dict(rows[0])
-        with self.assertRaises(C.InputError) as cm:
-            C.load_harness_csv(self.write(rows))
-        self.assertIn("duplicate row", str(cm.exception))
-
     def test_extra_row_for_grid(self):
         rows = _rows()
         extra = dict(rows[0])
@@ -453,36 +392,11 @@ class TestHarnessCsv(Base):
             C.load_harness_csv(self.write(rows + [extra]))
         self.assertIn("not a point of the ratified grid", str(cm.exception))
 
-    def test_nonfinite_and_blank(self):
-        for bad in ("nan", "inf", ""):
-            rows = _rows()
-            rows[0]["swing_span_v"] = bad
-            with self.assertRaises(C.InputError):
-                C.load_harness_csv(self.write(rows))
-
     def test_absent_column(self):
         rows = [{k: v for k, v in r.items() if k != "headroom_lo_v"} for r in _rows()]
         with self.assertRaises(C.InputError) as cm:
             C.load_harness_csv(self.write(rows))
         self.assertIn("headroom_lo_v", str(cm.exception))
-
-    def test_short_or_malformed_row_is_input_error(self):
-        """A truncated row or an unparsable temp_c is exit-2 material (an
-        InputError), never a raw KeyError/ValueError (issue #181)."""
-        with open(HARNESS_CSV) as f:
-            lines = f.read().splitlines()
-        short = lines[0] + "\n" + lines[1].split(",")[0] + "\n" + "\n".join(lines[2:]) + "\n"
-        cells = lines[1].split(",")
-        cells[lines[0].split(",").index("temp_c")] = "hot"
-        malformed = "\n".join([lines[0], ",".join(cells)] + lines[2:]) + "\n"
-        for text in (short, malformed):
-            with tempfile.TemporaryDirectory() as d:
-                p = os.path.join(d, "h.csv")
-                with open(p, "w") as f:
-                    f.write(text)
-                with self.assertRaises(C.InputError):
-                    C.load_harness_csv(p)
-
 
     def test_nominal_ignores_other_rows(self):
         h = C.load_harness_csv(HARNESS_CSV, NOM)

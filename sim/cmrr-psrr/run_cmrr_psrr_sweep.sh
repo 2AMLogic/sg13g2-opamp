@@ -118,6 +118,8 @@ sim_fail_points=()
 plateau_fail_points=()
 psrr_xcheck_fail_points=()
 ol_xcheck_fail_points=()
+declare -A op_fields
+declare -A psrr_fields
 
 read_ac_shelf() {
   # Parse a wrdata AC CSV (freq, db, freq, ph columns); print:
@@ -201,38 +203,35 @@ PYEOF
 
       # OP_* lines: the two harnesses are DC-identical by construction;
       # the CMRR harness's op is the point of record, the PSRR harness's
-      # is a structural-equivalence cross-check.
-      vout="$(grep '^OP_VOUT ' "${CORNERS_OUT}/${point_id}_cmrr.log" | awk '{print $2}')"
-      vd1="$(grep '^OP_VD1 ' "${CORNERS_OUT}/${point_id}_cmrr.log" | awk '{print $2}')"
-      vd2="$(grep '^OP_VD2 ' "${CORNERS_OUT}/${point_id}_cmrr.log" | awk '{print $2}')"
-      vtail="$(grep '^OP_VTAIL ' "${CORNERS_OUT}/${point_id}_cmrr.log" | awk '{print $2}')"
-      vibias="$(grep '^OP_VIBIAS ' "${CORNERS_OUT}/${point_id}_cmrr.log" | awk '{print $2}')"
-      ivdd="$(grep '^OP_IVDD ' "${CORNERS_OUT}/${point_id}_cmrr.log" | awk '{print $2}')"
-      vout_psrr="$(grep '^OP_VOUT ' "${CORNERS_OUT}/${point_id}_psrr.log" | awk '{print $2}')"
-
-      if [[ -z "${vout}" || -z "${vd1}" || -z "${vd2}" || -z "${vtail}" || -z "${ivdd}" || -z "${vout_psrr}" ]]; then
+      # is a structural-equivalence cross-check. Two reads of the shared
+      # reader (issue #471), one per log, so a marker missing from either
+      # lands in the per-point failure accounting instead of exiting the
+      # sweep under set -e; the PSRR cross-check stays tied to its own log.
+      if ! sg13g2_read_log_fields op_fields "${CORNERS_OUT}/${point_id}_cmrr.log" OP_VOUT OP_VD1 OP_VD2 OP_VTAIL OP_VIBIAS OP_IVDD; then
         echo "run_cmrr_psrr_sweep.sh: SIM FAILED ${point_id} -- missing OP_* line(s), see ${CORNERS_OUT}/${point_id}_{cmrr,psrr}.log" >&2
         sim_fail_points+=("${point_id}")
         continue
       fi
+      if ! sg13g2_read_log_fields psrr_fields "${CORNERS_OUT}/${point_id}_psrr.log" OP_VOUT; then
+        echo "run_cmrr_psrr_sweep.sh: SIM FAILED ${point_id} -- missing OP_* line(s), see ${CORNERS_OUT}/${point_id}_{cmrr,psrr}.log" >&2
+        sim_fail_points+=("${point_id}")
+        continue
+      fi
+      vout="${op_fields[OP_VOUT]}"
+      vd1="${op_fields[OP_VD1]}"
+      vd2="${op_fields[OP_VD2]}"
+      vtail="${op_fields[OP_VTAIL]}"
+      vibias="${op_fields[OP_VIBIAS]}"
+      ivdd="${op_fields[OP_IVDD]}"
+      vout_psrr="${psrr_fields[OP_VOUT]}"
 
-      # --- Per-point DC sanity check, same rule as sim/open-loop-ac/:
-      # output within 15% of VDD of mid-rail, and no internal node fully
-      # railed -- a non-regulating point must not read as a plausible
-      # rejection ratio. Same necessary-not-sufficient scope as open-loop's
-      # check (see README.md "Per-point sanity checks").
-      op_pass="$(python3 -c "
-vdd=${vdd}; vcm=${vcm}
-vout=${vout}; vd1=${vd1}; vd2=${vd2}; vtail=${vtail}
-tol=0.15*vdd
-rail_lo=0.02*vdd
-rail_hi=vdd-0.02*vdd
-ok = (abs(vout-vcm) <= tol)
-for node in (vd1, vd2, vtail, vout):
-    if not (rail_lo <= node <= rail_hi):
-        ok = False
-print('1' if ok else '0')
-")"
+      # --- Per-point DC sanity check, shared sg13g2_op_sanity rule
+      # (sim/preflight.sh, same gate as sim/open-loop-ac/): output within
+      # 15% of VDD of mid-rail, and no internal node fully railed -- a
+      # non-regulating point must not read as a plausible rejection ratio.
+      # Same necessary-not-sufficient scope as open-loop's check (see
+      # README.md "Per-point sanity checks").
+      op_pass="$(sg13g2_op_sanity "${vdd}" "${vcm}" "${vout}" "${vd1}" "${vd2}" "${vtail}")"
 
       read -r acm0_db _acm10x_db acm_1k_db acm_delta < <(read_ac_shelf "${CORNERS_OUT}/${point_id}_cmrr_ac.csv")
       read -r avs0_db _avs10x_db avs_1k_db avs_delta < <(read_ac_shelf "${CORNERS_OUT}/${point_id}_psrr_ac.csv")
@@ -311,20 +310,12 @@ if [[ "${n_rows}" -ne "${expected}" ]]; then
 fi
 
 # --- Worst-corner summary (per metric) for the record's README-style table.
-WORST="$(python3 - "${CSV_OUT}" <<'PYEOF'
+WORST="$(PYTHONPATH="${SIM_DIR}/tools" python3 - "${CSV_OUT}" <<'PYEOF'
 import csv, sys
 
+from csv_summary import pick
+
 rows = list(csv.DictReader(open(sys.argv[1])))
-def numeric(rows, key, pick):
-    out = []
-    for r in rows:
-        try:
-            v = float(r[key])
-        except ValueError:
-            continue
-        if v == v:  # not NaN
-            out.append((v, r))
-    return pick(out, key=lambda t: t[0]) if out else None
 
 def line(label, t):
     if t is None:
@@ -333,14 +324,14 @@ def line(label, t):
     v, r = t
     print(f"{label}: {v:.4g} at {r['point_id']}")
 
-line("worst_cmrr_db", numeric(rows, "cmrr_db", min))
-line("best_cmrr_db", numeric(rows, "cmrr_db", max))
-line("worst_cmrr_1khz_db", numeric(rows, "cmrr_1khz_db", min))
-line("best_cmrr_1khz_db", numeric(rows, "cmrr_1khz_db", max))
-line("worst_psrr_db", numeric(rows, "psrr_db", min))
-line("best_psrr_db", numeric(rows, "psrr_db", max))
-line("worst_psrr_1khz_db", numeric(rows, "psrr_1khz_db", min))
-line("best_psrr_1khz_db", numeric(rows, "psrr_1khz_db", max))
+line("worst_cmrr_db", pick(rows, "cmrr_db", min))
+line("best_cmrr_db", pick(rows, "cmrr_db", max))
+line("worst_cmrr_1khz_db", pick(rows, "cmrr_1khz_db", min))
+line("best_cmrr_1khz_db", pick(rows, "cmrr_1khz_db", max))
+line("worst_psrr_db", pick(rows, "psrr_db", min))
+line("best_psrr_db", pick(rows, "psrr_db", max))
+line("worst_psrr_1khz_db", pick(rows, "psrr_1khz_db", min))
+line("best_psrr_1khz_db", pick(rows, "psrr_1khz_db", max))
 PYEOF
 )"
 

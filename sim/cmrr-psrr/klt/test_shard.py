@@ -23,7 +23,10 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+# The shared envelope fixtures live in sim/tools (issue #358).
+sys.path.insert(0, os.path.normpath(os.path.join(HERE, "..", "..", "tools")))
 import compare as C  # noqa: E402
+import envelope_fixtures as F  # noqa: E402
 import shard as S  # noqa: E402
 import test_compare as T  # noqa: E402
 
@@ -33,7 +36,7 @@ class ShardBase(unittest.TestCase):
     def setUpClass(cls):
         cls.dir = tempfile.TemporaryDirectory()
         cls.manifest = S.gen(cls.dir.name, "/opt/pdk")
-        full = T._envelope(T._rows(T.HARNESS_CSV))
+        full = T._envelope(F.harness_rows(T.HARNESS_CSV))
         cls.full = full
         cls.reports = {}
         for proc in C.PROCESSES:
@@ -75,7 +78,7 @@ class TestGen(ShardBase):
                 self.assertNotIn(opt, req["options"])
             self.assertEqual(req["options"]["timeout_s"], master["options"]["timeout_s"])
 
-    def test_body_inlines_dut_and_selects_cap_corner(self):
+    def test_body_inlines_dut_and_selects_typical_passives(self):
         s = self.manifest["shards"][1]
         with open(os.path.join(self.dir.name, s["body"])) as f:
             lines = [ln.strip() for ln in f if not ln.startswith("*")]
@@ -83,6 +86,7 @@ class TestGen(ShardBase):
         self.assertNotIn(".end", [ln.lower() for ln in lines])
         self.assertEqual(sum(ln.startswith("XM") for ln in lines), 8)
         self.assertIn('.lib "/opt/pdk/ihp-sg13g2/libs.tech/ngspice/models/cornerCAP.lib" cap_typ', lines)
+        self.assertIn('.lib "/opt/pdk/ihp-sg13g2/libs.tech/ngspice/models/cornerRES.lib" res_typ', lines)
         self.assertEqual(sum(ln.startswith("pre_osdi /opt/pdk/ihp-sg13g2/libs.tech/ngspice/osdi/") for ln in lines), 4)
         self.assertEqual(sum(ln.lower() == ".control" for ln in lines), 1)
         self.assertTrue(any(ln.startswith("Vdd ") and " ac 1" in ln for ln in lines))
@@ -127,7 +131,9 @@ class TestMerge(ShardBase):
         merged = S.merge(self.manifest, reps, self.digests())
         guard = [m for m in merged["measurements"] if m["name"] == "avs_plateau_delta_db"][0]
         self.assertEqual(guard["status"], "fail")
-        self.assertEqual(guard["worst_case"]["corner_id"], "mos_ss/vdd=1.080/-40C")
+        # envelope_fixtures.build_envelope's corner_id spelling, same as the
+        # real committed klt envelopes'.
+        self.assertEqual(guard["worst_case"]["corner_id"], "mos_ss/vdd=1.080_vinp=0.540V/-40C")
         self.assertNotIn("STALE", json.dumps(merged["measurements"]))
         self.assertEqual(merged["metrics"]["sim__corner__count"], 45)
         self.assertEqual(merged["metrics"]["sim__corner__failed_count"], merged["failed"])
@@ -267,19 +273,38 @@ class TestCommittedRecord(unittest.TestCase):
                 # The master digest is historical (it moves when the master request's
                 # comment is edited); what must stay is every shard request.
                 old = json.load(f)["shards"]
-            # The live bench moved on after this record (issue #241 added the inn
-            # AC-ground cap), so the body hash is not comparable; the record's own
-            # body is pinned by its committed snapshot above. Everything else
-            # (requests, keys) must still be what gen produces.
+            # The record pins its original body above. Shard requests and keys
+            # still match even though the live bench acquired two cards since.
             strip = lambda shards: [{k: v for k, v in s.items() if k != "body_sha256"} for s in shards]
             self.assertEqual(strip(old), strip(man["shards"]))
-            # And the live body differs from the record's only by the #241 lines.
+            # Apply the DR-0012 addition to the expected body, preserving its
+            # position. The DR-0012 narration rewording of the tb_psrr and
+            # emitted headers (#454) and the existing #241 AC-ground lines are
+            # handled below.
             for s in old:
                 with open(os.path.join(sd, s["body"])) as f:
-                    committed = f.read().splitlines()
+                    expected = f.read().splitlines()
+                models = "/opt/pdk/ihp-sg13g2/libs.tech/ngspice/models"
+                cap = expected.index(f'.lib "{models}/cornerCAP.lib" cap_typ')
+                expected.insert(cap + 1, f'.lib "{models}/cornerRES.lib" res_typ')
+                i = expected.index(
+                    "* cards (cornerMOSlv.lib mos_<corner> plus cornerCAP.lib cap_typ), `.temp`,"
+                )
+                expected[i : i + 1] = [
+                    "* cards (cornerMOSlv.lib mos_<corner> plus cornerCAP.lib cap_typ and",
+                    "* cornerRES.lib res_typ, the DR-0012 passive corner pairing), `.temp`,",
+                ]
+                i = expected.index(
+                    "*  - cornerCAP.lib cap_typ is selected by a body-level .lib card (the runner's"
+                )
+                expected[i : i + 2] = [
+                    "*  - cornerCAP.lib cap_typ and cornerRES.lib res_typ are selected by two",
+                    "*    body-level .lib cards (the runner's per-section corner libraries",
+                    "*    cannot carry the object form).",
+                ]
                 with open(os.path.join(d, s["body"])) as f:
                     live = [l for l in f.read().splitlines() if "Cinn_acgnd" not in l]
-                self.assertEqual(committed, live, s["process"])
+                self.assertEqual(expected, live, s["process"])
 
     def test_committed_comparison_is_clean_and_preserves_the_plateau_miss(self):
         with open(os.path.join(RECORDS, RECORD + ".compare.json")) as f:
