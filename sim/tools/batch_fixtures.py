@@ -182,6 +182,11 @@ def mutate(env: dict, variant: str) -> None:
         env["provenance"]["input"]["content_hash"] = "sha256:" + "7" * 64
     elif variant == "closure_not_repo":               # a deck outside the checkout cannot be bound
         E["netlist_closure"][0]["scope"] = "external"
+    elif variant == "closure_digest_only":            # klt names a netlist staged from a gitignored path by digest alone (#9460)
+        for entry in E["netlist_closure"]:
+            entry.update(path=None, scope="external")
+        E["netlist_sha256"] = E["netlist_closure"][0]["sha256"]
+        env["netlist"] = {"path": None, "scope": "external"}
     elif variant == "closure_escape":
         E["netlist_closure"][0]["path"] = "../elsewhere.spice"
     elif variant == "pdk_provenance_other":

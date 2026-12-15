@@ -40,6 +40,11 @@ def submission_inputs(bundle):
     }
 
 
+def retained(bundle):
+    """env_identity.py finalize-batch --retained binds: each retained snapshot by digest."""
+    return [f"{C.E.sha256_file(bundle / rel)}={bundle / rel}" for rel in (BENCH, DUT)]
+
+
 def submission_job(bundle, phase, expected=None):
     """Verify klt's submit-only receipt against the original request and snapshots."""
     request = read(bundle / f"{phase}.request.json")
@@ -98,8 +103,13 @@ def identity(result, bundle):
             or remote.get("spot") is not True or not remote.get("job_id")):
         raise C.InputError("expected a collected Spot batch job")
     bench, dut = pin(bundle / BENCH), pin(bundle / DUT)
-    closure = sorted((f["path"], "sha256:" + f["sha256"]) for f in e["netlist_closure"])
-    if (closure != sorted((f["path"], f["sha256"]) for f in (bench, dut))
+    retained = sorted((f["path"], f["sha256"]) for f in (bench, dut))
+    closure = e["netlist_closure"]
+    # klt reports a netlist staged under a gitignored path (this bundle) by digest
+    # alone: scope "external", no path (klayout-tools#9460).
+    bound = all(f["path"] is None and f.get("scope") == "external"
+                or (f["path"], "sha256:" + f["sha256"]) in retained for f in closure)
+    if (not bound or sorted("sha256:" + f["sha256"] for f in closure) != sorted(sha for _, sha in retained)
             or "sha256:" + e["netlist_sha256"] != bench["sha256"]):
         raise C.InputError("simulated netlist closure differs from the retained bench or DUT")
     provenance = result["provenance"]
@@ -111,12 +121,17 @@ def identity(result, bundle):
     worker = remote["worker_environment"]
     simulator = worker.get("simulator") or {}
     banner = simulator.get("version_banner")
+    worker_digest = simulator.get("binary_sha256")
     if (worker.get("capture") != "ok" or simulator.get("version_probe") != "ok"
-            or not isinstance(banner, str) or not banner.strip()):
+            or not isinstance(banner, str) or not banner.strip()
+            or not isinstance(worker_digest, str) or not re.fullmatch("[0-9a-f]{64}", worker_digest)):
         raise C.InputError("missing worker ngspice build banner")
     staged = sorted((m["name"], m["sha256"]) for m in e["staged_model_inputs"])
     observed = sorted((m["name"], m["sha256"]) for m in remote["runner_model_inputs"])
-    if not staged or staged != observed or not remote.get("ami_id"):
+    # klt no longer reports the instance's AMI (klayout-tools#9187); the runner's
+    # klt version is the image identity it keeps.
+    runner_version = remote.get("runner_klt_version")
+    if (not staged or staged != observed or not isinstance(runner_version, str) or not runner_version.strip()):
         raise C.InputError("missing or inconsistent batch model or simulator identity")
     # Older klt envelopes stored the collecting client's probe in engine_build.
     # With separate probes, the client can have no local ngspice at all.
@@ -132,10 +147,11 @@ def identity(result, bundle):
         "dut_sha256": dut["sha256"].removeprefix("sha256:"),
         "simulator": "ngspice-" + str(e["engine_version"]),
         "worker_version_banner": banner,
+        "worker_ngspice_sha256": worker_digest,
+        "runner_klt_version": runner_version,
         "client_engine_sha256": client_digest,
         "model_inputs": dict(observed),
         "runner_osdi_digests": C.E.runner_osdi_digests(result, remote["job_id"], T.REQUIRED_OSDI_FILES),
-        "ami_id": remote["ami_id"],
     }
 
 
@@ -301,7 +317,7 @@ def finish(bundle, fine_artifacts=None, *, replay=False):
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     commands = ap.add_subparsers(dest="command", required=True)
-    for name in ("coarse-request", "fine-request", "finish", "replay"):
+    for name in ("coarse-request", "fine-request", "finish", "replay", "retained"):
         sub = commands.add_parser(name)
         sub.add_argument("bundle", type=Path)
         if name in ("fine-request", "finish"):
@@ -314,6 +330,8 @@ def main():
     bundle = args.bundle.resolve()
     if args.command == "coarse-request":
         coarse_request(bundle)
+    elif args.command == "retained":
+        print("\n".join(retained(bundle)))
     elif args.command == "submission-job":
         print(submission_job(bundle, args.phase, args.expected))
     elif args.command == "fine-request":

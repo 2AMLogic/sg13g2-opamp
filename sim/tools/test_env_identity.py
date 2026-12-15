@@ -9,6 +9,7 @@ from __future__ import annotations
 import copy
 import json
 import re
+import shutil
 import sys
 import tempfile
 import unittest
@@ -447,12 +448,13 @@ class BatchIdentity(unittest.TestCase):
         F.mutate(env, variant)
         return env
 
-    def finalize(self, env, before=None, record_id=RID):
-        return ei.finalize_batch(self.begin() if before is None else before, env, self.root, self.PDK, PIN, self.repo, record_id)
+    def finalize(self, env, before=None, record_id=RID, retained=None):
+        return ei.finalize_batch(self.begin() if before is None else before, env, self.root, self.PDK, PIN, self.repo,
+                                 record_id, retained)
 
-    def refuses(self, env, *needles, before=None):
+    def refuses(self, env, *needles, before=None, retained=None):
         with self.assertRaises(ei.IdentityError) as cm:
-            self.finalize(env, before=before)
+            self.finalize(env, before=before, retained=retained)
         msg = str(cm.exception)
         for n in needles:
             self.assertIn(n, msg)
@@ -543,6 +545,52 @@ class BatchIdentity(unittest.TestCase):
         for variant, needles in self.FLEET_VARIANTS.items():
             with self.subTest(variant=variant):
                 self.refuses(self.envelope(jobs=3, variant=variant), *needles)
+
+    def test_digest_only_closure_binds_to_the_retained_files_and_refuses_without(self):
+        # klt 0.10 names a netlist staged from a gitignored path by digest alone
+        # (scope external, no path, klayout-tools#9460): the live swing grid.
+        import batch_fixtures as F
+        env = self.envelope(variant="closure_digest_only")
+        closure = env["environment"]["netlist_closure"]
+        self.assertTrue(all(entry["path"] is None and entry["scope"] == "external" for entry in closure))
+        kept = self.tmp / "kept"
+
+        def keep(rel: str) -> Path:
+            (kept / rel).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(self.repo / rel, kept / rel)
+            return kept / rel
+        bound = {entry["sha256"]: keep(rel) for entry, rel in zip(closure, (self.DECK, F.DUT))}
+        side = self.finalize(env, retained=bound)
+        self.assertEqual(ei.verify(side, PIN, RID), [])
+        # the same bytes whether klt named them or only hashed them
+        self.assertEqual(side["identity_sha256"], self.finalize(self.envelope())["identity_sha256"])
+        self.refuses(env, "names no path and no retained file carries it")
+        (kept / F.DUT).write_text("* other DUT\n", encoding="utf-8")
+        self.refuses(env, "retained netlist_closure", "retained file hashes", retained=bound)
+        deck = closure[0]["sha256"]
+        self.refuses(env, "retained netlist_closure", "not readable", retained=bound | {deck: kept / "gone.spice"})
+        F.mutate(env, "input_hash_mismatch")
+        self.refuses(env, "provenance.input.content_hash", retained=bound)
+
+    def test_cli_retained_binds_digest_only_entries_and_rejects_malformed_ones(self):
+        import batch_fixtures as F
+        env = self.envelope(variant="closure_digest_only")
+        env_path, begin_path, out_path = self.tmp / "e.json", self.tmp / "b.json", self.tmp / "s.json"
+        env_path.write_text(json.dumps(env), encoding="utf-8")
+        common = ["--pdk-root", str(self.root), "--pdk", self.PDK, "--pin", str(HERE.parent / "pdk.json"), "--record-id", RID]
+        self.assertEqual(ei.main(["capture-staged", *common, "--out", str(begin_path)]), 0)
+        def finalize_argv(out, *retained):
+            return ["finalize-batch", "--before", str(begin_path), "--envelope", str(env_path), *common,
+                    "--repo-root", str(self.repo), *retained, "--out", str(out)]
+        self.assertEqual(ei.main(finalize_argv(out_path)), 1)  # unbound: nothing to bind the digests to
+        self.assertFalse(out_path.exists())
+        never = self.tmp / "never.json"
+        self.assertEqual(ei.main(finalize_argv(never, "--retained", "not-a-sha=" + str(self.repo / self.DECK))), 1)
+        self.assertFalse(never.exists())
+        retained = [item for entry, rel in zip(env["environment"]["netlist_closure"], (self.DECK, F.DUT))
+                    for item in ("--retained", f"{entry['sha256']}={self.repo / rel}")]
+        self.assertEqual(ei.main(finalize_argv(out_path, *retained)), 0)
+        self.assertEqual(ei.verify(json.loads(out_path.read_text(encoding="utf-8")), PIN, RID), [])
 
     def test_model_drift_since_the_begin_capture_refuses(self):
         before = self.begin()

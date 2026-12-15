@@ -192,7 +192,7 @@ sg13g2_env_identity_begin_batch() {
   }
 }
 
-# sg13g2_env_identity_finalize_batch <record-id> <begin-file> <dest> <envelope>   (issue #428)
+# sg13g2_env_identity_finalize_batch <record-id> <begin-file> <dest> <envelope> [--retained SHA256=PATH ...]   (issue #428)
 #   The finalize half for a batch run. The simulator was the fleet runner, so
 #   the OSDI identity is the runner's own report in <envelope>: every
 #   executing job must carry a complete, agreeing `runner_osdi_preload` for
@@ -201,17 +201,22 @@ sg13g2_env_identity_begin_batch() {
 #   disagreeing, whose staged model sources or recorded netlist closure are
 #   not this checkout's, or whose submitting-host closure drifted since the
 #   begin capture -- exit 4, nothing published, the raw envelope and the
-#   begin capture kept in scratch. On success the schema-2 sidecar (runner
+#   begin capture kept in scratch. A closure entry klt reports by digest
+#   alone (scope external, no path: a netlist staged from a gitignored
+#   path) binds to the file of that digest named by --retained, and refuses
+#   without one. On success the schema-2 sidecar (runner
 #   digests bound into identity_sha256; the runner's ngspice as observed) is
 #   published no-clobber to <dest> before any envelope; an existing <dest>
 #   must be byte-identical, as for the local lifecycle. There is no bypass:
 #   a run that cannot show runner evidence cannot publish a record.
 sg13g2_env_identity_finalize_batch() {
-  if [[ $# -ne 4 ]]; then
-    echo "${_sg13g2_preflight_self}: sg13g2_env_identity_finalize_batch: expected <record-id> <begin-file> <dest> <envelope>, got $# argument(s)" >&2
+  if [[ $# -lt 4 || ( $# -gt 4 && "$5" != --retained ) ]]; then
+    echo "${_sg13g2_preflight_self}: sg13g2_env_identity_finalize_batch: expected <record-id> <begin-file> <dest> <envelope> [--retained SHA256=PATH ...], got $# argument(s)" >&2
     exit 4
   fi
   local record_id="$1" begin="$2" dest="$3" envelope="$4" built="${2%.env.json}.env.runner.json"
+  local -a retained=()
+  if [[ $# -gt 4 ]]; then retained=("${@:5}"); fi
   if [[ ! -s "${begin}" ]]; then
     echo "${_sg13g2_preflight_self}: no begin identity capture at ${begin} -- sg13g2_env_identity_begin_batch must run before the job is submitted; record ${record_id} not finalized." >&2
     exit 4
@@ -227,7 +232,7 @@ sg13g2_env_identity_finalize_batch() {
   if ! python3 "${SIM_DIR}/tools/env_identity.py" finalize-batch \
       --before "${begin}" --envelope "${envelope}" --pdk-root "${PDK_ROOT}" --pdk "${PDK}" \
       --pin "${SIM_DIR}/pdk.json" --record-id "${record_id}" --repo-root "${REPO_ROOT}" \
-      --out "${built}"; then
+      --out "${built}" ${retained[@]+"${retained[@]}"}; then
     echo "${_sg13g2_preflight_self}: the batch envelope does not establish a runner OSDI identity for record ${record_id} -- refusing to finalize; incomplete artifacts kept for inspection, begin capture: ${begin}, envelope: ${envelope}." >&2
     exit 4
   fi

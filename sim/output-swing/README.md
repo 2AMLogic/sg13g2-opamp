@@ -421,6 +421,21 @@ use the existing cross-host relative tolerance and voltage floor, gain and
 current use the relative term, and the PVT and validity fields must agree
 exactly.
 
+klt 0.10 reports a netlist it stages from this gitignored bundle by digest
+alone: `netlist_closure[]` entries carry `scope: "external"` and no path
+(klayout-tools#9460), and `environment.remote.ami_id` is no longer reported
+(klayout-tools#9187). Capture therefore binds each closure entry by sha256
+to the retained snapshots (an entry that names a path must name a retained
+one), and `env_identity.py finalize-batch` receives the same binds as
+`--retained SHA256=PATH` (`grid.py retained <bundle>` prints them); an
+entry with no path and no retained file of its digest refuses. Each pass
+records the worker ngspice binary digest and the runner klt version in place
+of the AMI. Capture, replay and signoff require the same worker ngspice
+build banner, the same worker binary digest, the same runner klt version and
+the same runner-reported OSDI binary hashes across both passes and all
+corners. Each pass also records the collecting client's ngspice digest when
+available.
+
 Replay with `python3 sim/output-swing/klt/grid.py replay <bundle>` from a
 checkout containing the retained bundle at its recorded repo-relative path.
 
@@ -447,6 +462,40 @@ klt artifact get "manifests/artifacts/swing-${id}.manifest.json" -o "$transfer/s
   tar -xkzf "$transfer/swing.tar.gz" &&
   python3 sim/output-swing/klt/grid.py replay "sim/.evidence-scratch/swing-$id"
 ```
+
+The signoff admission of a restored bundle is the alternate selection under
+`signoff/characterization/selections/swing-two-pass/` (see the characterization
+README, "Output swing from batch two-pass evidence").
+
+### First live two-pass grid (run 20261215-040930-d9aead65)
+
+Collected on the Spot fleet for the archived harness DUT
+`20260921-151759-707b34c` (the design netlist and the snapshot both hash
+`4cddebec6a04…`), with client klt `0.10.5.dev14` against runner klt 0.10.0
+(`runner_compatibility: match`, `analysis_overrides` supported), worker
+ngspice-47, profile `batch-runner-submit`, `us-east-1`:
+
+- coarse `klt-sim-bb8a2b915898` (launched 2026-12-15T04:09:52Z, 38 s) and
+  fine `klt-sim-28c97912fbc4` (2026-12-15T04:26:21Z, 43 s), both
+  `c7i.4xlarge` Spot. The fine job's exit 3 is klt's completed-with-failing-
+  measurements code: 44 corners pass and one misses a limit (below).
+- 45 distinct coarse/fine pairs. Every fine sweep is that corner's serialized
+  crossing ±25 mV at 10 µV (centres 11.429..21.928 mV), echoed by the worker
+  as `analysis_args`. `op_pass` is 1 at all 45 points.
+- `compare.json`: **agree**, 45 of 45 against `records/20260921-151759-707b34c.csv`,
+  no field out of tolerance, no bound-verdict disagreement.
+- `summary.csv` keeps the genuine spec miss: `swing_span_v` 0.570960396 V at
+  `mos_ss` / 125 C / 1.08 V (harness 0.570957773 V), below the literal 0.571 V.
+- `environment.coarse.json` and `environment.json` carry one runner OSDI
+  identity for both passes (`7432ad44033f`).
+- Stored as `manifests/artifacts/swing-20261215-040930-d9aead65.manifest.json`
+  (10.7 MB tarball); replayed offline from a fresh checkout.
+
+The first attempt of the same coarse job stopped at capture: the retained
+snapshots, staged from the gitignored bundle, came back `scope: "external"`
+with no path and no `ami_id`, which the offline readers refused. The digest
+binds above are that fix; the job itself needed no re-run and the bundle was
+recovered with `run.sh grid 20261215-040930-d9aead65`.
 
 ### Archived 45-point envelope
 

@@ -974,6 +974,32 @@ class NegativeControls(EvidenceCase):
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(generate.check(self.fx.root, self.fx.selection_path, report), 1)
 
+    def test_mint_into_another_report_store_leaves_the_item8_envelope_alone(self):
+        # An alternate selection (issue #503) retains its report in its own store.
+        self.fx.heal_precision_rows()
+        other = self.fx.root / "signoff/characterization/selections/alternate/reports"
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(generate.mint(self.fx.root, self.fx.selection_path, other), 0)
+        alternate = generate.latest_report(other)
+        self.assertIn(str(alternate.relative_to(self.fx.root)), out.getvalue())
+        self.assertNotIn(generate.ENVELOPE_REL, out.getvalue())
+        self.assertFalse((self.fx.root / generate.ENVELOPE_REL).exists())
+        self.assertIsNone(generate.latest_report(self.fx.root / generate.REPORTS_REL))
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(generate.mint(self.fx.root, self.fx.selection_path), 0)
+            self.assertEqual(generate.check(self.fx.root, self.fx.selection_path, None, other), 0)
+            self.assertEqual(generate.check(self.fx.root, self.fx.selection_path, None), 0)
+        envelope = json.loads((self.fx.root / generate.ENVELOPE_REL).read_text(encoding="utf-8"))
+        newest = generate.latest_report(self.fx.root / generate.REPORTS_REL)
+        # the envelope wraps the item 8 store's own newest record, never the alternate
+        self.assertEqual(envelope["provenance"]["input"]["path"]["path"], f"{generate.REPORTS_REL}/{newest.name}")
+        self.assertEqual(envelope["provenance"]["input"]["content_hash"], generate.sha256_file(newest))
+        self.assertNotEqual(envelope["provenance"]["input"]["path"]["path"], str(alternate.relative_to(self.fx.root)))
+        self.fx.set_cell("open-loop-ac", "mos_tt_27C_1.20V", "pm_deg", "55.0")
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(generate.check(self.fx.root, self.fx.selection_path, None, other), 1)
+
     def test_mint_never_overwrites_a_record(self):
         class FrozenClock(datetime):
             @classmethod

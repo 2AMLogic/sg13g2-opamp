@@ -19,7 +19,7 @@ A "pass" is a dict:
   dut_sha256   hash of the simulated circuit (netlist closure)
   bench_sha256 hash of the simulated bench body
   simulator    engine + version string
-  worker_version_banner, ami_id   worker build and image
+  worker_version_banner, worker_ngspice_sha256, runner_klt_version   worker build, simulator binary and runner
   model_inputs, runner_osdi_digests   staged model and loaded OSDI hashes by name
   process, temp_c, vdd_v, vcm_v   the PVT key actually simulated
   start, stop, step               the Vid sweep actually run
@@ -118,10 +118,12 @@ def _identity(pid, label, p):
             raise PairError(pid, f"{label} pass records no {k}")
     if p["bench_sha256"] != BENCH_2PF_SHA256:
         raise PairError(pid, f"{label} pass bench_sha256 {p['bench_sha256']!r} differs from the supported 2 pF bench")
-    for field in ("worker_version_banner", "ami_id"):
+    for field in ("worker_version_banner", "runner_klt_version"):
         value = p.get(field)
         if not isinstance(value, str) or not value.strip():
             raise PairError(pid, f"{label} pass records no {field}")
+    if not isinstance(p.get("worker_ngspice_sha256"), str) or not re.fullmatch("[0-9a-f]{64}", p["worker_ngspice_sha256"]):
+        raise PairError(pid, f"{label} pass records no worker_ngspice_sha256")
     for field in ("model_inputs", "runner_osdi_digests"):
         models = p.get(field)
         if not isinstance(models, dict) or not models or not all(
@@ -135,7 +137,8 @@ def _identity(pid, label, p):
 
 
 def _check_same_worker(pid, label, evidence, reference):
-    for field in ("worker_version_banner", "ami_id", "model_inputs", "runner_osdi_digests"):
+    for field in ("worker_version_banner", "worker_ngspice_sha256", "runner_klt_version",
+                  "model_inputs", "runner_osdi_digests"):
         if evidence[field] != reference[field]:
             raise PairError(pid, f"{label} worker differs from the coarse pass at {reference['pid']} on {field}")
 

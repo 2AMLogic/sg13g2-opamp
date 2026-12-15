@@ -1,0 +1,2583 @@
+{
+  "schema": "sg13g2-opamp/characterization-selection/1",
+  "comment": [
+    "Alternate selection (issue #503): selection.json with records.output-swing replaced by the batch two-pass evidence of run 20261215-040930-d9aead65 (swing_two_pass, restored from manifests/artifacts/swing-20261215-040930-d9aead65.manifest.json into sim/.evidence-scratch/swing-20261215-040930-d9aead65/) and the item 9 inventory copy beside this file citing its summary.csv. Every other record is the archived selection's. Mint and check into this directory's reports/ with --reports-dir; the item 8 report store and signoff/evidence/characterization.json are untouched.",
+    "Explicit record selection for the T1 item 8 characterization report",
+    "(signoff/characterization/generate.py; see README.md beside this file).",
+    "",
+    "Every record the report reads is named here BY PATH and PINNED BY SHA-256.",
+    "Nothing is discovered by globbing or by filesystem modification time: a",
+    "newer record under sim/*/records/ changes nothing until this file is",
+    "edited to select it (and its pin refreshed), and a selected record whose",
+    "bytes changed is an error, not a silent re-read.",
+    "",
+    "A Monte Carlo record may also pin the raw per-draw population behind its",
+    "summary (`draws_csv` + `draws_csv_sha256`, always together; a draws file",
+    "is never named without its hash pin). Naming draws opts the record into",
+    "the statistics audit (definition check `offset_mc_statistics`): every",
+    "published per-point statistic is recomputed from the pinned draws, exactly",
+    "as sim/input-offset/run_offset_mc.sh computes it, and must match to the",
+    "bench's printf %.9g serialization. A drifted draws file, an altered",
+    "summary statistic, or an incomplete/duplicated/non-finite population is",
+    "an error naming the point and field, never a silent pass.",
+    "",
+    "The CMRR mismatch record pins a LIST of raw sample files instead",
+    "(`mc_samples`: one `<point>_mc_samples.txt` per grid point, each with its",
+    "sha256, plus the bench acceptance thresholds and the `av0_join` record the",
+    "bench joined Av0 from). It opts into definition check",
+    "`cmrr_mc_statistics`: counts, linear-domain Acm mean/sigma and the DR-0004",
+    "bound are recomputed offline with sim/cmrr-mismatch/mc_samples.py",
+    "point_stats and must match the summary at the bench's printf %.6g",
+    "(issue #208). It is not forced through the offset draws CSV contract.",
+    "",
+    "The input-noise record pins, per grid point, its raw ngspice log and in-band",
+    "spectrum (`noise_raw`: sha256 per file, plus the documented band). It opts",
+    "into definition check `noise_raw_audit` (issue #213): the logged integrated",
+    "noise (`vni_int_vrms`, a verbatim log token) and the spectrum-derived",
+    "quantities (spot densities, flicker/thermal split, corner, cross-check) are",
+    "recomputed offline with sim/input-noise/noise_post.py -- the module the",
+    "bench runs -- and checked independently, at the bench's serialization.",
+    "",
+    "Each `rows[]` entry is one claimed quantity. `class` is one of:",
+    "  ratified   -- a bound ratified in spec/target-spec.md section 2 (binding);",
+    "  superseded -- a ratified bound that a later decision record superseded,",
+    "                kept as context exactly as the spec keeps it in-row (not",
+    "                binding: it never fails the overall verdict);",
+    "  measured   -- a measured but UNRATIFIED quantity ([P] or 'Measured (not",
+    "                yet ratified)'): reported with its evidence, never given a",
+    "                pass/fail verdict;",
+    "  pending    -- a spec row with no evidence by construction (Area).",
+    "",
+    "`load_condition` is structured ({cl, applicability: applies|dc_ignored,",
+    "note}); the displayed load is derived after `cl` is checked against the",
+    "ratified spec CL and the pinned source record's stated CL (README.md,",
+    "\"Load (CL) validation\"). `conditions` stays descriptive prose.",
+    "",
+    "`bound.value` is copied VERBATIM from the ratified spec text and the",
+    "generator refuses a row whose `spec_check.text` (which must contain that",
+    "literal) is not present on the named spec/target-spec.md row. It is also",
+    "the comparison precision: see `comparison_rule` in the generated report.",
+    "`inventory_label` ties each row to its line in",
+    "signoff/evidence/testbenches.txt (the item 9 record map); the selected",
+    "record must be the one that inventory cites."
+  ],
+  "block": "sg13g2-opamp",
+  "spec": "spec/target-spec.md",
+  "inventory": "signoff/characterization/selections/swing-two-pass/testbenches.txt",
+  "inventory_ignore": [
+    "gm/ID characterization"
+  ],
+  "pdk_pin": "sim/pdk.json",
+  "design_netlist": "design/netlist/opamp_core.spice",
+  "grids": {
+    "pvt45": {
+      "description": "cornerMOSlv.lib mos_tt/ss/ff/sf/fs [DR-1] x {-40, 27, 125} degC x {1.08, 1.20, 1.32} V [DR-2] = 45 points",
+      "point_id": "{corner}_{temp}C_{vdd}V",
+      "axes": {
+        "corner": [
+          "mos_tt",
+          "mos_ss",
+          "mos_ff",
+          "mos_sf",
+          "mos_fs"
+        ],
+        "temp": [
+          "-40",
+          "27",
+          "125"
+        ],
+        "vdd": [
+          "1.08",
+          "1.20",
+          "1.32"
+        ]
+      },
+      "columns": {
+        "corner": "corner",
+        "temp": "temp_c",
+        "vdd": "vdd_v"
+      }
+    },
+    "offset_mc15": {
+      "description": "all five <corner>_mismatch sections x {-40, 27, 125} degC at the FIXED 1.20 V supply = 15 points (the supply axis is covered only by the deterministic systematic-offset record)",
+      "point_id": "{corner}_{temp}C_{vdd}V",
+      "axes": {
+        "corner": [
+          "mos_tt_mismatch",
+          "mos_ss_mismatch",
+          "mos_ff_mismatch",
+          "mos_sf_mismatch",
+          "mos_fs_mismatch"
+        ],
+        "temp": [
+          "-40",
+          "27",
+          "125"
+        ],
+        "vdd": [
+          "1.20"
+        ]
+      },
+      "columns": {
+        "corner": "mos_section",
+        "temp": "temp_c",
+        "vdd": "vdd_v"
+      }
+    }
+  },
+  "records": {
+    "open-loop-ac": {
+      "csv": "sim/open-loop-ac/records/20261015-103057-895d555.csv",
+      "csv_sha256": "sha256:7b3c46a75dfe14a56346cdf68b0704de1d8574748ed6f4e8bcff7424455e80a2",
+      "md": "sim/open-loop-ac/records/20261015-103057-895d555.md",
+      "md_sha256": "sha256:8d2bea599154aefaa4ba738f678e83e787a48e198869e922cee42a847f6e90f7",
+      "netlist_snapshot": "sim/open-loop-ac/netlist-snapshots/20261015-103057-895d555/opamp_core.spice",
+      "grid": "pvt45",
+      "valid_when": [],
+      "definition_checks": [
+        "open_loop_klt_audit"
+      ],
+      "klt_raw": {
+        "dc_continuity": "open-loop-ac-floating-inn",
+        "files": {
+          "ac": {
+            "path": "sim/open-loop-ac/corners/20261015-103057-895d555/ac.envelope.json",
+            "sha256": "sha256:0770c33c1bac757943c566fa534c11ebd52d914ad2d6c693059396573b8f5976"
+          },
+          "op": {
+            "path": "sim/open-loop-ac/corners/20261015-103057-895d555/op.envelope.json",
+            "sha256": "sha256:dcd84724d0eb05fe968a9034de825ccb383bc2590ddae38414560659bc921f54"
+          },
+          "measurement": {
+            "path": "sim/open-loop-ac/corners/20261015-103057-895d555/measurement.json",
+            "sha256": "sha256:3dccb66f210449657b39afa7ef08619424bf44b9fb4485889c8fe0c65572d575"
+          },
+          "ac_request": {
+            "path": "sim/open-loop-ac/corners/20261015-103057-895d555/openloop_ac.request.json",
+            "sha256": "sha256:8501000dd93cc8560b728b1fbb2dec7392e6bd084314370fa540d32d57793943"
+          },
+          "op_request": {
+            "path": "sim/open-loop-ac/corners/20261015-103057-895d555/openloop_op.request.json",
+            "sha256": "sha256:c8f181220061976bc78841d5aefa73c34f8593c4892beec147a1edac1bce8fdb"
+          },
+          "bench_body": {
+            "path": "sim/open-loop-ac/corners/20261015-103057-895d555/tb_openloop_ac.body.spice",
+            "sha256": "sha256:d0fad9c3687603cd69c8c76243be70e32e9e02d1c0728c1b8592f386c3ce9598"
+          }
+        }
+      }
+    },
+    "open-loop-ac-floating-inn": {
+      "csv": "sim/open-loop-ac/records/20260910-221601-22feaba.csv",
+      "csv_sha256": "sha256:dd71064b760d418ecd0250441370dae46e8ea0ff10771af2dd4ac8f241777d0b",
+      "md": "sim/open-loop-ac/records/20260910-221601-22feaba.md",
+      "md_sha256": "sha256:01988711eec6320f7a5219fb231e5ecb0713fb9444ffd7121cb0a72dfb2483cf",
+      "netlist_snapshot": "sim/open-loop-ac/netlist-snapshots/20260910-221601-22feaba/opamp_core.spice",
+      "grid": "pvt45",
+      "valid_when": [
+        [
+          "op_pass",
+          "==",
+          "1"
+        ],
+        [
+          "gm_status",
+          "==",
+          "measured"
+        ]
+      ]
+    },
+    "slew-rate": {
+      "csv": "sim/slew-rate/records/20260918-210216-90844d2.csv",
+      "csv_sha256": "sha256:025cbee18bf3bdf12f399948ab1f9d4931837f84715b0e0adf7abf802ca65c65",
+      "md": "sim/slew-rate/records/20260918-210216-90844d2.md",
+      "md_sha256": "sha256:d3e278ad4438a3c33f05eb73c65099dbb5190f8cc0a30def4fbad820ba6ef91d",
+      "netlist_snapshot": "sim/slew-rate/netlist-snapshots/20260918-210216-90844d2/opamp_core.spice",
+      "grid": "pvt45",
+      "valid_when": [
+        [
+          "op_pass",
+          "==",
+          "1"
+        ],
+        [
+          "linearity_pass",
+          "==",
+          "1"
+        ],
+        [
+          "traverse_pass",
+          "==",
+          "1"
+        ],
+        [
+          "drive_pass",
+          "==",
+          "1"
+        ]
+      ],
+      "definition_checks": [
+        "slew_worse_edge",
+        "slew_raw_audit"
+      ],
+      "slew_raw": {
+        "config": {
+          "t2_ns": "300",
+          "t3_ns": "550",
+          "tstop_ns": "800",
+          "win_outer_v": "0.15",
+          "win_inner_v": "0.075"
+        },
+        "files": {
+          "mos_tt_-40C_1.08V": {
+            "tran": {
+              "path": "sim/slew-rate/corners/20260918-210216-90844d2/mos_tt_-40C_1.08V_tran.csv",
+              "sha256": "sha256:70ab45598e24290231c31587c06be9353a87a305cdcb4111153345b5769f8cc2"
+            },
+            "netlist": {
+              "path": "sim/slew-rate/netlist-snapshots/20260918-210216-90844d2/mos_tt_-40C_1.08V.spice",
+              "sha256": "sha256:f4eeb979c4484308ba17b1e700e6dca4e82eec6e18892316bcc469b1a346d742"
+            }
+          },
+          "mos_tt_-40C_1.20V": {
+            "tran": {
+              "path": "sim/slew-rate/corners/20260918-210216-90844d2/mos_tt_-40C_1.20V_tran.csv",
+              "sha256": "sha256:ad1703bc5e5030f1bcdc732833d2ac7f9c7a9621fe03eea887c48a07cf7af213"
+            },
+            "netlist": {
+              "path": "sim/slew-rate/netlist-snapshots/20260918-210216-90844d2/mos_tt_-40C_1.20V.spice",
+              "sha256": "sha256:68f69d8513033f9753a7739050ff5187b9670e7fbe523ef88782125777670e8e"
+            }
+          },
+          "mos_tt_-40C_1.32V": {
+            "tran": {
+              "path": "sim/slew-rate/corners/20260918-210216-90844d2/mos_tt_-40C_1.32V_tran.csv",
+              "sha256": "sha256:5d372d17f16071bef38935e608d7b5ed96bd855cba09e404605715f7b1dd361d"
+            },
+            "netlist": {
+              "path": "sim/slew-rate/netlist-snapshots/20260918-210216-90844d2/mos_tt_-40C_1.32V.spice",
+              "sha256": "sha256:1c124be0794c5c8645e6b37ef3d7dbaf062b8db79a831ff943cdd5fda5de451d"
+            }
+          },
+          "mos_tt_27C_1.08V": {
+            "tran": {
+              "path": "sim/slew-rate/corners/20260918-210216-90844d2/mos_tt_27C_1.08V_tran.csv",
+              "sha256": "sha256:26fbd2f16ea452c83d0465a29f632cfd136d95c42c0695cedb17884d493e4aa3"
+            },
+            "netlist": {
+              "path": "sim/slew-rate/netlist-snapshots/20260918-210216-90844d2/mos_tt_27C_1.08V.spice",
+              "sha256": "sha256:b83d2dbee7d6b7021f4ef1c56d88b2190dd3692a392ab9dc908eaf7792b697a9"
+            }
+          },
+          "mos_tt_27C_1.20V": {
+            "tran": {
+              "path": "sim/slew-rate/corners/20260918-210216-90844d2/mos_tt_27C_1.20V_tran.csv",
+              "sha256": "sha256:aa82f9600b35414c1decbb32a64599ff84b6be27224f787aa620f255b1459b73"
+            },
+            "netlist": {
+              "path": "sim/slew-rate/netlist-snapshots/20260918-210216-90844d2/mos_tt_27C_1.20V.spice",
+              "sha256": "sha256:27085135cff26ae4e8bb801478c59606fa4462c81eef53adcddbad8f8df3a9fd"
+            }
+          },
+          "mos_tt_27C_1.32V": {
+            "tran": {
+              "path": "sim/slew-rate/corners/20260918-210216-90844d2/mos_tt_27C_1.32V_tran.csv",
+              "sha256": "sha256:f41e280e46a592484346f5872ed9838bafe192c5727ec64ac9f274273fa8c993"
+            },
+            "netlist": {
+              "path": "sim/slew-rate/netlist-snapshots/20260918-210216-90844d2/mos_tt_27C_1.32V.spice",
+              "sha256": "sha256:a679ae995aead0c5c54d76b9855cc9b92dc199287626b76a69569371311170e7"
+            }
+          },
+          "mos_tt_125C_1.08V": {
+            "tran": {
+              "path": "sim/slew-rate/corners/20260918-210216-90844d2/mos_tt_125C_1.08V_tran.csv",
+              "sha256": "sha256:cb96560cc233a3399f3c66a1eefb6e7aba304b1a13f9a55cf30ee8c3ffdb350e"
+            },
+            "netlist": {
+              "path": "sim/slew-rate/netlist-snapshots/20260918-210216-90844d2/mos_tt_125C_1.08V.spice",
+              "sha256": "sha256:c0b9fe06a3f838cc2e4e5bec942c01a442225e7b4654abe5ffd5e243e7291ac9"
+            }
+          },
+          "mos_tt_125C_1.20V": {
+            "tran": {
+              "path": "sim/slew-rate/corners/20260918-210216-90844d2/mos_tt_125C_1.20V_tran.csv",
+              "sha256": "sha256:61a89a5dd88c0ccb44440fbba6bf11159d835812e4eadbee00beda78a8a0271c"
+            },
+            "netlist": {
+              "path": "sim/slew-rate/netlist-snapshots/20260918-210216-90844d2/mos_tt_125C_1.20V.spice",
+              "sha256": "sha256:2f976c35afd6b08848eca16d8771aad4c968e54cc07a85715e77339334c72886"
+            }
+          },
+          "mos_tt_125C_1.32V": {
+            "tran": {
+              "path": "sim/slew-rate/corners/20260918-210216-90844d2/mos_tt_125C_1.32V_tran.csv",
+              "sha256": "sha256:64a7384496f3def534aa3252829c599d25a59fb12dd8fb780d40a1901ce235d0"
+            },
+            "netlist": {
+              "path": "sim/slew-rate/netlist-snapshots/20260918-210216-90844d2/mos_tt_125C_1.32V.spice",
+              "sha256": "sha256:c8247010d005f1eca51b099e072c9c8a95e4a573946da6788152451d9bcc989d"
+            }
+          },
+          "mos_ss_-40C_1.08V": {
+            "tran": {
+              "path": "sim/slew-rate/corners/20260918-210216-90844d2/mos_ss_-40C_1.08V_tran.csv",
+              "sha256": "sha256:baf782c93ba3fcb3d7d682c066afcc51759f1f3a2f28186239182dbcc7de3bc7"
+            },
+            "netlist": {
+              "path": "sim/slew-rate/netlist-snapshots/20260918-210216-90844d2/mos_ss_-40C_1.08V.spice",
+              "sha256": "sha256:89b08db7ccf0383e55ba15749c4b6cf85badf7b8120d2278aa3bb7b6390fc170"
+            }
+          },
+          "mos_ss_-40C_1.20V": {
+            "tran": {
+              "path": "sim/slew-rate/corners/20260918-210216-90844d2/mos_ss_-40C_1.20V_tran.csv",
+              "sha256": "sha256:92c2d0dc2a92a21cf46ce64c95cfe5589e51b4c5e10cea024ca28fe6f9f44e09"
+            },
+            "netlist": {
+              "path": "sim/slew-rate/netlist-snapshots/20260918-210216-90844d2/mos_ss_-40C_1.20V.spice",
+              "sha256": "sha256:1e51744786dc52522f5d1bec016f7276ebd3e3986c90bdb43526108942e6525c"
+            }
+          },
+          "mos_ss_-40C_1.32V": {
+            "tran": {
+              "path": "sim/slew-rate/corners/20260918-210216-90844d2/mos_ss_-40C_1.32V_tran.csv",
+              "sha256": "sha256:7aab704245fc7f8ee00b421099ae71784efce0adaad1da1e73646a46a137d058"
+            },
+            "netlist": {
+              "path": "sim/slew-rate/netlist-snapshots/20260918-210216-90844d2/mos_ss_-40C_1.32V.spice",
+              "sha256": "sha256:ddec7b884d175e37a390bbea384b0875cdde34af6b4cebf5eb6b2fab1b8f11f0"
+            }
+          },
+          "mos_ss_27C_1.08V": {
+            "tran": {
+              "path": "sim/slew-rate/corners/20260918-210216-90844d2/mos_ss_27C_1.08V_tran.csv",
+              "sha256": "sha256:6e9c3e6b3e633715d02b948398e3e577ec6d97f63b252c51e27361f5aa1425ae"
+            },
+            "netlist": {
+              "path": "sim/slew-rate/netlist-snapshots/20260918-210216-90844d2/mos_ss_27C_1.08V.spice",
+              "sha256": "sha256:f62538e193b1b17bc5116e4a82df360262f23b73a56bd0edcd045dbc4dfd4ff2"
+            }
+          },
+          "mos_ss_27C_1.20V": {
+            "tran": {
+              "path": "sim/slew-rate/corners/20260918-210216-90844d2/mos_ss_27C_1.20V_tran.csv",
+              "sha256": "sha256:4fa634f8daff331f3dead3514be02b1b19d1205ed30e84340a77ebb4481a388f"
+            },
+            "netlist": {
+              "path": "sim/slew-rate/netlist-snapshots/20260918-210216-90844d2/mos_ss_27C_1.20V.spice",
+              "sha256": "sha256:d5679680ae05f783ad78e109ba01739f3ebab08e7dad2be27ad10c549a4f3fcc"
+            }
+          },
+          "mos_ss_27C_1.32V": {
+            "tran": {
+              "path": "sim/slew-rate/corners/20260918-210216-90844d2/mos_ss_27C_1.32V_tran.csv",
+              "sha256": "sha256:630e22303d6630a06b4f69e7d7492d31482f9ae9d56a755d98f18361a3e3ae0b"
+            },
+            "netlist": {
+              "path": "sim/slew-rate/netlist-snapshots/20260918-210216-90844d2/mos_ss_27C_1.32V.spice",
+              "sha256": "sha256:3f6c6e6e125254ded28614365b6b4e59584723bd0bef545a3f027c75b900ded9"
+            }
+          },
+          "mos_ss_125C_1.08V": {
+            "tran": {
+              "path": "sim/slew-rate/corners/20260918-210216-90844d2/mos_ss_125C_1.08V_tran.csv",
+              "sha256": "sha256:ed4f58ec75091161d8ac35ca0d15b567cf4c0da6f27c9a21734d9bf3bf3fb0b6"
+            },
+            "netlist": {
+              "path": "sim/slew-rate/netlist-snapshots/20260918-210216-90844d2/mos_ss_125C_1.08V.spice",
+              "sha256": "sha256:e60f123c909683da947cbd84f8bb2213a529ce56caf0016397190657e398270b"
+            }
+          },
+          "mos_ss_125C_1.20V": {
+            "tran": {
+              "path": "sim/slew-rate/corners/20260918-210216-90844d2/mos_ss_125C_1.20V_tran.csv",
+              "sha256": "sha256:57dc6ea1fcf37868cb6d395fe763fa05459a6083cbc052282bf49b7a68e80a80"
+            },
+            "netlist": {
+              "path": "sim/slew-rate/netlist-snapshots/20260918-210216-90844d2/mos_ss_125C_1.20V.spice",
+              "sha256": "sha256:33e525356039fd2064401b64735413d9189c7801c6996e869f0dad9b6be0c0f4"
+            }
+          },
+          "mos_ss_125C_1.32V": {
+            "tran": {
+              "path": "sim/slew-rate/corners/20260918-210216-90844d2/mos_ss_125C_1.32V_tran.csv",
+              "sha256": "sha256:e1cbc6c71da7ce53b5eea185a3deb051755cc4fc0ecf98c435e54fd85ce8f99d"
+            },
+            "netlist": {
+              "path": "sim/slew-rate/netlist-snapshots/20260918-210216-90844d2/mos_ss_125C_1.32V.spice",
+              "sha256": "sha256:988738bfb052517e6a6cd666b967c198f5424a4093f5eec2aaf96e7f9221ceb5"
+            }
+          },
+          "mos_ff_-40C_1.08V": {
+            "tran": {
+              "path": "sim/slew-rate/corners/20260918-210216-90844d2/mos_ff_-40C_1.08V_tran.csv",
+              "sha256": "sha256:a35f0bab12f67063b80e4fcf48390494d6136bf28218a71f52006bf14ce9eff2"
+            },
+            "netlist": {
+              "path": "sim/slew-rate/netlist-snapshots/20260918-210216-90844d2/mos_ff_-40C_1.08V.spice",
+              "sha256": "sha256:81caed75f3353c995099321ae7b5fbdaa6c9815d4005b55ff998be0216ac5e3c"
+            }
+          },
+          "mos_ff_-40C_1.20V": {
+            "tran": {
+              "path": "sim/slew-rate/corners/20260918-210216-90844d2/mos_ff_-40C_1.20V_tran.csv",
+              "sha256": "sha256:1014f98734f9bf40f8372e43b2edf8158a9866c5af4e0419d69c6c9f3fb54b68"
+            },
+            "netlist": {
+              "path": "sim/slew-rate/netlist-snapshots/20260918-210216-90844d2/mos_ff_-40C_1.20V.spice",
+              "sha256": "sha256:cc15f5a59e2df25f110422b09d3495df9c9616cce6c16abb9caa6ac98bdbc29f"
+            }
+          },
+          "mos_ff_-40C_1.32V": {
+            "tran": {
+              "path": "sim/slew-rate/corners/20260918-210216-90844d2/mos_ff_-40C_1.32V_tran.csv",
+              "sha256": "sha256:d3e65fe6bfe49e01818a39c65d610caf33b631853a3e3400ac0929800691a01c"
+            },
+            "netlist": {
+              "path": "sim/slew-rate/netlist-snapshots/20260918-210216-90844d2/mos_ff_-40C_1.32V.spice",
+              "sha256": "sha256:7943d28f17bdfe1931d340ba2bbaa19db6036e1ed8eed86c630199d5e9eac9d1"
+            }
+          },
+          "mos_ff_27C_1.08V": {
+            "tran": {
+              "path": "sim/slew-rate/corners/20260918-210216-90844d2/mos_ff_27C_1.08V_tran.csv",
+              "sha256": "sha256:4a1811df99ce6d4f2356273c718db44ea500148fe95e3f62f9c1f5574429b9ad"
+            },
+            "netlist": {
+              "path": "sim/slew-rate/netlist-snapshots/20260918-210216-90844d2/mos_ff_27C_1.08V.spice",
+              "sha256": "sha256:612f98950f41d6564898775bf75bd28dd83a588879514684faa7fe308d727bba"
+            }
+          },
+          "mos_ff_27C_1.20V": {
+            "tran": {
+              "path": "sim/slew-rate/corners/20260918-210216-90844d2/mos_ff_27C_1.20V_tran.csv",
+              "sha256": "sha256:7c3f952a7b63fc1fb5f69d7110ffebf4612a75fb2aa8af9d07835b4b5eb1134f"
+            },
+            "netlist": {
+              "path": "sim/slew-rate/netlist-snapshots/20260918-210216-90844d2/mos_ff_27C_1.20V.spice",
+              "sha256": "sha256:54e5cc9c965a084d840cfcb31626e6ef21cc7196bc1f693deff058365db2cb6e"
+            }
+          },
+          "mos_ff_27C_1.32V": {
+            "tran": {
+              "path": "sim/slew-rate/corners/20260918-210216-90844d2/mos_ff_27C_1.32V_tran.csv",
+              "sha256": "sha256:460726893d70937b4713a263372ce85734ceea1ffdf09063ac2c7d3a8f668d60"
+            },
+            "netlist": {
+              "path": "sim/slew-rate/netlist-snapshots/20260918-210216-90844d2/mos_ff_27C_1.32V.spice",
+              "sha256": "sha256:99988a8eb8c42ba1ff1c6c20aeeb3c488227ce0d06ceb2177b51b096cc033cd4"
+            }
+          },
+          "mos_ff_125C_1.08V": {
+            "tran": {
+              "path": "sim/slew-rate/corners/20260918-210216-90844d2/mos_ff_125C_1.08V_tran.csv",
+              "sha256": "sha256:3c71d3881989aa464105075a4b7690b81cd6c7e4b62633f506fe7800f3114cfe"
+            },
+            "netlist": {
+              "path": "sim/slew-rate/netlist-snapshots/20260918-210216-90844d2/mos_ff_125C_1.08V.spice",
+              "sha256": "sha256:7967820bde2958a8816dc69395ee807c871589328a6475fcc187ef631d59fd7c"
+            }
+          },
+          "mos_ff_125C_1.20V": {
+            "tran": {
+              "path": "sim/slew-rate/corners/20260918-210216-90844d2/mos_ff_125C_1.20V_tran.csv",
+              "sha256": "sha256:98f0d9f51307e57dd026a18778370524843ecafbd290ad355bbbb66f45599861"
+            },
+            "netlist": {
+              "path": "sim/slew-rate/netlist-snapshots/20260918-210216-90844d2/mos_ff_125C_1.20V.spice",
+              "sha256": "sha256:8365a9137d08d05ea7c8d085a793423e970b1d9e720fd39892887432d20ed5c5"
+            }
+          },
+          "mos_ff_125C_1.32V": {
+            "tran": {
+              "path": "sim/slew-rate/corners/20260918-210216-90844d2/mos_ff_125C_1.32V_tran.csv",
+              "sha256": "sha256:5ae51d5e439d4fbbda282cc576dd4dd8f100ed2e5bc9a36402c99a9194a1b009"
+            },
+            "netlist": {
+              "path": "sim/slew-rate/netlist-snapshots/20260918-210216-90844d2/mos_ff_125C_1.32V.spice",
+              "sha256": "sha256:c4041d6e0d8ad1464638b5e5c2e25a707f93501121b752f9577854afcd09de29"
+            }
+          },
+          "mos_sf_-40C_1.08V": {
+            "tran": {
+              "path": "sim/slew-rate/corners/20260918-210216-90844d2/mos_sf_-40C_1.08V_tran.csv",
+              "sha256": "sha256:bce8f08645242503312f51673e1f5eb94ca2e1fd7757c0b1fced6e63515e6f7d"
+            },
+            "netlist": {
+              "path": "sim/slew-rate/netlist-snapshots/20260918-210216-90844d2/mos_sf_-40C_1.08V.spice",
+              "sha256": "sha256:1ec903ef1023e93489dc1a3f36ae9e4b37637179a1f8993f4ed58f028e45e315"
+            }
+          },
+          "mos_sf_-40C_1.20V": {
+            "tran": {
+              "path": "sim/slew-rate/corners/20260918-210216-90844d2/mos_sf_-40C_1.20V_tran.csv",
+              "sha256": "sha256:eda1dd739e10b2c9e0d24729f9ef832060adde6bd1f5f1aa4ec753b806dfc550"
+            },
+            "netlist": {
+              "path": "sim/slew-rate/netlist-snapshots/20260918-210216-90844d2/mos_sf_-40C_1.20V.spice",
+              "sha256": "sha256:1001d9ade65e91c3ea958ba05d4a75a4e8b22bb64af7171de81a1afc20749271"
+            }
+          },
+          "mos_sf_-40C_1.32V": {
+            "tran": {
+              "path": "sim/slew-rate/corners/20260918-210216-90844d2/mos_sf_-40C_1.32V_tran.csv",
+              "sha256": "sha256:4222134c6f9b70a05e710806bd287cd2889d96d7aa7ec0b5c4d21f9ceb83a9d9"
+            },
+            "netlist": {
+              "path": "sim/slew-rate/netlist-snapshots/20260918-210216-90844d2/mos_sf_-40C_1.32V.spice",
+              "sha256": "sha256:279097f854596c4c2de2c97daaec9f8654e1fc0ab862bde5cbe248e53cb7864b"
+            }
+          },
+          "mos_sf_27C_1.08V": {
+            "tran": {
+              "path": "sim/slew-rate/corners/20260918-210216-90844d2/mos_sf_27C_1.08V_tran.csv",
+              "sha256": "sha256:4baad15c6c7b207c99090ad21acb04db2e77da1854040ea37abcab2acf3fe5e3"
+            },
+            "netlist": {
+              "path": "sim/slew-rate/netlist-snapshots/20260918-210216-90844d2/mos_sf_27C_1.08V.spice",
+              "sha256": "sha256:9ec0cc444051ea1a7f300c5c4337a7ba74b4daa80f49b4ce584ad31b519eccbc"
+            }
+          },
+          "mos_sf_27C_1.20V": {
+            "tran": {
+              "path": "sim/slew-rate/corners/20260918-210216-90844d2/mos_sf_27C_1.20V_tran.csv",
+              "sha256": "sha256:b6ad250fc6c0e4666957965b5a7daf408add64c86acde4cb98de259ef92445b2"
+            },
+            "netlist": {
+              "path": "sim/slew-rate/netlist-snapshots/20260918-210216-90844d2/mos_sf_27C_1.20V.spice",
+              "sha256": "sha256:47f41f98b4727b7bc68bc9754d85ffc505bd97f265f5a14f117ef0bf960f7ecf"
+            }
+          },
+          "mos_sf_27C_1.32V": {
+            "tran": {
+              "path": "sim/slew-rate/corners/20260918-210216-90844d2/mos_sf_27C_1.32V_tran.csv",
+              "sha256": "sha256:6f9a348d73b5d614f0fc51affff071778f2e2b975705acb9c91cc92c4773a5b9"
+            },
+            "netlist": {
+              "path": "sim/slew-rate/netlist-snapshots/20260918-210216-90844d2/mos_sf_27C_1.32V.spice",
+              "sha256": "sha256:3839f6e288b2841712063bd3ac4779371be539ac0f810904fb01c1293fa8e86c"
+            }
+          },
+          "mos_sf_125C_1.08V": {
+            "tran": {
+              "path": "sim/slew-rate/corners/20260918-210216-90844d2/mos_sf_125C_1.08V_tran.csv",
+              "sha256": "sha256:0ec432dbc61f79cdb92fd1d704457391bfed5951cb9f4f88bb9ab1c720b86a93"
+            },
+            "netlist": {
+              "path": "sim/slew-rate/netlist-snapshots/20260918-210216-90844d2/mos_sf_125C_1.08V.spice",
+              "sha256": "sha256:1e4aa2d82aa4c208b7e1d80a0430843318b7f7678538b37f59d7b5387a6cf989"
+            }
+          },
+          "mos_sf_125C_1.20V": {
+            "tran": {
+              "path": "sim/slew-rate/corners/20260918-210216-90844d2/mos_sf_125C_1.20V_tran.csv",
+              "sha256": "sha256:c46bf17389e61f000815acaca5969280e4d000b24085b669e4a20dca33768465"
+            },
+            "netlist": {
+              "path": "sim/slew-rate/netlist-snapshots/20260918-210216-90844d2/mos_sf_125C_1.20V.spice",
+              "sha256": "sha256:2680866e0e0201513ec899f03f5cc97032fef296bf1ac35aac4460255d5513f3"
+            }
+          },
+          "mos_sf_125C_1.32V": {
+            "tran": {
+              "path": "sim/slew-rate/corners/20260918-210216-90844d2/mos_sf_125C_1.32V_tran.csv",
+              "sha256": "sha256:a5d0e586e1d70e3bc60186d5c8ee03ddae63b6c6f059ef23b82c99ce0e97fea6"
+            },
+            "netlist": {
+              "path": "sim/slew-rate/netlist-snapshots/20260918-210216-90844d2/mos_sf_125C_1.32V.spice",
+              "sha256": "sha256:1f68f6f80da025e57684022baf60ff9117c0f698d88916bcf79e1a9d355a3c85"
+            }
+          },
+          "mos_fs_-40C_1.08V": {
+            "tran": {
+              "path": "sim/slew-rate/corners/20260918-210216-90844d2/mos_fs_-40C_1.08V_tran.csv",
+              "sha256": "sha256:0c4278947e4cb1a5938f5dd6b3e21d8abd448cb0f859c805b2f35f331ad8dd84"
+            },
+            "netlist": {
+              "path": "sim/slew-rate/netlist-snapshots/20260918-210216-90844d2/mos_fs_-40C_1.08V.spice",
+              "sha256": "sha256:7a8ebd2cb3977c252ef5c4794c2408835a45b28775c3fcee491367597af1a2de"
+            }
+          },
+          "mos_fs_-40C_1.20V": {
+            "tran": {
+              "path": "sim/slew-rate/corners/20260918-210216-90844d2/mos_fs_-40C_1.20V_tran.csv",
+              "sha256": "sha256:7c3e258c17bf9981f1bcfb383228ad85376a4c10e30b0337ac87c783700cb788"
+            },
+            "netlist": {
+              "path": "sim/slew-rate/netlist-snapshots/20260918-210216-90844d2/mos_fs_-40C_1.20V.spice",
+              "sha256": "sha256:ec0a77d264f3758f30152ff29cc70c24203c995b8d0ca9c6362b84a1d49d090f"
+            }
+          },
+          "mos_fs_-40C_1.32V": {
+            "tran": {
+              "path": "sim/slew-rate/corners/20260918-210216-90844d2/mos_fs_-40C_1.32V_tran.csv",
+              "sha256": "sha256:88f9575a916621c7354fb4e828d11ecf135a9b91779ab6c416dbaf27c45fd897"
+            },
+            "netlist": {
+              "path": "sim/slew-rate/netlist-snapshots/20260918-210216-90844d2/mos_fs_-40C_1.32V.spice",
+              "sha256": "sha256:c59ac8b9cbf95dd9055e45e1ff1c45f22ac1ab38f1a5f097a1290c16bff164e3"
+            }
+          },
+          "mos_fs_27C_1.08V": {
+            "tran": {
+              "path": "sim/slew-rate/corners/20260918-210216-90844d2/mos_fs_27C_1.08V_tran.csv",
+              "sha256": "sha256:c3bc5a6e645b86776b3f4e2196bfb51289630717e341aa4ae331c93f55f9195e"
+            },
+            "netlist": {
+              "path": "sim/slew-rate/netlist-snapshots/20260918-210216-90844d2/mos_fs_27C_1.08V.spice",
+              "sha256": "sha256:a6e3dfd132fc62a54d75d779164e7c05ad14521b16e58eeb9479eccc366f954b"
+            }
+          },
+          "mos_fs_27C_1.20V": {
+            "tran": {
+              "path": "sim/slew-rate/corners/20260918-210216-90844d2/mos_fs_27C_1.20V_tran.csv",
+              "sha256": "sha256:d43d9d1eee990864f291044b2f5368167ff51b6dfa702ecc3ca0435596f70f16"
+            },
+            "netlist": {
+              "path": "sim/slew-rate/netlist-snapshots/20260918-210216-90844d2/mos_fs_27C_1.20V.spice",
+              "sha256": "sha256:3eb1a886a5d2d7109a9b2084191dcafbdb05e8bf3ecb5fbc0592dfa3637c9ac5"
+            }
+          },
+          "mos_fs_27C_1.32V": {
+            "tran": {
+              "path": "sim/slew-rate/corners/20260918-210216-90844d2/mos_fs_27C_1.32V_tran.csv",
+              "sha256": "sha256:4241457ebf6fb12b3607a2e772e25c3807677ad19c6db121ced5319adc4b1281"
+            },
+            "netlist": {
+              "path": "sim/slew-rate/netlist-snapshots/20260918-210216-90844d2/mos_fs_27C_1.32V.spice",
+              "sha256": "sha256:1579ff5adb32f413ff45a8dd25b61fc91629bfebd2d1aa67d633e87eea4e03c2"
+            }
+          },
+          "mos_fs_125C_1.08V": {
+            "tran": {
+              "path": "sim/slew-rate/corners/20260918-210216-90844d2/mos_fs_125C_1.08V_tran.csv",
+              "sha256": "sha256:3ce34385753921cf3638b7854f13eb6eedbd0ae07f7937371562d5c68c44c4ec"
+            },
+            "netlist": {
+              "path": "sim/slew-rate/netlist-snapshots/20260918-210216-90844d2/mos_fs_125C_1.08V.spice",
+              "sha256": "sha256:ea7d50474795660aee386e20510f39d575e90131368019e819468f88adf00c2b"
+            }
+          },
+          "mos_fs_125C_1.20V": {
+            "tran": {
+              "path": "sim/slew-rate/corners/20260918-210216-90844d2/mos_fs_125C_1.20V_tran.csv",
+              "sha256": "sha256:5be88e238ddd06bde03ef0487954c51dcccc6e63ec638a82180f77a94d70e0f2"
+            },
+            "netlist": {
+              "path": "sim/slew-rate/netlist-snapshots/20260918-210216-90844d2/mos_fs_125C_1.20V.spice",
+              "sha256": "sha256:47e1fceac8ce74b1e2029acd14546e5236d92e935cbb699fa334a095c902a2e0"
+            }
+          },
+          "mos_fs_125C_1.32V": {
+            "tran": {
+              "path": "sim/slew-rate/corners/20260918-210216-90844d2/mos_fs_125C_1.32V_tran.csv",
+              "sha256": "sha256:5604cf41471e49c97ec7fef9c78268142a6b9953d88eb7101170c162d8b432c0"
+            },
+            "netlist": {
+              "path": "sim/slew-rate/netlist-snapshots/20260918-210216-90844d2/mos_fs_125C_1.32V.spice",
+              "sha256": "sha256:6527c8fd454d48b52c46c345eb9a0a6586065d748cf0bc2d837f8b00a4d1bbc8"
+            }
+          }
+        }
+      }
+    },
+    "input-noise": {
+      "csv": "sim/input-noise/records/20260918-203850-90844d2.csv",
+      "csv_sha256": "sha256:1841f63b519713c4c108f0197606bbf7fbba39148dfdc3d88ab8c6bea7eea249",
+      "md": "sim/input-noise/records/20260918-203850-90844d2.md",
+      "md_sha256": "sha256:6c64198791c1fb5bfdad09abed87c60240a642b58c7737e04f6250f178508fc3",
+      "netlist_snapshot": "sim/input-noise/netlist-snapshots/20260918-203850-90844d2/opamp_core.spice",
+      "grid": "pvt45",
+      "noise_raw": {
+        "band": {
+          "lo_hz": "100",
+          "hi_hz": "1e+06",
+          "points": 81,
+          "points_per_decade": 20
+        },
+        "files": {
+          "mos_tt_-40C_1.08V": {
+            "log": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_tt_-40C_1.08V.log",
+              "sha256": "sha256:1967056377c170260e06d914698ded3b515d9a51eb252973c133bb78d13fe06b"
+            },
+            "spectrum": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_tt_-40C_1.08V_noise.csv",
+              "sha256": "sha256:24103f3b7a8d70e45c91476f07911d14a9983f8619e9d9480b4ee10129aaff74"
+            }
+          },
+          "mos_tt_-40C_1.20V": {
+            "log": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_tt_-40C_1.20V.log",
+              "sha256": "sha256:3009140ab66fa74acac8f43eafa893722be66c4c6c716bdcafea0702106c3da8"
+            },
+            "spectrum": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_tt_-40C_1.20V_noise.csv",
+              "sha256": "sha256:c42a406317ca1a739dbadcccbb4fc68194d825ed7a31b30b2fbd38e90145dc2d"
+            }
+          },
+          "mos_tt_-40C_1.32V": {
+            "log": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_tt_-40C_1.32V.log",
+              "sha256": "sha256:bdf4eb8105350cbc8bc0a81c34792dc7a0218c5897505ec4ecba30f6cb3c5269"
+            },
+            "spectrum": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_tt_-40C_1.32V_noise.csv",
+              "sha256": "sha256:bcf70f29687c3e5f75034f841908a3bb5930e912ea77248e4576b36842f45316"
+            }
+          },
+          "mos_tt_27C_1.08V": {
+            "log": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_tt_27C_1.08V.log",
+              "sha256": "sha256:2dcf2a51c93fca239de8be8671a34d209faf5868c53f217d44d931a2beeaa096"
+            },
+            "spectrum": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_tt_27C_1.08V_noise.csv",
+              "sha256": "sha256:a06f459fe1dbc6ae066205e957c3ccb1fe26c2701eda54df3e549f80b0c03ca7"
+            }
+          },
+          "mos_tt_27C_1.20V": {
+            "log": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_tt_27C_1.20V.log",
+              "sha256": "sha256:e01112862e9f021d0afb9941df2c64b228370bca31a0c0e0e4de1290ba053190"
+            },
+            "spectrum": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_tt_27C_1.20V_noise.csv",
+              "sha256": "sha256:90a9eb9600dfaa22a5e336f95f765ce30f3fe168fbac630f6b58cf286c2e0311"
+            }
+          },
+          "mos_tt_27C_1.32V": {
+            "log": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_tt_27C_1.32V.log",
+              "sha256": "sha256:190f07a830329b94f3db4ef0cfe29abbf324c2295b0e82f5c84ec07a5133baf5"
+            },
+            "spectrum": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_tt_27C_1.32V_noise.csv",
+              "sha256": "sha256:48e4e0d2c24a594b7c36d0a3a30900d55db5bb5165037c6b7a572da81da51590"
+            }
+          },
+          "mos_tt_125C_1.08V": {
+            "log": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_tt_125C_1.08V.log",
+              "sha256": "sha256:01359c5a288e17f860db640e2a03b64a52c5c8db8969e0adb8736e3b1d14718a"
+            },
+            "spectrum": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_tt_125C_1.08V_noise.csv",
+              "sha256": "sha256:ad8c6203a7e59d2b11dbcd87f0c336eab4a87e361dac74a6336cc09c07189e95"
+            }
+          },
+          "mos_tt_125C_1.20V": {
+            "log": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_tt_125C_1.20V.log",
+              "sha256": "sha256:9f0f9837a24828038e68bcfea36db0f76b037f05c95438bd84651471daf699a0"
+            },
+            "spectrum": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_tt_125C_1.20V_noise.csv",
+              "sha256": "sha256:f904efa6c5ffa8b0d631bfc6641f67da0ac160b147c702f23c8080623552686f"
+            }
+          },
+          "mos_tt_125C_1.32V": {
+            "log": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_tt_125C_1.32V.log",
+              "sha256": "sha256:92a8dfb59de5af30d1b1e29e687a6861a87f460ebd6df803d10283ad2778cebc"
+            },
+            "spectrum": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_tt_125C_1.32V_noise.csv",
+              "sha256": "sha256:a5130ced26e052edaa8c7d12351e187068205966ba82f6d2e63f083c83e958ba"
+            }
+          },
+          "mos_ss_-40C_1.08V": {
+            "log": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_ss_-40C_1.08V.log",
+              "sha256": "sha256:ce2791a2b0eba23bdb44b64149ee6c12360ccdd4d3c6536a46e79f4634949588"
+            },
+            "spectrum": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_ss_-40C_1.08V_noise.csv",
+              "sha256": "sha256:e5bffc3fcfd63e29059f897299e625e8bf7141912a713a3e7e911f2e7b7c8d39"
+            }
+          },
+          "mos_ss_-40C_1.20V": {
+            "log": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_ss_-40C_1.20V.log",
+              "sha256": "sha256:c4c52d20d9102d12f28d00c1e40860844e979f6358d82ed555cae015f9911d9b"
+            },
+            "spectrum": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_ss_-40C_1.20V_noise.csv",
+              "sha256": "sha256:09d5b55c04f469bec2f7496224a87a931f5b6d41998b99d43cc36a527c07f378"
+            }
+          },
+          "mos_ss_-40C_1.32V": {
+            "log": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_ss_-40C_1.32V.log",
+              "sha256": "sha256:d2c5b77f37c955d848c842e6b3c43bb1d15685948234ed8c1bc558bfadb36804"
+            },
+            "spectrum": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_ss_-40C_1.32V_noise.csv",
+              "sha256": "sha256:1caf7a7c03b3e3b41d4a4edce5c181a363af80e3f91ce64f30f9290f170e2eed"
+            }
+          },
+          "mos_ss_27C_1.08V": {
+            "log": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_ss_27C_1.08V.log",
+              "sha256": "sha256:9cd57d26d06411f82a42fa3553cbb6f36a0f2f9d3710638ce09a183abb5bc16e"
+            },
+            "spectrum": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_ss_27C_1.08V_noise.csv",
+              "sha256": "sha256:730a25752f50aea9d885cdc9a839a0fe8eb5d98b2e07e9d4a9935c9d5a625d76"
+            }
+          },
+          "mos_ss_27C_1.20V": {
+            "log": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_ss_27C_1.20V.log",
+              "sha256": "sha256:2670d369e36656fbcdd6aaf4bc5163458d57d83d64ca2528b2f863810bee2fe3"
+            },
+            "spectrum": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_ss_27C_1.20V_noise.csv",
+              "sha256": "sha256:11ef20c04302b410b031d137067da85f64aea891a1bae3f9a52b8ee71c9a92a7"
+            }
+          },
+          "mos_ss_27C_1.32V": {
+            "log": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_ss_27C_1.32V.log",
+              "sha256": "sha256:733dbb950a80ed876cf121dbba658d7a760a05aedc454997b1be5abcfcce739c"
+            },
+            "spectrum": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_ss_27C_1.32V_noise.csv",
+              "sha256": "sha256:9a9ff150113e3f9d79f7409942237833b15245ce48b020fdd0752031f43c0376"
+            }
+          },
+          "mos_ss_125C_1.08V": {
+            "log": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_ss_125C_1.08V.log",
+              "sha256": "sha256:4680fe8bb66b551c73bc1b7d3c7822a5d353cd9cb371fbc52a0f46d11ca08a16"
+            },
+            "spectrum": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_ss_125C_1.08V_noise.csv",
+              "sha256": "sha256:61ab80f6049e50d1646af5b21c569b318b675c4b273a30263f9610e71e4158ba"
+            }
+          },
+          "mos_ss_125C_1.20V": {
+            "log": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_ss_125C_1.20V.log",
+              "sha256": "sha256:3d46ab30b36f0ea93555cb56e59ba23f5c610c1125257e34467d764b556d21a8"
+            },
+            "spectrum": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_ss_125C_1.20V_noise.csv",
+              "sha256": "sha256:3f04dd97ddba3cc396bc2831d1461a623e1609330eaa4903222fad46577a779d"
+            }
+          },
+          "mos_ss_125C_1.32V": {
+            "log": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_ss_125C_1.32V.log",
+              "sha256": "sha256:b80fbac9735d2682a43376dcfe4bc53cc2257fe5a0db4275d9356d1aadeb5c13"
+            },
+            "spectrum": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_ss_125C_1.32V_noise.csv",
+              "sha256": "sha256:172fd7965dee4355aedb2df86b666db238f68b82b4e1f827f58c7af583b1c3a0"
+            }
+          },
+          "mos_ff_-40C_1.08V": {
+            "log": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_ff_-40C_1.08V.log",
+              "sha256": "sha256:c7e9f734f8faeca2640df547bf772d1a844af75ad99ed3af52f7f2c7207bf001"
+            },
+            "spectrum": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_ff_-40C_1.08V_noise.csv",
+              "sha256": "sha256:a1861e626942e42302adbc6f8c2ef07c973c914d90a0e1337daeb830deee3c88"
+            }
+          },
+          "mos_ff_-40C_1.20V": {
+            "log": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_ff_-40C_1.20V.log",
+              "sha256": "sha256:12c1507e8f5e3e6ebdedb842627415a8da06906917650f1b4388a0b0dd946f38"
+            },
+            "spectrum": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_ff_-40C_1.20V_noise.csv",
+              "sha256": "sha256:58cfad1f4c30df5fc0be924dfa8cf6ec933abea11d01cb9176e1d4f498387e9d"
+            }
+          },
+          "mos_ff_-40C_1.32V": {
+            "log": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_ff_-40C_1.32V.log",
+              "sha256": "sha256:5efd548f2ab4b1483aa46b6431e3929938dbbb07c76f6d858ecf32f6f08fd6c9"
+            },
+            "spectrum": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_ff_-40C_1.32V_noise.csv",
+              "sha256": "sha256:563be0f019babe2081e3f797475cb77445476a720b20f2e779342a613515855d"
+            }
+          },
+          "mos_ff_27C_1.08V": {
+            "log": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_ff_27C_1.08V.log",
+              "sha256": "sha256:8fda306415e5457bf0bad6cbbfa76579eb3a51b454c4ef58f857f65d91a73af3"
+            },
+            "spectrum": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_ff_27C_1.08V_noise.csv",
+              "sha256": "sha256:99b8051a98e9c6e3c82d6cea097042b593e816b8b69aaee2a2f1341213dc37cb"
+            }
+          },
+          "mos_ff_27C_1.20V": {
+            "log": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_ff_27C_1.20V.log",
+              "sha256": "sha256:ac1a461e4dca83604d4dc9998949acaf81d5ca1b9f9dd5f578b4f3a9c3c9819d"
+            },
+            "spectrum": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_ff_27C_1.20V_noise.csv",
+              "sha256": "sha256:95e39087439b1288f8d0e7817b7de200807230312e7c3c3e3e9d5a0ba7ab1654"
+            }
+          },
+          "mos_ff_27C_1.32V": {
+            "log": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_ff_27C_1.32V.log",
+              "sha256": "sha256:490b1b88aba51b92aeb119aa7bc301a4e57c2dd0186318a446f53912a6cfaf57"
+            },
+            "spectrum": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_ff_27C_1.32V_noise.csv",
+              "sha256": "sha256:baf2f915d225c997ad93b39a59d9dc11424ecc04b75d556849d12c9287fb5ec1"
+            }
+          },
+          "mos_ff_125C_1.08V": {
+            "log": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_ff_125C_1.08V.log",
+              "sha256": "sha256:19db69f0092b27c1239cbb4b814d44cf356531a79ae860cffa40aadaa3131fad"
+            },
+            "spectrum": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_ff_125C_1.08V_noise.csv",
+              "sha256": "sha256:e9a67af56c9cce13e4341ff24354ef0d5f78f097c6c442996a2b5920373ea494"
+            }
+          },
+          "mos_ff_125C_1.20V": {
+            "log": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_ff_125C_1.20V.log",
+              "sha256": "sha256:9d2c858e4102f3d867d35cbe2c0ab41566ae7d3e5e534f5386f3b13c3abedbc3"
+            },
+            "spectrum": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_ff_125C_1.20V_noise.csv",
+              "sha256": "sha256:4ed72c7c25662056fee7524b97c5c6f7d7442c25e3316dd9578831ec109f2934"
+            }
+          },
+          "mos_ff_125C_1.32V": {
+            "log": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_ff_125C_1.32V.log",
+              "sha256": "sha256:5eb5941117cb3a5901ebefeb91152ec05545e65c300c0f511c3c3c8f05e4b840"
+            },
+            "spectrum": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_ff_125C_1.32V_noise.csv",
+              "sha256": "sha256:f7477d7b7647afee16fe7e85f4f7220d13b825397dac3da2d1730920177b76ec"
+            }
+          },
+          "mos_sf_-40C_1.08V": {
+            "log": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_sf_-40C_1.08V.log",
+              "sha256": "sha256:df9cc429b7d675893fefee98fb861a72403ab967c553a565be6a63460fe230f1"
+            },
+            "spectrum": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_sf_-40C_1.08V_noise.csv",
+              "sha256": "sha256:43c9d7400fdc4715625962a7168fc90bc5443dde376b8f79a030b3929d0da734"
+            }
+          },
+          "mos_sf_-40C_1.20V": {
+            "log": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_sf_-40C_1.20V.log",
+              "sha256": "sha256:c02f6471b9dcc4aee16ad4e4383cd0327f96eef9c1ae401ac39ef97345af308f"
+            },
+            "spectrum": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_sf_-40C_1.20V_noise.csv",
+              "sha256": "sha256:23243bf034b7a59c189d0a09d922f3a36a9f4578e4a5e0ef4385484773ebb1b3"
+            }
+          },
+          "mos_sf_-40C_1.32V": {
+            "log": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_sf_-40C_1.32V.log",
+              "sha256": "sha256:fd55fa2758a5e0fc5fa5d265bb151b3d4954d6a314b36afbf346259dca4b4c49"
+            },
+            "spectrum": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_sf_-40C_1.32V_noise.csv",
+              "sha256": "sha256:40e56cda9b33d39043257435c1eb2f87165f7aa67e81237e8c710079d270d5eb"
+            }
+          },
+          "mos_sf_27C_1.08V": {
+            "log": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_sf_27C_1.08V.log",
+              "sha256": "sha256:dc7b61a75c708f3353b7f01b037b6d05d4d30d49cbc207484c7fba5c8969ad69"
+            },
+            "spectrum": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_sf_27C_1.08V_noise.csv",
+              "sha256": "sha256:9f1bc4c2bf1f79df441d33b5cf094c9d15fdf2a5499549655ad0c92b21489445"
+            }
+          },
+          "mos_sf_27C_1.20V": {
+            "log": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_sf_27C_1.20V.log",
+              "sha256": "sha256:d1f9c8b5038fcac980d01cd1e2b1df40280b44d165439521614cda5d1c7b9521"
+            },
+            "spectrum": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_sf_27C_1.20V_noise.csv",
+              "sha256": "sha256:c7a46b570f3df8d1f04907c21b4ba6961aad924ec4ffad04920fe672d6e2407c"
+            }
+          },
+          "mos_sf_27C_1.32V": {
+            "log": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_sf_27C_1.32V.log",
+              "sha256": "sha256:ce5a886b1ef6582abe4e2fe69f34f7294d6560c1148516a58ad65afe4b5f977a"
+            },
+            "spectrum": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_sf_27C_1.32V_noise.csv",
+              "sha256": "sha256:d4ffc2fe6a3462959fe3d8efd593f4b79848da36d7eabe9082a3b28d25a136ee"
+            }
+          },
+          "mos_sf_125C_1.08V": {
+            "log": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_sf_125C_1.08V.log",
+              "sha256": "sha256:65db33d87aff31a3290a12a89472e15e5c58ee6cee362313b354261243562dc2"
+            },
+            "spectrum": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_sf_125C_1.08V_noise.csv",
+              "sha256": "sha256:42c3941fd26f9ff9bb0bbeaf0adf1c545095d40407ce341567ad4fe037c7ce59"
+            }
+          },
+          "mos_sf_125C_1.20V": {
+            "log": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_sf_125C_1.20V.log",
+              "sha256": "sha256:32c2ad62557f7d9fc87377ff6865150bf83e189266be5dbb67833099f63f3e85"
+            },
+            "spectrum": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_sf_125C_1.20V_noise.csv",
+              "sha256": "sha256:fbacf3157c5b8751f8db2a11deb4e989ce36a8eabbdb9ac01865a46dd07559c9"
+            }
+          },
+          "mos_sf_125C_1.32V": {
+            "log": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_sf_125C_1.32V.log",
+              "sha256": "sha256:654b4d2ec10d6a5640a5c3005faba7d605ca063809d3c4dc542c2821539bf6a4"
+            },
+            "spectrum": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_sf_125C_1.32V_noise.csv",
+              "sha256": "sha256:785bb3081d9b7f84abb7ccee67207278f37ac3e7ece2429bfbf84391564c76ec"
+            }
+          },
+          "mos_fs_-40C_1.08V": {
+            "log": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_fs_-40C_1.08V.log",
+              "sha256": "sha256:66069c06a38f953fe5075cdc101e3b031e876419066472e74abc38c9b6dddc71"
+            },
+            "spectrum": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_fs_-40C_1.08V_noise.csv",
+              "sha256": "sha256:a3fce750dc177be57fe18e394dd79c7f20d9ed4ae7e30259ed9ac4e0329c12cc"
+            }
+          },
+          "mos_fs_-40C_1.20V": {
+            "log": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_fs_-40C_1.20V.log",
+              "sha256": "sha256:050f918095986f324e934c87339789c14f4ee7b5b9c18d65e92837b50a522998"
+            },
+            "spectrum": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_fs_-40C_1.20V_noise.csv",
+              "sha256": "sha256:2f0c1d29646f0112b94206401486bfbbcf04509177d56275b5c2e19a286630cc"
+            }
+          },
+          "mos_fs_-40C_1.32V": {
+            "log": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_fs_-40C_1.32V.log",
+              "sha256": "sha256:1e55a55ca63a19cf6c871d81a5c31a2fa1f1b47d7ec7021f826080894f4790b0"
+            },
+            "spectrum": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_fs_-40C_1.32V_noise.csv",
+              "sha256": "sha256:69fab67ed73d722eebb186f8825e671255a90e561946887481dcc1086efacf06"
+            }
+          },
+          "mos_fs_27C_1.08V": {
+            "log": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_fs_27C_1.08V.log",
+              "sha256": "sha256:f030b2a4c9bf7b7146b3b7faa0984404c38faa7639626f9025f5082795ff72e6"
+            },
+            "spectrum": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_fs_27C_1.08V_noise.csv",
+              "sha256": "sha256:820443c013c9d3b171993c5f21208e1dfacd1af937cc92e22169d77e0f3ab687"
+            }
+          },
+          "mos_fs_27C_1.20V": {
+            "log": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_fs_27C_1.20V.log",
+              "sha256": "sha256:a91fde28b559747082ea4559931473356689d41b05c87e13bfe4175279d0e9fa"
+            },
+            "spectrum": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_fs_27C_1.20V_noise.csv",
+              "sha256": "sha256:62da66b0793379f3436085f290932f87d07e6aca5ba9c73fc417fb8dd7956484"
+            }
+          },
+          "mos_fs_27C_1.32V": {
+            "log": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_fs_27C_1.32V.log",
+              "sha256": "sha256:6a2cecc19fcf26dbf99b09b0365c8076b41ab2a9e6929750414f15af2b1178b6"
+            },
+            "spectrum": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_fs_27C_1.32V_noise.csv",
+              "sha256": "sha256:eccda60c4321094f17cdf34ae08b3b2b2dfd9af9355de26bea16f73e056785ea"
+            }
+          },
+          "mos_fs_125C_1.08V": {
+            "log": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_fs_125C_1.08V.log",
+              "sha256": "sha256:c6cb2efb6323764230669fbe1f424424e93791a90fbfe1c87ab80dbdd83a21b4"
+            },
+            "spectrum": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_fs_125C_1.08V_noise.csv",
+              "sha256": "sha256:4ad2261a9c2cf0ce3a83800fabd3f47dad29ee354e11d1958d2bd87a454dad37"
+            }
+          },
+          "mos_fs_125C_1.20V": {
+            "log": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_fs_125C_1.20V.log",
+              "sha256": "sha256:be032d9ae36559f7a94d6f48f7b45121cd4f7c522e5fe0ee5189e51467749721"
+            },
+            "spectrum": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_fs_125C_1.20V_noise.csv",
+              "sha256": "sha256:c7328c795fb80cf55c22b0a0e2c4b40d1d4f0062ccf4dbb6f998398d3aae8646"
+            }
+          },
+          "mos_fs_125C_1.32V": {
+            "log": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_fs_125C_1.32V.log",
+              "sha256": "sha256:d111afbd6640855c40a23018d6f5eb10db994653054d25c9de969c4d948f9c74"
+            },
+            "spectrum": {
+              "path": "sim/input-noise/corners/20260918-203850-90844d2/mos_fs_125C_1.32V_noise.csv",
+              "sha256": "sha256:a6ccc8773c41968c8d4712715e1feabca5502127bebd504db87a32818b8c8cdc"
+            }
+          }
+        }
+      },
+      "valid_when": [
+        [
+          "op_pass",
+          "==",
+          "1"
+        ]
+      ],
+      "definition_checks": [
+        "noise_raw_audit"
+      ]
+    },
+    "input-offset": {
+      "csv": "sim/input-offset/records/20260918-203858-90844d2.csv",
+      "csv_sha256": "sha256:f0263167c6b550e5138b1b706e37c6dcfe11388bcf9c5b77f726a47c20813813",
+      "md": "sim/input-offset/records/20260918-203858-90844d2.md",
+      "md_sha256": "sha256:9c4a9e4e325bf30694bc86c5d92e3ca018556c2edc47afbbf58a0b0c5440fa9a",
+      "netlist_snapshot": "sim/input-offset/netlist-snapshots/20260918-203858-90844d2/opamp_core.spice",
+      "grid": "pvt45",
+      "valid_when": [
+        [
+          "op_pass",
+          "==",
+          "1"
+        ],
+        [
+          "xcheck_pass",
+          "==",
+          "1"
+        ]
+      ],
+      "definition_checks": [
+        "offset_magnitude"
+      ]
+    },
+    "input-offset-mc": {
+      "csv": "sim/input-offset/records/mc-20260921-174056-0a509fb.csv",
+      "csv_sha256": "sha256:aaf45e4d1e6f45a4069bb057b774948a6dedaea47be6bc364f80e9d3d73b4434",
+      "md": "sim/input-offset/records/mc-20260921-174056-0a509fb.md",
+      "md_sha256": "sha256:b007656df04e546d666e31a3b602259c9efa46330a993e660ee7786b420206f8",
+      "netlist_snapshot": "sim/input-offset/netlist-snapshots/mc-20260921-174056-0a509fb/opamp_core.spice",
+      "draws_csv": "sim/input-offset/records/mc-20260921-174056-0a509fb-draws.csv",
+      "draws_csv_sha256": "sha256:70b7e0aa31016278eec1a949641fe14c7305f966be93bfd9b17c2ceadcb2a75a",
+      "grid": "offset_mc15",
+      "filter": {
+        "column": "mode",
+        "equals": "mismatch"
+      },
+      "controls": [
+        "mos_tt_negctrl_27C_1.20V"
+      ],
+      "valid_when": [
+        [
+          "status",
+          "==",
+          "PASS"
+        ],
+        [
+          "n_draws",
+          ">=",
+          "300"
+        ],
+        [
+          "n_pass",
+          "==col",
+          "n_draws"
+        ]
+      ],
+      "definition_checks": [
+        "offset_mc_statistics"
+      ]
+    },
+    "cmrr-psrr": {
+      "csv": "sim/cmrr-psrr/records/20261125-103814-7fb5ff0.csv",
+      "csv_sha256": "sha256:7e9cb43277b93d5d47f0a5d862c60a63a2df4c7831a355441c3a4c85d2558b0b",
+      "md": "sim/cmrr-psrr/records/20261125-103814-7fb5ff0.md",
+      "md_sha256": "sha256:94a711596c8afaadbda0eb3506eb4a6759d8a82e0b281d235138a26ec06f205a",
+      "netlist_snapshot": "sim/cmrr-psrr/netlist-snapshots/20260921-151815-707b34c/opamp_core.spice",
+      "grid": "pvt45",
+      "valid_when": [],
+      "definition_checks": [
+        "cmrr_psrr_klt_audit"
+      ],
+      "cmrr_psrr_klt": {
+        "control": "cmrr-psrr-harness",
+        "files": {
+          "cmrr_envelope": {
+            "path": "sim/cmrr-psrr/klt/records/20261125-011804-02d78dd.cmrr.sim.json",
+            "sha256": "sha256:c1683ab6443470f86ab52fba8c64f56d35b3dcecefa9d6c79eeabff3e3ee2c68"
+          },
+          "cmrr_request": {
+            "path": "sim/cmrr-psrr/klt/cmrr_direct.request.json",
+            "sha256": "sha256:4b1776743b48823ea95aef023f96790df6e813e8f11d558f9b01989ba948ec17"
+          },
+          "cmrr_body": {
+            "path": "sim/cmrr-psrr/klt/tb_cmrr_direct.body.spice",
+            "sha256": "sha256:12056cd6470b63613e994dfd263a6f6318282d9864fe74ed9560a0601d507e9f"
+          },
+          "psrr_envelope": {
+            "path": "sim/cmrr-psrr/klt/records/20261125-011604-02d78dd.direct.sim.json",
+            "sha256": "sha256:1d1b687c4f23c6027b4efd72ded6829ac4af74db86ab1053177aeb7004a13820"
+          },
+          "psrr_request": {
+            "path": "sim/cmrr-psrr/klt/psrr_direct.request.json",
+            "sha256": "sha256:3712746f320229bc5d400e9856d8af13a2785097636cdc3284aef5764728242d"
+          },
+          "psrr_body": {
+            "path": "sim/cmrr-psrr/klt/tb_psrr_direct.body.spice",
+            "sha256": "sha256:c397df20adccd6f1f9b6eb65818a175cecdac0ae234b2b49a75ec07e529b477c"
+          }
+        }
+      }
+    },
+    "cmrr-psrr-harness": {
+      "csv": "sim/cmrr-psrr/records/20260921-151815-707b34c.csv",
+      "csv_sha256": "sha256:ede23361c795e73e0476da9ea4f3f05140af1a6927fb6878fca2ee2c4f728c6a",
+      "md": "sim/cmrr-psrr/records/20260921-151815-707b34c.md",
+      "md_sha256": "sha256:c3a2755afbb6da8112d8fc87569bbd893d5a08e04f1a046c77f740a305022e36",
+      "netlist_snapshot": "sim/cmrr-psrr/netlist-snapshots/20260921-151815-707b34c/opamp_core.spice",
+      "grid": "pvt45",
+      "valid_when": [
+        [
+          "op_pass",
+          "==",
+          "1"
+        ]
+      ]
+    },
+    "cmrr-mismatch": {
+      "csv": "sim/cmrr-mismatch/records/20260921-172304-65f5fb4.csv",
+      "csv_sha256": "sha256:d64d9b3a39b9ac82cef4c4ce94be29390f4e33b3bc9295c48601c7ea1c2f8875",
+      "md": "sim/cmrr-mismatch/records/20260921-172304-65f5fb4.md",
+      "md_sha256": "sha256:aa0a4104a5eb23d371d8199922166cef9a68824646734d9b67b04f8feb7e15fb",
+      "netlist_snapshot": "sim/cmrr-mismatch/netlist-snapshots/20260921-172304-65f5fb4/opamp_core.spice",
+      "grid": "pvt45",
+      "mc_samples": {
+        "av0_join": "open-loop-ac-floating-inn",
+        "acceptance": {
+          "op_rail_frac": "0.02",
+          "op_mid_frac": "0.15",
+          "plateau_tol_db": "0.05"
+        },
+        "files": {
+          "mos_tt_-40C_1.08V": {
+            "path": "sim/cmrr-mismatch/corners/20260921-172304-65f5fb4/mos_tt_-40C_1.08V_mc_samples.txt",
+            "sha256": "sha256:3e0a353a81dbf4977ee867c07a39d84a49bf0a81b2eb10268da31796accd3b24"
+          },
+          "mos_tt_-40C_1.20V": {
+            "path": "sim/cmrr-mismatch/corners/20260921-172304-65f5fb4/mos_tt_-40C_1.20V_mc_samples.txt",
+            "sha256": "sha256:a99599f36348c14f47f2a3920fdbb08755e94e19896da635552b675ac39526d1"
+          },
+          "mos_tt_-40C_1.32V": {
+            "path": "sim/cmrr-mismatch/corners/20260921-172304-65f5fb4/mos_tt_-40C_1.32V_mc_samples.txt",
+            "sha256": "sha256:2830f769c8d843942faf4c3859fecb82e900e9b2bbc885a002f2f53d53fc0354"
+          },
+          "mos_tt_27C_1.08V": {
+            "path": "sim/cmrr-mismatch/corners/20260921-172304-65f5fb4/mos_tt_27C_1.08V_mc_samples.txt",
+            "sha256": "sha256:058e43385a6bfe4ce4cc1a28fa3b8ec483557c119eba5f7cb82f2c2c408a2d72"
+          },
+          "mos_tt_27C_1.20V": {
+            "path": "sim/cmrr-mismatch/corners/20260921-172304-65f5fb4/mos_tt_27C_1.20V_mc_samples.txt",
+            "sha256": "sha256:69d1db7a1571144e70eb1d707bc5102411727ecce6445b3bbf578850b1e5f0b7"
+          },
+          "mos_tt_27C_1.32V": {
+            "path": "sim/cmrr-mismatch/corners/20260921-172304-65f5fb4/mos_tt_27C_1.32V_mc_samples.txt",
+            "sha256": "sha256:bdc9e17a34db9371c52b9c7bb2d81cd23a9a4d05bdd31fbcc7c581630431d769"
+          },
+          "mos_tt_125C_1.08V": {
+            "path": "sim/cmrr-mismatch/corners/20260921-172304-65f5fb4/mos_tt_125C_1.08V_mc_samples.txt",
+            "sha256": "sha256:d9d62b14f69a678bd518c8c8b9c3bff227c25ccd86abb13843a4a3e4f7dd78a5"
+          },
+          "mos_tt_125C_1.20V": {
+            "path": "sim/cmrr-mismatch/corners/20260921-172304-65f5fb4/mos_tt_125C_1.20V_mc_samples.txt",
+            "sha256": "sha256:19ae8513c0d7e0cc854bb8d241a3b5ff1f04f8fa018a1ad48151fdab7005b696"
+          },
+          "mos_tt_125C_1.32V": {
+            "path": "sim/cmrr-mismatch/corners/20260921-172304-65f5fb4/mos_tt_125C_1.32V_mc_samples.txt",
+            "sha256": "sha256:27fbdca41f9da6e95cd43d2c484a664065f4dd8a8cd00da52bcdcca6f936f3ec"
+          },
+          "mos_ss_-40C_1.08V": {
+            "path": "sim/cmrr-mismatch/corners/20260921-172304-65f5fb4/mos_ss_-40C_1.08V_mc_samples.txt",
+            "sha256": "sha256:167216daa67053da4c32263a4a1015e47832520d5e07873572aa2622099ca6d5"
+          },
+          "mos_ss_-40C_1.20V": {
+            "path": "sim/cmrr-mismatch/corners/20260921-172304-65f5fb4/mos_ss_-40C_1.20V_mc_samples.txt",
+            "sha256": "sha256:9f17caa37fe8873af4d09c5c239585e14b39079724d48fe3b43bfe5ae41f62b8"
+          },
+          "mos_ss_-40C_1.32V": {
+            "path": "sim/cmrr-mismatch/corners/20260921-172304-65f5fb4/mos_ss_-40C_1.32V_mc_samples.txt",
+            "sha256": "sha256:9aa65ebd6989b0d7348608bd629fc85cd61a4347c0f85c192a5f8994da8d218c"
+          },
+          "mos_ss_27C_1.08V": {
+            "path": "sim/cmrr-mismatch/corners/20260921-172304-65f5fb4/mos_ss_27C_1.08V_mc_samples.txt",
+            "sha256": "sha256:3f1fe9cbc13712559fe6252b6e8ecaa34bf0c0bd83be8268079672f76999fd5d"
+          },
+          "mos_ss_27C_1.20V": {
+            "path": "sim/cmrr-mismatch/corners/20260921-172304-65f5fb4/mos_ss_27C_1.20V_mc_samples.txt",
+            "sha256": "sha256:b5bb3959cb363a7858d994de90677573aabb45dc8fa0dbbaf60f446747da43ae"
+          },
+          "mos_ss_27C_1.32V": {
+            "path": "sim/cmrr-mismatch/corners/20260921-172304-65f5fb4/mos_ss_27C_1.32V_mc_samples.txt",
+            "sha256": "sha256:abb35f174ef20b67f88731529ac20fb4d4c9a5f105a573f118523153b7e2eef6"
+          },
+          "mos_ss_125C_1.08V": {
+            "path": "sim/cmrr-mismatch/corners/20260921-172304-65f5fb4/mos_ss_125C_1.08V_mc_samples.txt",
+            "sha256": "sha256:f57e49fed244edc702f453c1d54721196ecf83dfa1f5b4464c1eaa1faceb4819"
+          },
+          "mos_ss_125C_1.20V": {
+            "path": "sim/cmrr-mismatch/corners/20260921-172304-65f5fb4/mos_ss_125C_1.20V_mc_samples.txt",
+            "sha256": "sha256:25ded4ba5b0f7d380ff2b17aaf5e6fa000cf45212472935a073c844f54ade1f1"
+          },
+          "mos_ss_125C_1.32V": {
+            "path": "sim/cmrr-mismatch/corners/20260921-172304-65f5fb4/mos_ss_125C_1.32V_mc_samples.txt",
+            "sha256": "sha256:c92f4740445340e362033d4e2133bcdba84525a408ae3ae9eee53c259cb3c86d"
+          },
+          "mos_ff_-40C_1.08V": {
+            "path": "sim/cmrr-mismatch/corners/20260921-172304-65f5fb4/mos_ff_-40C_1.08V_mc_samples.txt",
+            "sha256": "sha256:9a63f7a3c702d8a35a9bc6e73b7a6437f9e4f5a247e6fa95217675cb11eb67f4"
+          },
+          "mos_ff_-40C_1.20V": {
+            "path": "sim/cmrr-mismatch/corners/20260921-172304-65f5fb4/mos_ff_-40C_1.20V_mc_samples.txt",
+            "sha256": "sha256:9504b84924815a135bb4914e7f29ec8c29ce18d920e2a93c9b1b540bc718d6e8"
+          },
+          "mos_ff_-40C_1.32V": {
+            "path": "sim/cmrr-mismatch/corners/20260921-172304-65f5fb4/mos_ff_-40C_1.32V_mc_samples.txt",
+            "sha256": "sha256:644929c3172bb63584a76192e7aa0b9dd2ea20c3fc76e9debd07181135a4d32e"
+          },
+          "mos_ff_27C_1.08V": {
+            "path": "sim/cmrr-mismatch/corners/20260921-172304-65f5fb4/mos_ff_27C_1.08V_mc_samples.txt",
+            "sha256": "sha256:9de7bf5baf05deb1a189b3e6f41b1b97b4784ecbb58a15c58e9cb3bcaed5e63d"
+          },
+          "mos_ff_27C_1.20V": {
+            "path": "sim/cmrr-mismatch/corners/20260921-172304-65f5fb4/mos_ff_27C_1.20V_mc_samples.txt",
+            "sha256": "sha256:53e123af1527fe5ae91eacba66c227bc1a5d1d410be2ff0453877de934845419"
+          },
+          "mos_ff_27C_1.32V": {
+            "path": "sim/cmrr-mismatch/corners/20260921-172304-65f5fb4/mos_ff_27C_1.32V_mc_samples.txt",
+            "sha256": "sha256:9075f09d3b533f49ef49da6395dc33f27fdeb671cf88d7596d593ccc2c667607"
+          },
+          "mos_ff_125C_1.08V": {
+            "path": "sim/cmrr-mismatch/corners/20260921-172304-65f5fb4/mos_ff_125C_1.08V_mc_samples.txt",
+            "sha256": "sha256:861eccbf274f8e2470144f0ca15a93648d01c4419a0da61248e6e64200b33c90"
+          },
+          "mos_ff_125C_1.20V": {
+            "path": "sim/cmrr-mismatch/corners/20260921-172304-65f5fb4/mos_ff_125C_1.20V_mc_samples.txt",
+            "sha256": "sha256:72f7b2af823f818a05029b91f0390ee3eace40b1ce115f3c7db629e0b4c49a7b"
+          },
+          "mos_ff_125C_1.32V": {
+            "path": "sim/cmrr-mismatch/corners/20260921-172304-65f5fb4/mos_ff_125C_1.32V_mc_samples.txt",
+            "sha256": "sha256:2421efc68dc870d377ea56dab0099f2d4eaf01f6fb9a6943c7a7e22821b91346"
+          },
+          "mos_sf_-40C_1.08V": {
+            "path": "sim/cmrr-mismatch/corners/20260921-172304-65f5fb4/mos_sf_-40C_1.08V_mc_samples.txt",
+            "sha256": "sha256:9d33680d172aaf3b709addb18c727386425b3d3aabdd0fc3d8d926112e0eb78c"
+          },
+          "mos_sf_-40C_1.20V": {
+            "path": "sim/cmrr-mismatch/corners/20260921-172304-65f5fb4/mos_sf_-40C_1.20V_mc_samples.txt",
+            "sha256": "sha256:a3ff329e6bbbb3e76fd00f0b550377a1c480248d6d0c8e4e041f0904680aa990"
+          },
+          "mos_sf_-40C_1.32V": {
+            "path": "sim/cmrr-mismatch/corners/20260921-172304-65f5fb4/mos_sf_-40C_1.32V_mc_samples.txt",
+            "sha256": "sha256:e01103446242fbed6b96043b59a046203de5f603ec87c86b0c2c0291228a3232"
+          },
+          "mos_sf_27C_1.08V": {
+            "path": "sim/cmrr-mismatch/corners/20260921-172304-65f5fb4/mos_sf_27C_1.08V_mc_samples.txt",
+            "sha256": "sha256:0cb367b342e9a115b79d458fc95fbc989d419ca899712d496a520eb27ebc3cb0"
+          },
+          "mos_sf_27C_1.20V": {
+            "path": "sim/cmrr-mismatch/corners/20260921-172304-65f5fb4/mos_sf_27C_1.20V_mc_samples.txt",
+            "sha256": "sha256:0367090694d5179eca5af0ba67fd9111b12329a906eecdc88c4094f933a49163"
+          },
+          "mos_sf_27C_1.32V": {
+            "path": "sim/cmrr-mismatch/corners/20260921-172304-65f5fb4/mos_sf_27C_1.32V_mc_samples.txt",
+            "sha256": "sha256:4a3e9e58c939ce04c72cf0f4935bbdce5d9fdbbe21dff745af86ff3e01dce178"
+          },
+          "mos_sf_125C_1.08V": {
+            "path": "sim/cmrr-mismatch/corners/20260921-172304-65f5fb4/mos_sf_125C_1.08V_mc_samples.txt",
+            "sha256": "sha256:b18c593b493617ce87c1781d39cdc34cb51aa0ebfc9321caa1725beab98604a1"
+          },
+          "mos_sf_125C_1.20V": {
+            "path": "sim/cmrr-mismatch/corners/20260921-172304-65f5fb4/mos_sf_125C_1.20V_mc_samples.txt",
+            "sha256": "sha256:37a3ece5cef51eebb072dc7122ae85251e7e53cb0c835e956a6c8eae96fdac65"
+          },
+          "mos_sf_125C_1.32V": {
+            "path": "sim/cmrr-mismatch/corners/20260921-172304-65f5fb4/mos_sf_125C_1.32V_mc_samples.txt",
+            "sha256": "sha256:81e9014ad31d3349b78bd65585f15efa6c1477e11fc51bca0c89ef9f39379949"
+          },
+          "mos_fs_-40C_1.08V": {
+            "path": "sim/cmrr-mismatch/corners/20260921-172304-65f5fb4/mos_fs_-40C_1.08V_mc_samples.txt",
+            "sha256": "sha256:d6abef1170c7dbfc4831de491f9a09bb538faaa04481a973ece97864f2753d80"
+          },
+          "mos_fs_-40C_1.20V": {
+            "path": "sim/cmrr-mismatch/corners/20260921-172304-65f5fb4/mos_fs_-40C_1.20V_mc_samples.txt",
+            "sha256": "sha256:6b64b1b344feeb9552467b814f27e1328967ca80f71ab7982e657a646f658aaa"
+          },
+          "mos_fs_-40C_1.32V": {
+            "path": "sim/cmrr-mismatch/corners/20260921-172304-65f5fb4/mos_fs_-40C_1.32V_mc_samples.txt",
+            "sha256": "sha256:d79a4fa1b0477091e1baeeda9983d237ddea4a4915c4e6819f029fb177a78f01"
+          },
+          "mos_fs_27C_1.08V": {
+            "path": "sim/cmrr-mismatch/corners/20260921-172304-65f5fb4/mos_fs_27C_1.08V_mc_samples.txt",
+            "sha256": "sha256:a643a37516b6348be5be228e5092798115aa52647409b45e7961f348a93b5a8f"
+          },
+          "mos_fs_27C_1.20V": {
+            "path": "sim/cmrr-mismatch/corners/20260921-172304-65f5fb4/mos_fs_27C_1.20V_mc_samples.txt",
+            "sha256": "sha256:ea6c72200c54aba54bee9a71528dae945d583770cc99424947aa89090f3c85a1"
+          },
+          "mos_fs_27C_1.32V": {
+            "path": "sim/cmrr-mismatch/corners/20260921-172304-65f5fb4/mos_fs_27C_1.32V_mc_samples.txt",
+            "sha256": "sha256:4725e6a3e64dc83fe4fb3105d10768248889c02e4d01c42208c83a5d681b0899"
+          },
+          "mos_fs_125C_1.08V": {
+            "path": "sim/cmrr-mismatch/corners/20260921-172304-65f5fb4/mos_fs_125C_1.08V_mc_samples.txt",
+            "sha256": "sha256:729d10b6d455ccd34029bb4d329f06748fb7d5a70b14b75e7ca9026decc84414"
+          },
+          "mos_fs_125C_1.20V": {
+            "path": "sim/cmrr-mismatch/corners/20260921-172304-65f5fb4/mos_fs_125C_1.20V_mc_samples.txt",
+            "sha256": "sha256:da0792cedd666c4adff2f593ff175ca6f5ea700492697fa9eef8833ecaabda15"
+          },
+          "mos_fs_125C_1.32V": {
+            "path": "sim/cmrr-mismatch/corners/20260921-172304-65f5fb4/mos_fs_125C_1.32V_mc_samples.txt",
+            "sha256": "sha256:d5b2f93e3e2cdafecadead336660d5139156b3c215a03066ff5fd40c6226c607"
+          }
+        }
+      },
+      "valid_when": [
+        [
+          "mc_n_ok",
+          ">=",
+          "300"
+        ],
+        [
+          "mc_n_excluded",
+          "==",
+          "0"
+        ],
+        [
+          "op_fail",
+          "==",
+          "0"
+        ],
+        [
+          "plateau_fail",
+          "==",
+          "0"
+        ]
+      ],
+      "definition_checks": [
+        "cmrr_linear_3sigma",
+        "cmrr_mc_statistics"
+      ]
+    },
+    "input-cmr": {
+      "csv": "sim/input-cmr/records/20260921-174405-65f5fb4.csv",
+      "csv_sha256": "sha256:d625dc59a5c54bf683291eb4a05825fd6efd637450c44fe681635a363ab9b7b0",
+      "md": "sim/input-cmr/records/20260921-174405-65f5fb4.md",
+      "md_sha256": "sha256:f1643ab3ff4cdf37db5bdaf2df5d208023056300c0169ac9a47bd75af2a3dcdb",
+      "netlist_snapshot": "sim/input-cmr/netlist-snapshots/20260921-174405-65f5fb4/opamp_core.spice",
+      "grid": "pvt45",
+      "valid_when": [
+        [
+          "op_pass",
+          "==",
+          "1"
+        ],
+        [
+          "hi_converged",
+          "==",
+          "1"
+        ]
+      ]
+    },
+    "output-swing": {
+      "swing_two_pass": {
+        "files": {
+          "mos_tt_-40C_1.08V": {
+            "coarse": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_tt_-40C_1.08V_coarse.json",
+              "sha256": "sha256:f3fae41de9ce6089c8c77cf4e345c8401fb4af6444fc588e791783c919cc9fd0"
+            },
+            "fine": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_tt_-40C_1.08V_fine.json",
+              "sha256": "sha256:38ed392f2541e9fd1e6504e102aa69ef0ec3a0a6bdf0daaaf6ea71275fbfea6b"
+            }
+          },
+          "mos_tt_-40C_1.20V": {
+            "coarse": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_tt_-40C_1.20V_coarse.json",
+              "sha256": "sha256:0fb0065e092bfe6985fe90631f29089fd8b47231a2f12e9f5373d96ba41adfab"
+            },
+            "fine": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_tt_-40C_1.20V_fine.json",
+              "sha256": "sha256:f11b872f814eb5d9b84dee1579b5d3c65e9928f934ee6e6ca79a9d1cd8b9e0c3"
+            }
+          },
+          "mos_tt_-40C_1.32V": {
+            "coarse": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_tt_-40C_1.32V_coarse.json",
+              "sha256": "sha256:81101140f0229663666f5aed9171db0592e3fcac04f06988519a1bd8d4e66d7a"
+            },
+            "fine": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_tt_-40C_1.32V_fine.json",
+              "sha256": "sha256:098a26f7ac8d78f6f0f9f6929c122173c431537c9440df9763f6fdaee9f2b5f5"
+            }
+          },
+          "mos_tt_27C_1.08V": {
+            "coarse": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_tt_27C_1.08V_coarse.json",
+              "sha256": "sha256:5b551c22eeeec020d4ad3dacc137bf4cb95789418a7c30dcafbb2c4c75fc5c6a"
+            },
+            "fine": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_tt_27C_1.08V_fine.json",
+              "sha256": "sha256:00c719162bb56529128f1c72bbeb947761bcaa6f23b4b392bad38591238120c1"
+            }
+          },
+          "mos_tt_27C_1.20V": {
+            "coarse": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_tt_27C_1.20V_coarse.json",
+              "sha256": "sha256:2681b476efd24db5c8d51d4b7e82e500c3114e563bd3e0d0baa7a37dd17d732d"
+            },
+            "fine": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_tt_27C_1.20V_fine.json",
+              "sha256": "sha256:4b6fb22d2819e1dd1b1694629763db3f0d5a057d747fcf491e2d01fe2e6f3d9c"
+            }
+          },
+          "mos_tt_27C_1.32V": {
+            "coarse": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_tt_27C_1.32V_coarse.json",
+              "sha256": "sha256:81aafbf97bc726947323b1f0f0aca893ee6b4b5755a522eb360ffe640082bc63"
+            },
+            "fine": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_tt_27C_1.32V_fine.json",
+              "sha256": "sha256:cf8e854608bece940c8aa1e2d5addb84ff0584ea32974602f4fabd6e8d36f51d"
+            }
+          },
+          "mos_tt_125C_1.08V": {
+            "coarse": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_tt_125C_1.08V_coarse.json",
+              "sha256": "sha256:9a9a38d1ed97025de6cb5aaa410de11c6a45cb92642917355be564d3f4da75c6"
+            },
+            "fine": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_tt_125C_1.08V_fine.json",
+              "sha256": "sha256:de57ece423ab50fb032ce6d5d45f60c86d06e5171ed35782b4237d6a8589bc63"
+            }
+          },
+          "mos_tt_125C_1.20V": {
+            "coarse": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_tt_125C_1.20V_coarse.json",
+              "sha256": "sha256:264217c4a27adc3d379c3a30e5ef76a43c1bb7c8c4ece70a9c974c2c11d839a5"
+            },
+            "fine": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_tt_125C_1.20V_fine.json",
+              "sha256": "sha256:5aa9cd7923bfec687f8f5cf113c4f96bc26dc4f521ebbaf53c19fae3619294bd"
+            }
+          },
+          "mos_tt_125C_1.32V": {
+            "coarse": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_tt_125C_1.32V_coarse.json",
+              "sha256": "sha256:99ee3b9b867cd2844f7f6904e55b63f2a17d533073e2ffd5b5463f014d277bd1"
+            },
+            "fine": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_tt_125C_1.32V_fine.json",
+              "sha256": "sha256:0de04169841e8287ae6acc2810c431ca9b04722560ff9cb246dd635923e90bf4"
+            }
+          },
+          "mos_ss_-40C_1.08V": {
+            "coarse": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_ss_-40C_1.08V_coarse.json",
+              "sha256": "sha256:86233dbb82b737659121f82692893d11c569624a7bb14c385010466b73eace9c"
+            },
+            "fine": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_ss_-40C_1.08V_fine.json",
+              "sha256": "sha256:1088a195355c367f35f2d1673f73c455e8e161a4e77ae063a6de691108ce65c9"
+            }
+          },
+          "mos_ss_-40C_1.20V": {
+            "coarse": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_ss_-40C_1.20V_coarse.json",
+              "sha256": "sha256:c0c0c5ade57cf94f6275f429de479baa64ceace9daaee6d1550370d324e36301"
+            },
+            "fine": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_ss_-40C_1.20V_fine.json",
+              "sha256": "sha256:8e7b5ba89f3e712428be1d3bb1fe7f2a3ba30ae2b0f07bcad6a2fe8ca645b2be"
+            }
+          },
+          "mos_ss_-40C_1.32V": {
+            "coarse": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_ss_-40C_1.32V_coarse.json",
+              "sha256": "sha256:072ac08861220c927554de4be05035071aef0282a8bc5a38c1d532c5db90f60a"
+            },
+            "fine": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_ss_-40C_1.32V_fine.json",
+              "sha256": "sha256:13b940df71ab3f999d0f96e19991647b0d3b7f3775e4952a88da24727bd316ec"
+            }
+          },
+          "mos_ss_27C_1.08V": {
+            "coarse": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_ss_27C_1.08V_coarse.json",
+              "sha256": "sha256:fe19f90c9640be06a1b40ff43be4fd78284cde797d507895ecf70df20ef8e016"
+            },
+            "fine": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_ss_27C_1.08V_fine.json",
+              "sha256": "sha256:cb77123fc3f78073631d5a4e2b63c748683d8875027a985d617c909f7b16415d"
+            }
+          },
+          "mos_ss_27C_1.20V": {
+            "coarse": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_ss_27C_1.20V_coarse.json",
+              "sha256": "sha256:56db70deeb4af7dc35128946c4a53ada12578f0eb77853b08da473a69cca7780"
+            },
+            "fine": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_ss_27C_1.20V_fine.json",
+              "sha256": "sha256:9dc484256500d64ff267d1c75127ae096b08798a7d8a9e3a22c824ca76283dc2"
+            }
+          },
+          "mos_ss_27C_1.32V": {
+            "coarse": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_ss_27C_1.32V_coarse.json",
+              "sha256": "sha256:d14ac834e07fca87ae1ba67ad44313615d4dfc9cb6ddc2ea9cb25d95168464b0"
+            },
+            "fine": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_ss_27C_1.32V_fine.json",
+              "sha256": "sha256:8fbcaf4976319c5ca1c24ee4182fac50d61715e11a1e18e0ebf8b6c0dac9e14d"
+            }
+          },
+          "mos_ss_125C_1.08V": {
+            "coarse": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_ss_125C_1.08V_coarse.json",
+              "sha256": "sha256:a91db237964b5b7b6b6365d8d9d190d8a1f8304f3b919f063a0ef4120f99173f"
+            },
+            "fine": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_ss_125C_1.08V_fine.json",
+              "sha256": "sha256:6cf7cd8fddca6fd169674e1f9a2b8586044159dea5cecffd8ef4c9c95d477c5f"
+            }
+          },
+          "mos_ss_125C_1.20V": {
+            "coarse": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_ss_125C_1.20V_coarse.json",
+              "sha256": "sha256:9b930cadde1665b35c030baf527ef60eaa76b51c09f5d91a7b9d87ba72b6da6b"
+            },
+            "fine": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_ss_125C_1.20V_fine.json",
+              "sha256": "sha256:6669744a517f6c67dff02efd50915ad58ffd6ec2a79f39f39e09a02d49b0ab35"
+            }
+          },
+          "mos_ss_125C_1.32V": {
+            "coarse": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_ss_125C_1.32V_coarse.json",
+              "sha256": "sha256:9c4249d7fab2698960c3b4ebc4119a7dfc19e32b4fabd0516864cd9a6e4555b3"
+            },
+            "fine": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_ss_125C_1.32V_fine.json",
+              "sha256": "sha256:c18fbba72a712f50fc13dbaab4d1171fd297c29d1f10619899b8b94b3cd62cea"
+            }
+          },
+          "mos_ff_-40C_1.08V": {
+            "coarse": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_ff_-40C_1.08V_coarse.json",
+              "sha256": "sha256:79160fde84e61a394e67fa1f5342647b5c80e18f61838f124e201d276f03851d"
+            },
+            "fine": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_ff_-40C_1.08V_fine.json",
+              "sha256": "sha256:08b3daa9356fe39be584c4ddda562b2fbb2e72c9300891fec4ad26083125ad98"
+            }
+          },
+          "mos_ff_-40C_1.20V": {
+            "coarse": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_ff_-40C_1.20V_coarse.json",
+              "sha256": "sha256:b09907cfab23cc00be66138d03163c9093a2bc021abfe48aa01f3a46821e2f7a"
+            },
+            "fine": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_ff_-40C_1.20V_fine.json",
+              "sha256": "sha256:a45879ceeb24d9af22f5224621f95fa01e5f45e8ae787d416706b04a8d58825b"
+            }
+          },
+          "mos_ff_-40C_1.32V": {
+            "coarse": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_ff_-40C_1.32V_coarse.json",
+              "sha256": "sha256:cd20a89fb5fff58c40fbef7b6f50fa719c810a23bb9ec08fc21d3374523ff182"
+            },
+            "fine": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_ff_-40C_1.32V_fine.json",
+              "sha256": "sha256:30a4887ae3a16c824bcce73826091a1ff5b5e97bed61278b6b95929908df55e5"
+            }
+          },
+          "mos_ff_27C_1.08V": {
+            "coarse": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_ff_27C_1.08V_coarse.json",
+              "sha256": "sha256:8d44c6400933d4f4c2e6f701863f46ad60246650985d1659704dab3eba6367a5"
+            },
+            "fine": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_ff_27C_1.08V_fine.json",
+              "sha256": "sha256:1154f6de23a6d1530aaf435ae7163c2fb6c762dc1f762e753e9851fd6c9ed87a"
+            }
+          },
+          "mos_ff_27C_1.20V": {
+            "coarse": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_ff_27C_1.20V_coarse.json",
+              "sha256": "sha256:9ba3ba971c5628e61460d761b0627c8699ad7bd2758542e488ac105ba7cab0fd"
+            },
+            "fine": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_ff_27C_1.20V_fine.json",
+              "sha256": "sha256:21811c8a500d69633ef2fe232e4f7bfc2d08b8823ee204df5d7495db042698ea"
+            }
+          },
+          "mos_ff_27C_1.32V": {
+            "coarse": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_ff_27C_1.32V_coarse.json",
+              "sha256": "sha256:75e71a5591ee02ef9e249e877949b433be27b05da1178bdbb7e642d30cc23788"
+            },
+            "fine": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_ff_27C_1.32V_fine.json",
+              "sha256": "sha256:65a2212e8f00941ab2b69c34d348cbf504280fd193f70f4049403e6e01d34552"
+            }
+          },
+          "mos_ff_125C_1.08V": {
+            "coarse": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_ff_125C_1.08V_coarse.json",
+              "sha256": "sha256:feb4e5c47b191943d3b9789e5162dfb070d2b019fdb6353e82736400a6dfd9ba"
+            },
+            "fine": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_ff_125C_1.08V_fine.json",
+              "sha256": "sha256:8298731d69f23808de302a026bec67b522a7bf2ab2cf82fc5635508146ba4808"
+            }
+          },
+          "mos_ff_125C_1.20V": {
+            "coarse": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_ff_125C_1.20V_coarse.json",
+              "sha256": "sha256:19ad67c835269acde014b0e380c29cc595cabed2eb378cfd0c80b051556df5c2"
+            },
+            "fine": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_ff_125C_1.20V_fine.json",
+              "sha256": "sha256:aacc5fa595c698a3f146faa802cc1da5d563aca22f53183f0dbc5bd4d1eae537"
+            }
+          },
+          "mos_ff_125C_1.32V": {
+            "coarse": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_ff_125C_1.32V_coarse.json",
+              "sha256": "sha256:cf7cf24f208398c99ce5aa66ceeeb3bc83b0799b8623bdc1171dd20acd48f813"
+            },
+            "fine": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_ff_125C_1.32V_fine.json",
+              "sha256": "sha256:bdbec29ad12f99993b3727f963fedbce2916380a9d08b408c752125d185a3fa4"
+            }
+          },
+          "mos_sf_-40C_1.08V": {
+            "coarse": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_sf_-40C_1.08V_coarse.json",
+              "sha256": "sha256:c6afaffd193e2c4a9e8570ae272ebbcbe4dc947c8fc19bf7a89a5754d806a743"
+            },
+            "fine": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_sf_-40C_1.08V_fine.json",
+              "sha256": "sha256:dfb8de5efcaa4c0bd3fe56fbff00fdef674466bfe2e321c0169cc2cfbb3bf095"
+            }
+          },
+          "mos_sf_-40C_1.20V": {
+            "coarse": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_sf_-40C_1.20V_coarse.json",
+              "sha256": "sha256:f12536e37ec7152f5cd306babede11366cc2993492a5ef389678fe331617c7f4"
+            },
+            "fine": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_sf_-40C_1.20V_fine.json",
+              "sha256": "sha256:79de8a9a715c961361ecce4418a422d2eb8088df6ed078780ed6ab49218fb025"
+            }
+          },
+          "mos_sf_-40C_1.32V": {
+            "coarse": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_sf_-40C_1.32V_coarse.json",
+              "sha256": "sha256:5e5d0c50ff4d4d9ef631719ded8f590d439022503c22ef24da42a1e3c53b758b"
+            },
+            "fine": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_sf_-40C_1.32V_fine.json",
+              "sha256": "sha256:90e2d5a7bdb14c685e815376fed787141c5658ef59a8c0adb24abbb72b768b57"
+            }
+          },
+          "mos_sf_27C_1.08V": {
+            "coarse": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_sf_27C_1.08V_coarse.json",
+              "sha256": "sha256:2251af19828d0ac942844a63a0020e1642c0ea99d2f50b46de971cb8e8c8e3b8"
+            },
+            "fine": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_sf_27C_1.08V_fine.json",
+              "sha256": "sha256:cc469a41106d9b58c140fee52dc247f07de56d731f0e7db041e10ac34b7635df"
+            }
+          },
+          "mos_sf_27C_1.20V": {
+            "coarse": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_sf_27C_1.20V_coarse.json",
+              "sha256": "sha256:f68cb11ae6c0093650c75850c5c95d72eca18d04ce63920338f093f59ed488b9"
+            },
+            "fine": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_sf_27C_1.20V_fine.json",
+              "sha256": "sha256:eb97ac7f89e5b95dd2eb203e6c86d4b1cf951c9587cc4cb13955c12b5ae23adf"
+            }
+          },
+          "mos_sf_27C_1.32V": {
+            "coarse": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_sf_27C_1.32V_coarse.json",
+              "sha256": "sha256:b97df203aacad7e0d486c749171de18febc13f9f45fbf5ce6b8725348ddd9c52"
+            },
+            "fine": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_sf_27C_1.32V_fine.json",
+              "sha256": "sha256:8a0875b90a4e5f692606575d0fe06bfa5e70d70936bc428bb9a94dbbe8628360"
+            }
+          },
+          "mos_sf_125C_1.08V": {
+            "coarse": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_sf_125C_1.08V_coarse.json",
+              "sha256": "sha256:101cc8b4be45e4b3f8b0ad69097ec00ed086f06d23256f165796822e98db704b"
+            },
+            "fine": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_sf_125C_1.08V_fine.json",
+              "sha256": "sha256:9578424446be6c2e300a1128e51084ced907ee2636fbde2e197f6f4cbf003826"
+            }
+          },
+          "mos_sf_125C_1.20V": {
+            "coarse": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_sf_125C_1.20V_coarse.json",
+              "sha256": "sha256:20324ddc19ec249167c330e4424c026b1df2c74eb4fc08a055d93497b2601f16"
+            },
+            "fine": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_sf_125C_1.20V_fine.json",
+              "sha256": "sha256:9a1a2ad699b2647f19f32b1652fddfff184fea8bb70eff68c8b3fbda09295326"
+            }
+          },
+          "mos_sf_125C_1.32V": {
+            "coarse": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_sf_125C_1.32V_coarse.json",
+              "sha256": "sha256:f6eda2e3a26cc6b409521ded6d008f78426b3dde1b38941c6467514b2d4ae7bb"
+            },
+            "fine": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_sf_125C_1.32V_fine.json",
+              "sha256": "sha256:3995fd050d8e3a8b794c80168794cced4e9a17c95c3a0265cb549dd2adf5e046"
+            }
+          },
+          "mos_fs_-40C_1.08V": {
+            "coarse": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_fs_-40C_1.08V_coarse.json",
+              "sha256": "sha256:ead1641fcb0850a01afd21f56ce3196bfb47dd7e6b0a0443f5c96c1399cab5cc"
+            },
+            "fine": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_fs_-40C_1.08V_fine.json",
+              "sha256": "sha256:c0bb1827c1546d6fbb8c5328abf40946225667e8448397a8db59af62f0f17567"
+            }
+          },
+          "mos_fs_-40C_1.20V": {
+            "coarse": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_fs_-40C_1.20V_coarse.json",
+              "sha256": "sha256:7580397e6e1ab3ffddfe7ff245eecf89ac8022ddfe33eea7e8aeb39dc6d8001f"
+            },
+            "fine": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_fs_-40C_1.20V_fine.json",
+              "sha256": "sha256:c3b4a5479d3e0807ed77b803bd8df14b191b1899da8400b0598a7cf4d216f5aa"
+            }
+          },
+          "mos_fs_-40C_1.32V": {
+            "coarse": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_fs_-40C_1.32V_coarse.json",
+              "sha256": "sha256:fb4af7e4cad4ff2111872ac69bcb45b5c3db16ba417080b0243b28535f68f84f"
+            },
+            "fine": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_fs_-40C_1.32V_fine.json",
+              "sha256": "sha256:80c6e2e475328dd224b5ebfd2d82f5cdb99285ab61a24dedf2b523ce6c4a2284"
+            }
+          },
+          "mos_fs_27C_1.08V": {
+            "coarse": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_fs_27C_1.08V_coarse.json",
+              "sha256": "sha256:b2026b45c243bff01ff736851060fff48d84e2e0434d44b2dc7f437c09965956"
+            },
+            "fine": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_fs_27C_1.08V_fine.json",
+              "sha256": "sha256:8e6b4ee1a1471294aff65b5ae5efce9d5b00aa1f731f8c18bf3e758790d468fd"
+            }
+          },
+          "mos_fs_27C_1.20V": {
+            "coarse": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_fs_27C_1.20V_coarse.json",
+              "sha256": "sha256:e80a0a4e91294438e8cb84b97dab943d8057aa91d146f9b41a78eae013ec84b7"
+            },
+            "fine": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_fs_27C_1.20V_fine.json",
+              "sha256": "sha256:e436097e9d363dd424720d9bc8d05864bde7ef0ab93949458ea152685e0fa7e3"
+            }
+          },
+          "mos_fs_27C_1.32V": {
+            "coarse": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_fs_27C_1.32V_coarse.json",
+              "sha256": "sha256:8d4786d29ea680c36ba1ba4f649159c9914e61bf82cfc80174c81be9292e321e"
+            },
+            "fine": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_fs_27C_1.32V_fine.json",
+              "sha256": "sha256:59551799123a18320cfe8e1cf5958e8e4e10e2336976b2c3889b7ea0f02312e3"
+            }
+          },
+          "mos_fs_125C_1.08V": {
+            "coarse": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_fs_125C_1.08V_coarse.json",
+              "sha256": "sha256:fcb405ae9353695531bebcb92a02d7556df1895c017841bbdaa3d230c49b313d"
+            },
+            "fine": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_fs_125C_1.08V_fine.json",
+              "sha256": "sha256:e1d87d83ebf8f4214ab3746f37069ae0b9c0400c62ee7adb4e375ed04ec28944"
+            }
+          },
+          "mos_fs_125C_1.20V": {
+            "coarse": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_fs_125C_1.20V_coarse.json",
+              "sha256": "sha256:d50af1ca2a3ef0d83c07d216d80c1a473a3425deba16483faebfcf786c155d4a"
+            },
+            "fine": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_fs_125C_1.20V_fine.json",
+              "sha256": "sha256:e2292a0a660193eab552811e845296aef2d5df15d892fbd5713c148d4bdbdb28"
+            }
+          },
+          "mos_fs_125C_1.32V": {
+            "coarse": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_fs_125C_1.32V_coarse.json",
+              "sha256": "sha256:53e768b053e5b5b75e04ae9cf847c7fafe3f538cc8fe2184f08ae8802d14885a"
+            },
+            "fine": {
+              "path": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/mos_fs_125C_1.32V_fine.json",
+              "sha256": "sha256:31afd98021252e957f4ca388503b46e3419d74547291440c52bd5ddbfc9bc613"
+            }
+          }
+        }
+      },
+      "csv": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/summary.csv",
+      "csv_sha256": "sha256:975ff6ec3683862daf21865cbae4b4c844b241dca43a6a9da13403e4b1315b12",
+      "md": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/record.md",
+      "md_sha256": "sha256:fbad63140d37c0aa639b54debf9da6fd91636a1a7d23d1c029a021a593fa7b3f",
+      "netlist_snapshot": "sim/.evidence-scratch/swing-20261215-040930-d9aead65/design/netlist/opamp_core.spice",
+      "grid": "pvt45",
+      "valid_when": [
+        [
+          "op_pass",
+          "==",
+          "1"
+        ]
+      ],
+      "definition_checks": [
+        "swing_raw_audit"
+      ]
+    }
+  },
+  "rows": [
+    {
+      "id": "dc_gain",
+      "spec_row": "Open-loop DC gain",
+      "class": "ratified",
+      "decision_record": "spec/decision-records/0002-target-spec-ratification.md",
+      "tag": "DR-2",
+      "inventory_label": "Open-loop DC gain",
+      "spec_check": {
+        "row_prefix": "| Open-loop DC gain |",
+        "text": "Ratified bound \u2265 37.8 dB worst-case [DR-2]"
+      },
+      "record": "open-loop-ac",
+      "column": "av0_db",
+      "unit": "dB",
+      "scale": "1",
+      "extremum": "min",
+      "bound": {
+        "op": ">=",
+        "value": "37.8"
+      },
+      "load_condition": {
+        "cl": "2 pF",
+        "applicability": "applies",
+        "note": "no resistive load"
+      },
+      "conditions": "open-loop AC, Vcm = VDD/2; Av0 read at the low-frequency shelf"
+    },
+    {
+      "id": "gbw",
+      "spec_row": "GBW (into stated CL = 2 pF)",
+      "class": "ratified",
+      "decision_record": "spec/decision-records/0002-target-spec-ratification.md",
+      "tag": "DR-2",
+      "inventory_label": "GBW (CL = 2 pF)",
+      "spec_check": {
+        "row_prefix": "| GBW (into stated CL",
+        "text": "Ratified bound \u2265 4.74 MHz worst-case [DR-2]"
+      },
+      "record": "open-loop-ac",
+      "column": "gbw_hz",
+      "unit": "MHz",
+      "scale": "1e-6",
+      "extremum": "min",
+      "bound": {
+        "op": ">=",
+        "value": "4.74"
+      },
+      "load_condition": {
+        "cl": "2 pF",
+        "applicability": "applies",
+        "note": "no resistive load"
+      },
+      "conditions": "open-loop AC, Vcm = VDD/2; unity-gain crossing of the open-loop response"
+    },
+    {
+      "id": "phase_margin",
+      "spec_row": "Phase margin (at GBW, same CL)",
+      "class": "ratified",
+      "decision_record": "spec/decision-records/0002-target-spec-ratification.md",
+      "tag": "DR-2",
+      "inventory_label": "Phase margin",
+      "spec_check": {
+        "row_prefix": "| Phase margin",
+        "text": "Ratified bound \u2265 60\u00b0 [DR-2]"
+      },
+      "record": "open-loop-ac",
+      "column": "pm_deg",
+      "unit": "deg",
+      "scale": "1",
+      "extremum": "min",
+      "bound": {
+        "op": ">=",
+        "value": "60"
+      },
+      "load_condition": {
+        "cl": "2 pF",
+        "applicability": "applies",
+        "note": "no resistive load"
+      },
+      "conditions": "open-loop AC, Vcm = VDD/2; phase margin at the GBW crossing"
+    },
+    {
+      "id": "slew_rate",
+      "spec_row": "Slew rate (into stated CL = 2 pF)",
+      "class": "ratified",
+      "decision_record": "spec/decision-records/0002-target-spec-ratification.md",
+      "tag": "DR-2",
+      "inventory_label": "Slew rate (CL = 2 pF)",
+      "spec_check": {
+        "row_prefix": "| Slew rate",
+        "text": "Ratified bound \u2265 7.51 V/\u00b5s worst-case [DR-2]"
+      },
+      "record": "slew-rate",
+      "column": "sr_worst_v_per_us",
+      "unit": "V/\u00b5s",
+      "scale": "1",
+      "extremum": "min",
+      "bound": {
+        "op": ">=",
+        "value": "7.51"
+      },
+      "load_condition": {
+        "cl": "2 pF",
+        "applicability": "applies",
+        "note": "no resistive load"
+      },
+      "conditions": "large-signal step, input common mode Vcm = VDD/2, \u00b10.3 V-per-input antiphase drive, measured in the VDD/2 \u00b1 0.15 V window; worse of the rising and falling edge per point",
+      "context": [
+        {
+          "label": "rising edge alone, worst",
+          "column": "sr_rise_v_per_us",
+          "extremum": "min",
+          "unit": "V/\u00b5s",
+          "scale": "1"
+        },
+        {
+          "label": "falling edge alone, worst",
+          "column": "sr_fall_v_per_us",
+          "extremum": "min",
+          "unit": "V/\u00b5s",
+          "scale": "1"
+        }
+      ]
+    },
+    {
+      "id": "input_noise",
+      "spec_row": "Input-referred noise (100 Hz \u2013 1 MHz integrated)",
+      "class": "ratified",
+      "decision_record": "spec/decision-records/0002-target-spec-ratification.md",
+      "tag": "DR-2",
+      "inventory_label": "Input-referred noise",
+      "spec_check": {
+        "row_prefix": "| Input-referred noise",
+        "text": "Ratified bound \u2264 108.9 \u00b5Vrms worst-case [DR-2]"
+      },
+      "record": "input-noise",
+      "column": "vni_int_vrms",
+      "unit": "\u00b5Vrms",
+      "scale": "1e6",
+      "extremum": "max",
+      "bound": {
+        "op": "<=",
+        "value": "108.9"
+      },
+      "load_condition": {
+        "cl": "2 pF",
+        "applicability": "applies",
+        "note": "no resistive load"
+      },
+      "conditions": "unity-gain closed-loop .noise analysis, integrated over 100 Hz \u2013 1 MHz (the band is part of the number); nominal devices, ideal ibias contributes no noise",
+      "context": [
+        {
+          "label": "spot density @ 100 Hz, worst",
+          "column": "vni_100hz_v_rthz",
+          "extremum": "max",
+          "unit": "\u00b5V/\u221aHz",
+          "scale": "1e6"
+        },
+        {
+          "label": "spot density @ 1 kHz, worst",
+          "column": "vni_1khz_v_rthz",
+          "extremum": "max",
+          "unit": "nV/\u221aHz",
+          "scale": "1e9"
+        },
+        {
+          "label": "spot density @ 1 MHz, worst",
+          "column": "vni_1mhz_v_rthz",
+          "extremum": "max",
+          "unit": "nV/\u221aHz",
+          "scale": "1e9"
+        }
+      ]
+    },
+    {
+      "id": "offset_systematic",
+      "spec_row": "Input-referred offset \u2014 systematic (deterministic, corner-only)",
+      "class": "ratified",
+      "decision_record": "spec/decision-records/0002-target-spec-ratification.md",
+      "tag": "DR-2",
+      "inventory_label": "Input offset (systematic)",
+      "spec_check": {
+        "row_prefix": "| Input-referred offset |",
+        "text": "Systematic (deterministic, corner-only): ratified bound +21.9 mV worst-case [DR-2]"
+      },
+      "record": "input-offset",
+      "column": "vos_null_v",
+      "unit": "mV",
+      "scale": "1e3",
+      "extremum": "absmax",
+      "bound": {
+        "op": "<=",
+        "value": "21.9"
+      },
+      "load_condition": {
+        "cl": "2 pF",
+        "applicability": "dc_ignored",
+        "note": "no resistive load"
+      },
+      "conditions": "DC, Vcm = VDD/2, perfectly matched (nominal) devices; magnitude of the null-method offset, cross-checked per point by a closed-loop method (xcheck_pass)",
+      "context": [
+        {
+          "label": "largest disagreement between the two methods",
+          "column": "vos_method_delta_v",
+          "extremum": "absmax",
+          "unit": "mV",
+          "scale": "1e3"
+        }
+      ]
+    },
+    {
+      "id": "cmrr_mismatch",
+      "spec_row": "CMRR \u2014 mismatch-inclusive (+3\u03c3 of Acm, linear domain)",
+      "class": "ratified",
+      "decision_record": "spec/decision-records/0004-cmrr-mismatch-inclusive-ratification.md",
+      "tag": "DR-4",
+      "inventory_label": "CMRR (mismatch-inclusive)",
+      "spec_check": {
+        "row_prefix": "| CMRR |",
+        "text": "Ratified bound \u2265 26.68 dB worst-case \u2014 mismatch-inclusive CMRR, the +3\u03c3-of-Acm figure [DR-4]"
+      },
+      "record": "cmrr-mismatch",
+      "column": "cmrr_3sigma_db",
+      "unit": "dB",
+      "scale": "1",
+      "extremum": "min",
+      "bound": {
+        "op": ">=",
+        "value": "26.68"
+      },
+      "load_condition": {
+        "cl": "2 pF",
+        "applicability": "applies",
+        "note": "no resistive load"
+      },
+      "conditions": "per point: joined open-loop Av0 minus the +3\u03c3 point of the 300-draw common-mode-gain distribution, mean + 3\u03c3 taken in the LINEAR domain (DR-0004); SG13G2 per-corner mismatch decks + process corners; DC shelf",
+      "context": [
+        {
+          "label": "worst single drawn sample (dB-domain minimum, not the ratified statistic)",
+          "column": "cmrr_db_min",
+          "extremum": "min",
+          "unit": "dB",
+          "scale": "1"
+        },
+        {
+          "label": "worst +3\u03c3 figure at 1 kHz",
+          "column": "cmrr_1khz_3sigma_db",
+          "extremum": "min",
+          "unit": "dB",
+          "scale": "1"
+        }
+      ]
+    },
+    {
+      "id": "cmrr_systematic",
+      "spec_row": "CMRR \u2014 systematic nominal-device floor (superseded by DR-4, context)",
+      "class": "superseded",
+      "decision_record": "spec/decision-records/0002-target-spec-ratification.md",
+      "tag": "DR-2, superseded by DR-4",
+      "inventory_label": "CMRR (systematic floor)",
+      "spec_check": {
+        "row_prefix": "| CMRR |",
+        "text": "Superseded systematic (nominal-device) floor, kept as context [DR-2]: \u2265 30.75 dB worst-case"
+      },
+      "record": "cmrr-psrr",
+      "column": "cmrr_db",
+      "unit": "dB",
+      "scale": "1",
+      "extremum": "min",
+      "bound": {
+        "op": ">=",
+        "value": "30.75"
+      },
+      "load_condition": {
+        "cl": "2 pF",
+        "applicability": "applies",
+        "note": "no resistive load"
+      },
+      "conditions": "perfectly matched devices; Av0 - Acm0 in dB from one batch deck (two DUT copies, Av0 with inn AC-grounded, in-phase common-mode gain on the other); DC shelf (10 mHz read), plateau guard 0.05 dB; Acm0 cross-checked against the harness regression control"
+    },
+    {
+      "id": "psrr",
+      "spec_row": "PSRR+ (DC shelf)",
+      "class": "ratified",
+      "decision_record": "spec/decision-records/0002-target-spec-ratification.md",
+      "tag": "DR-2",
+      "inventory_label": "PSRR (DC shelf)",
+      "spec_check": {
+        "row_prefix": "| PSRR |",
+        "text": "Ratified bound \u2265 1.87 dB worst-case (DC shelf; PSRR+) [DR-2]"
+      },
+      "record": "cmrr-psrr",
+      "column": "psrr_db",
+      "unit": "dB",
+      "scale": "1",
+      "extremum": "min",
+      "bound": {
+        "op": ">=",
+        "value": "1.87"
+      },
+      "load_condition": {
+        "cl": "2 pF",
+        "applicability": "applies",
+        "note": "no resistive load"
+      },
+      "conditions": "Av0 - Avs0 in dB from one batch deck (two DUT copies, Av0 with inn AC-grounded, VDD-to-output gain on the other; PSRR+, vss is ground), DC shelf (10 mHz read), plateau guard 0.05 dB; ideal external 10 \u00b5A ibias contributes no supply ripple. The selected November direct deck reports the DC shelf and its plateau guard. The October AC-grounded batch record 20261015-103521-0f41068 reports 1 kHz PSRR with Av0 joined from a separate open-loop run. The row uses only measurements from the selected direct deck."
+    },
+    {
+      "id": "swing_headroom_vdd",
+      "spec_row": "Output swing \u2014 headroom from VDD",
+      "class": "ratified",
+      "decision_record": "spec/decision-records/0002-target-spec-ratification.md",
+      "tag": "DR-2",
+      "inventory_label": "Output swing",
+      "spec_check": {
+        "row_prefix": "| Output swing |",
+        "text": "headroom \u2265 251 mV from VDD"
+      },
+      "record": "output-swing",
+      "column": "headroom_hi_v",
+      "unit": "mV",
+      "scale": "1e3",
+      "extremum": "min",
+      "bound": {
+        "op": ">=",
+        "value": "251"
+      },
+      "load_condition": {
+        "cl": "2 pF",
+        "applicability": "applies",
+        "note": "NO resistive load (an upper bound; a loaded-row decision is separate)"
+      },
+      "conditions": "open-loop differential DC transfer curve, \u22126 dB incremental-gain criterion"
+    },
+    {
+      "id": "swing_headroom_vss",
+      "spec_row": "Output swing \u2014 headroom from VSS",
+      "class": "ratified",
+      "decision_record": "spec/decision-records/0002-target-spec-ratification.md",
+      "tag": "DR-2",
+      "inventory_label": "Output swing",
+      "spec_check": {
+        "row_prefix": "| Output swing |",
+        "text": "\u2265 141 mV from VSS worst-case"
+      },
+      "record": "output-swing",
+      "column": "headroom_lo_v",
+      "unit": "mV",
+      "scale": "1e3",
+      "extremum": "min",
+      "bound": {
+        "op": ">=",
+        "value": "141"
+      },
+      "load_condition": {
+        "cl": "2 pF",
+        "applicability": "applies",
+        "note": "NO resistive load (an upper bound; a loaded-row decision is separate)"
+      },
+      "conditions": "open-loop differential DC transfer curve, \u22126 dB incremental-gain criterion"
+    },
+    {
+      "id": "swing_span",
+      "spec_row": "Output swing \u2014 tracking span",
+      "class": "ratified",
+      "decision_record": "spec/decision-records/0002-target-spec-ratification.md",
+      "tag": "DR-2",
+      "inventory_label": "Output swing",
+      "spec_check": {
+        "row_prefix": "| Output swing |",
+        "text": "tracking span \u2265 0.571 V worst-case [DR-2]"
+      },
+      "record": "output-swing",
+      "column": "swing_span_v",
+      "unit": "V",
+      "scale": "1",
+      "extremum": "min",
+      "bound": {
+        "op": ">=",
+        "value": "0.571"
+      },
+      "load_condition": {
+        "cl": "2 pF",
+        "applicability": "applies",
+        "note": "NO resistive load (an upper bound; a loaded-row decision is separate)"
+      },
+      "conditions": "open-loop differential DC transfer curve, \u22126 dB incremental-gain criterion"
+    },
+    {
+      "id": "quiescent_current",
+      "spec_row": "Quiescent power (total VDD current Iq)",
+      "class": "ratified",
+      "decision_record": "spec/decision-records/0002-target-spec-ratification.md",
+      "tag": "DR-2",
+      "inventory_label": "Quiescent power",
+      "spec_check": {
+        "row_prefix": "| Quiescent power |",
+        "text": "Ratified bound Iq \u2264 119.7 uA worst-case"
+      },
+      "record": "open-loop-ac",
+      "column": "iq_a",
+      "unit": "\u00b5A",
+      "scale": "1e6",
+      "extremum": "max",
+      "bound": {
+        "op": "<=",
+        "value": "119.7"
+      },
+      "load_condition": {
+        "cl": "2 pF",
+        "applicability": "dc_ignored",
+        "note": "no resistive load"
+      },
+      "conditions": "total VDD current (-i(vdd)) at the open-loop bench's DC operating point, INCLUDING the external 10 \u00b5A ibias reference (the bench's Iibias element, checked in the pinned bench body); the corrected record carries no separate signal-path-only column"
+    },
+    {
+      "id": "offset_mc_3sigma",
+      "spec_row": "Input-referred offset \u2014 mismatch-driven random 3\u03c3 (measured [P], not ratified)",
+      "class": "measured",
+      "decision_record": "spec/decision-records/0002-target-spec-ratification.md",
+      "tag": "P (DR-0002 residual (b), re-ratification pending)",
+      "inventory_label": "Input offset (3 sigma, MC)",
+      "spec_check": {
+        "row_prefix": "| Input-referred offset |",
+        "text": "Mismatch-driven random 3\u03c3 evidence now measured [P]"
+      },
+      "record": "input-offset-mc",
+      "column": "three_sigma_v",
+      "unit": "mV",
+      "scale": "1e3",
+      "extremum": "max",
+      "load_condition": {
+        "cl": "2 pF",
+        "applicability": "dc_ignored",
+        "note": "no resistive load"
+      },
+      "conditions": "device-mismatch Monte Carlo, N = 300 draws per point, campaign seed 20260921; SG13G2 <corner>_mismatch sections layered on the process corners; FIXED 1.20 V supply",
+      "context": [
+        {
+          "label": "\u03c3(Vos), smallest",
+          "column": "sigma_vos_v",
+          "extremum": "min",
+          "unit": "mV",
+          "scale": "1e3"
+        },
+        {
+          "label": "\u03c3(Vos), largest",
+          "column": "sigma_vos_v",
+          "extremum": "max",
+          "unit": "mV",
+          "scale": "1e3"
+        },
+        {
+          "label": "negative control (plain section, zero mismatch) \u03c3(Vos)",
+          "column": "sigma_vos_v",
+          "point": "mos_tt_negctrl_27C_1.20V",
+          "unit": "mV",
+          "scale": "1e3"
+        }
+      ]
+    },
+    {
+      "id": "offset_mc_total",
+      "spec_row": "Input-referred offset \u2014 worst single-PVT |systematic| + 3\u03c3 (measured [P], not ratified)",
+      "class": "measured",
+      "decision_record": "spec/decision-records/0002-target-spec-ratification.md",
+      "tag": "P (DR-0002 residual (b), re-ratification pending)",
+      "inventory_label": "Input offset (3 sigma, MC)",
+      "spec_check": {
+        "row_prefix": "| Input-referred offset |",
+        "text": "the worst-case single-PVT total, \\|systematic\\| + 3\u03c3, is **46.7 mV"
+      },
+      "record": "input-offset-mc",
+      "column": "vos_total_wc_det_plus_3sigma_v",
+      "unit": "mV",
+      "scale": "1e3",
+      "extremum": "max",
+      "load_condition": {
+        "cl": "2 pF",
+        "applicability": "dc_ignored",
+        "note": "no resistive load"
+      },
+      "conditions": "per point: |systematic offset at the same corner/temperature, 1.20 V| + 3\u03c3 of the drawn distribution; FIXED 1.20 V supply"
+    },
+    {
+      "id": "icmr_span",
+      "spec_row": "Input common-mode range \u2014 span (measured, not ratified)",
+      "class": "measured",
+      "decision_record": "spec/decision-records/0002-target-spec-ratification.md",
+      "tag": "P (pre-dates ratification, not part of DR-2)",
+      "inventory_label": "Input common-mode range",
+      "spec_check": {
+        "row_prefix": "| Input common-mode range (ICMR) |",
+        "text": "Measured (not yet ratified)"
+      },
+      "record": "input-cmr",
+      "column": "icmr_span_v",
+      "unit": "V",
+      "scale": "1",
+      "extremum": "min",
+      "load_condition": {
+        "cl": "2 pF",
+        "applicability": "applies",
+        "note": "no resistive load"
+      },
+      "conditions": "open-loop common-mode sweep, differential input pinned at zero; lower bound at the measured Vdsat(M5) knee (m5_headroom), upper bound at pair saturation (pair_saturation); nominal matched devices",
+      "context": [
+        {
+          "label": "points where the measured range excludes the nominal Vcm = VDD/2",
+          "column": "contains_vcm",
+          "count_equal": "0"
+        }
+      ]
+    },
+    {
+      "id": "icmr_lower",
+      "spec_row": "Input common-mode range \u2014 lower bound (measured, not ratified)",
+      "class": "measured",
+      "decision_record": "spec/decision-records/0002-target-spec-ratification.md",
+      "tag": "P (pre-dates ratification, not part of DR-2)",
+      "inventory_label": "Input common-mode range",
+      "spec_check": {
+        "row_prefix": "| Input common-mode range (ICMR) |",
+        "text": "lower bound worst 0.6401 V"
+      },
+      "record": "input-cmr",
+      "column": "icmr_lo_v",
+      "unit": "V",
+      "scale": "1",
+      "extremum": "max",
+      "load_condition": {
+        "cl": "2 pF",
+        "applicability": "applies",
+        "note": "no resistive load"
+      },
+      "conditions": "worst (highest) lower common-mode bound, m5_headroom criterion"
+    },
+    {
+      "id": "icmr_upper",
+      "spec_row": "Input common-mode range \u2014 upper bound (measured, not ratified)",
+      "class": "measured",
+      "decision_record": "spec/decision-records/0002-target-spec-ratification.md",
+      "tag": "P (pre-dates ratification, not part of DR-2)",
+      "inventory_label": "Input common-mode range",
+      "spec_check": {
+        "row_prefix": "| Input common-mode range (ICMR) |",
+        "text": "upper bound worst 0.7954 V"
+      },
+      "record": "input-cmr",
+      "column": "icmr_hi_v",
+      "unit": "V",
+      "scale": "1",
+      "extremum": "min",
+      "load_condition": {
+        "cl": "2 pF",
+        "applicability": "applies",
+        "note": "no resistive load"
+      },
+      "conditions": "worst (lowest) upper common-mode bound, pair_saturation criterion"
+    },
+    {
+      "id": "area",
+      "spec_row": "Area",
+      "class": "pending",
+      "decision_record": "spec/decision-records/0002-target-spec-ratification.md",
+      "tag": "TBD-12 (DR-0002 residual (a))",
+      "spec_check": {
+        "row_prefix": "| Area |",
+        "text": "**[TBD-12]**"
+      },
+      "pending_reason": "a post-layout property with no ratified bound and no bench; stays pending until its own decision record (DR-0002 residual (a))"
+    }
+  ],
+  "caveats": [
+    "Offset Monte Carlo (input-offset-mc) was run at a FIXED 1.20 V supply only: five <corner>_mismatch sections x {-40, 27, 125} degC. The supply axis (1.08 V / 1.32 V) is covered only by the deterministic systematic-offset record; no statistical figure here is a statement about 1.08 V or 1.32 V.",
+    "Systematic and statistical offset are distinct evidence: the ratified bound is the systematic (nominal-device) half [DR-2]; the mismatch-driven 3\u03c3 half is measured [P] and is not ratified (DR-0002 residual (b), pending its own two-key pass). This report does not combine them into a ratified total.",
+    "The CMRR row is ratified on its mismatch-inclusive figure [DR-4], whose definition (Av0 minus the +3\u03c3 point of the drawn-Acm distribution, mean + 3\u03c3 in the LINEAR domain, N = 300 + process corners) is part of the number. This report reads that per-point figure from the record and re-derives it from the record's own linear mean and \u03c3 (definition check cmrr_linear_3sigma); it never aggregates in the dB domain. The superseded systematic floor is shown as context only.",
+    "Output swing is unloaded (CL = 2 pF, no resistive load): an upper bound. PSRR+ is ratified at the DC shelf and is strongly frequency-dependent.",
+    "Every measured row comes from nominal-device deterministic benches except the two Monte Carlo records (offset, CMRR); no other row carries a statistical basis.",
+    "Bound precision is an open spec question, not settled by this report: three DR-0002 bounds (integrated noise <= 108.9 \u00b5Vrms, systematic offset <= 21.9 mV, swing span >= 0.571 V) are stricter than the raw worst case of the very records DR-0002 cites, which only round onto them (108.949 \u00b5Vrms, 21.927 mV, 0.570958 V). This report compares literally, so those rows FAIL. Whether to restate the bounds or ratify a comparison convention is for the keys in a decision record: 2AMLogic/sg13g2-opamp#101.",
+    "The four open-loop rows (DC gain, GBW, phase margin, Iq) read the corrected inn-AC-grounded record open-loop-ac (issue #241), which supersedes the inn-floating record open-loop-ac-floating-inn; the earlier DC-gain literal FAIL (37.7812 dB) was a reading of the superseded record and is preserved in the earlier reports, unedited. The corrected record's Iq column iq_a is the OP envelope's total VDD current, including the 10 \u00b5A ibias reference, and its Av0, GBW and PM are read from the AC envelope (PM = 180 + degrees(phase at the 0 dB crossing)).",
+    "The corrected open-loop record is validated from its pinned klt-sim envelopes (definition check open_loop_klt_audit), not from the legacy op_pass / gm_status columns it does not carry. The legacy internal-node saturation proxy (vd1, vd2, vtail) and the gain-margin status are NOT re-measured by the corrected bench: the report relies on the DC operating point being unchanged by the AC ground element and joins the superseded record's op_pass as stated, disclosed evidence for that, confirmed by Vout and total VDD current agreeing with it to 10 \u00b5V and 10 nA. Fresh internal-node evidence would need a separately authorized run.",
+    "The CMRR mismatch record (cmrr_mismatch) joined its Av0 from the superseded inn-floating open-loop record, and its summary still states those Av0 values; this report keeps that join on open-loop-ac-floating-inn (selected, hash-pinned) rather than silently re-stamping the CMRR mismatch result as recomputed against the corrected Av0. That caveat is scoped to cmrr_mismatch alone: the PSRR+ (DC shelf) and CMRR systematic nominal-device floor rows are read from the batch cmrr-psrr record, whose Av0 is the in-deck AC-grounded-inn gain of the same deck (not a join), so they do reflect the corrected construction. Recomputing the CMRR mismatch result against the corrected Av0 needs separately authorized new evidence.",
+    "The corrected open-loop envelopes ran on the batch fleet, whose worker could not read the PDK release stamp (pdk_stamp_comparison not_comparable): the model deck is identified by its sha256 and the engine by its version, but run-time PDK release identity is not verified for this record (PDK provenance stays legacy/unverified).",
+    "The PSRR+ (DC shelf) row's ratified bound (>= 1.87 dB, DR-2) was derived from the 1.87 dB worst-case of the superseded floating-inn harness record, the record this binding supersedes; against the batch record the row now measures 26.9010753 dB worst-case, passing by 25.0310753 dB of margin over a floor derived from a measurement the record no longer carries. This report does not change the bound: reconciling it needs a decision record (tracked in issue #539)."
+  ]
+}

@@ -133,7 +133,8 @@ class SwingTwoPassAdmission(unittest.TestCase):
 
     def test_worker_environment_mismatch_names_corner_and_field(self):
         changed_osdi = TP.FIXTURE_WORKER["runner_osdi_digests"] | {"psp103.osdi": "a" * 64}
-        for field, value in (("worker_version_banner", "another build"), ("ami_id", "another-ami"),
+        for field, value in (("worker_version_banner", "another build"), ("worker_ngspice_sha256", "f" * 64),
+                             ("runner_klt_version", "another runner"),
                              ("model_inputs", {"fixture.lib": "d" * 64}),
                              ("runner_osdi_digests", changed_osdi)):
             with self.subTest(field=field):
@@ -145,7 +146,8 @@ class SwingTwoPassAdmission(unittest.TestCase):
                 self.assertTrue(any(PID in e and field in e for e in errors), errors)
 
     def test_identically_incomplete_worker_evidence_is_refused(self):
-        for field, value in (("worker_version_banner", " "), ("ami_id", None),
+        for field, value in (("worker_version_banner", " "), ("worker_ngspice_sha256", None),
+                             ("runner_klt_version", ""),
                              ("model_inputs", {}), ("model_inputs", {"fixture.lib": ""}),
                              ("runner_osdi_digests", {"psp103.osdi": "e" * 64})):
             with self.subTest(field=field, value=value):
