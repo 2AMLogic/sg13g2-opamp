@@ -24,6 +24,10 @@ PIN = json.loads((HERE.parent / "pdk.json").read_text(encoding="utf-8"))
 RID = "20260101-000000-abcdef0"
 
 
+def committed_sidecar_paths() -> list[Path]:
+    return sorted(HERE.parent.glob("*/klt/records/*.env.json"))
+
+
 def osdi_binary(model: str) -> bytes:
     return f"fake osdi binary for {model}\n".encode()
 
@@ -663,27 +667,33 @@ class BatchIdentity(unittest.TestCase):
         self.assertTrue(any("tampered" in e for e in ei.verify(bad, PIN, RID)))
 
     def test_every_committed_sidecar_still_verifies_under_its_own_schema(self):
-        # the four sidecars committed before #428: schema 1, build-manifest identity, unchanged
-        import glob
-        found = sorted(glob.glob(str(HERE.parent / "*" / "klt" / "records" / "*.env.json")))
-        self.assertEqual(len(found), 4, found)
+        # The records committed before #428 retain their build-manifest identity.
+        historical = {
+            HERE.parent / "cmrr-psrr/klt/records/20261015-103521-0f41068.env.json",
+            HERE.parent / "input-noise/klt/records/20261015-061719-80878d7.env.json",
+            HERE.parent / "output-swing/klt/records/20261101-010941-b7a1a86.env.json",
+            HERE.parent / "slew-rate/klt/records/20261015-063443-80878d7.env.json",
+        }
+        found = committed_sidecar_paths()
+        self.assertEqual(historical.difference(found), set(), "missing historical sidecars")
         for path in found:
             with self.subTest(path=path):
-                side = json.loads(Path(path).read_text(encoding="utf-8"))
-                self.assertEqual(side["schema"], ei.SCHEMA)
-                self.assertEqual(ei.verify(side, PIN, side["record_id"]), [])
+                side = json.loads(path.read_text(encoding="utf-8"))
+                if path in historical:
+                    self.assertEqual(side["schema"], ei.SCHEMA)
+                self.assertEqual(ei.verify(side, PIN, path.name.removesuffix(".env.json")), [])
 
     def test_both_schemas_report_the_shared_checks_identically_and_in_order(self):
         """#640: one code path for the checks every sidecar is held to. The same
-        defects are applied to schema-1 sidecars (a fresh capture and the four
-        committed ones) and to schema-2 sidecars (single job and fleet); each
-        must report the same list, in the same order, differing only in the two
-        lines a schema owns: its OSDI identity rule and its identity digest."""
-        import glob
-        schema1 = [capture(self.tmp / "local")]
-        schema1 += [json.loads(Path(p).read_text(encoding="utf-8"))
-                    for p in sorted(glob.glob(str(HERE.parent / "*" / "klt" / "records" / "*.env.json")))]
-        schema2 = [self.finalize(self.envelope()), self.finalize(self.envelope(jobs=5))]
+        defects are applied to every committed sidecar and to fresh local,
+        single-job and fleet sidecars. Each must report the same defects in the
+        same order, except for the schema-specific OSDI rule and identity digest."""
+        sidecars = [
+            capture(self.tmp / "local"),
+            self.finalize(self.envelope()),
+            self.finalize(self.envelope(jobs=5)),
+        ]
+        sidecars.extend(json.loads(path.read_text(encoding="utf-8")) for path in committed_sidecar_paths())
         other = "20260202-000000-0000abc"
         schema_owns = {
             ei.SCHEMA: ["sidecar carries no OSDI build-manifest identity (osdi.manifest_sha256)",
@@ -734,7 +744,7 @@ class BatchIdentity(unittest.TestCase):
             ("every defect at once", [escape, lose_includes, dead_osdi, tamper, other_pin], other,
              [relative, unresolved, own_rules, bound, source, release, simulator]),
         ]
-        for side in schema1 + schema2:
+        for side in sidecars:
             for name, defects, asked, expected in cases:
                 with self.subTest(schema=side["schema"], record=side["record_id"], defect=name):
                     bad = copy.deepcopy(side)

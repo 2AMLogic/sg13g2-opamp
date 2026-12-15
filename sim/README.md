@@ -398,16 +398,19 @@ exact pin), while `preflight.sh` stays a warn-only exact-pin check.
   schematic over the same 45-point PVT grid (issue #325; T1 item 5 / DR
   0006): the lower and upper common-mode bounds read at a stated criterion,
   the bound-adjacent device state, and the limiting mechanism per point.
-  Two paths, one definition. The committed evidence today is the local
+  Two paths, one definition. The committed evidence cited today is the local
   harness record `records/20260921-174405-65f5fb4`
-  (`run_cmr_sweep.sh`, `ngspice -b` on one host, the "Measured" ICMR row).
+  (`run_cmr_sweep.sh`, `ngspice -b` on one host, the "Measured" ICMR row),
+  which is also the baseline every grid record is joined against.
   `klt/run.sh grid` is the same bench as one `klt sim` request on the batch
   fleet -- the form the drawn-fingering re-run (#237) needs, since a dispatch
   worker may not hand-launch the grid -- joined against that record by
   `klt/compare.py`; its record carries the runner-reported OSDI identity of
-  "Run-time PDK/model identity" (issue #428). Once its first grid record
-  lands (tracked in #325) that record, not the local one, is the one to
-  re-mint. `klt/run.sh nominal` is a one-point local cross-check.
+  "Run-time PDK/model identity" (issue #428). Its first grid record,
+  `klt/records/20261215-040944-10113ba8` (fleet job `klt-sim-ec4babac54af`,
+  joined `agree` on the same netlist; `input-cmr/README.md` "First grid
+  record"), is the one to re-mint, not the local one. `klt/run.sh nominal`
+  is a one-point local cross-check.
 - [`output-swing/`](output-swing/) — DC output swing of the same
   schematic into `CL = 2 pF` [DR-1] (no resistive load — an upper
   bound), from the open-loop differential DC transfer curve with the
