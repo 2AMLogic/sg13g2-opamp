@@ -150,6 +150,10 @@ class ArchivedCurves(unittest.TestCase):
             retained = self.bundle / item["path"]
             item.update(path=None, scope="external", sha256=compare.E.sha256_file(retained))
         env["netlist"] = {"path": None, "scope": "external"}
+        # klt stages a rewritten top deck, followed by the unchanged DUT include.
+        env["environment"]["remote"]["runner_netlist_closure"] = [
+            {"sha256": "b" * 64}, {"sha256": compare.E.sha256_file(self.bundle / grid.DUT)},
+        ]
         env["environment"]["remote"]["job_id"] = f"{self.bundle.name}-{phase}"
         simulator = env["environment"]["remote"]["worker_environment"]["simulator"]
         simulator["binary_sha256"] = self.worker_digest
@@ -475,6 +479,24 @@ class SwingGridControls(ArchivedCurves):
             with self.subTest(label), self.assertRaisesRegex(compare.InputError, "netlist closure"):
                 env["netlist_closure"] = closure
                 grid.identity(envelope, self.bundle)
+
+    def test_finish_and_replay_require_the_fine_workers_dut_include(self):
+        self.assertEqual(grid.finish(self.bundle, grid.ROOT / "fine"), 0)
+        path = self.bundle / "fine.sim.json"
+        envelope = grid.read(path)
+        worker = envelope["environment"]["remote"]
+        bench, dut = worker["runner_netlist_closure"]
+        for closure in (None, [bench], [dut, bench], [bench, {"sha256": "0" * 64}], [bench, dut, dut]):
+            worker["runner_netlist_closure"] = closure
+            grid.write(path, envelope)
+            with self.subTest(closure=closure), self.assertRaisesRegex(compare.InputError, "runner_netlist_closure"):
+                grid.finish(self.bundle, replay=True)
+        (self.bundle / "selection.json").unlink()
+        worker["runner_netlist_closure"] = [bench, {"sha256": "0" * 64}]
+        grid.write(path, envelope)
+        with self.assertRaisesRegex(compare.InputError, "runner_netlist_closure"):
+            grid.finish(self.bundle, grid.ROOT / "fine")
+        self.assertFalse((self.bundle / "selection.json").exists())
 
     def test_runner_version_and_worker_digest_are_recorded_and_compared(self):
         path = self.bundle / "fine.sim.json"

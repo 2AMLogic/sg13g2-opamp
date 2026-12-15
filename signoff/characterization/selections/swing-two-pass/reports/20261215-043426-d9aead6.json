@@ -1851,6 +1851,10 @@
     ],
     "generator_sha256": "sha256:c000c995c6565d5705aab6c0eb8ee0778c7486015a122b21ee3d938a299ca7ef",
     "git_head": "d9aead6",
-    "record_id": "20261215-043426-d9aead6"
+    "record_id": "20261215-043426-d9aead6",
+    "reproduction": {
+      "reports_dir": "signoff/characterization/selections/swing-two-pass/reports",
+      "selection": "signoff/characterization/selections/swing-two-pass/selection.json"
+    }
   }
 }

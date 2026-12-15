@@ -572,6 +572,18 @@ class BatchIdentity(unittest.TestCase):
         F.mutate(env, "input_hash_mismatch")
         self.refuses(env, "provenance.input.content_hash", retained=bound)
 
+    def test_retained_dut_must_match_each_workers_include(self):
+        import batch_fixtures as F
+        env = self.envelope(jobs=2, variant="closure_digest_only")
+        bound = {entry["sha256"]: self.repo / rel
+                 for entry, rel in zip(env["environment"]["netlist_closure"], (self.DECK, F.DUT))}
+        self.assertEqual(ei.verify(self.finalize(env, retained=bound), PIN, RID), [])
+        worker = env["environment"]["remote"]["fleet"][-1]
+        worker["runner_netlist_closure"][1]["sha256"] = "0" * 64
+        self.refuses(env, worker["job_id"], "runner_netlist_closure", retained=bound)
+        del worker["runner_netlist_closure"]
+        self.refuses(env, worker["job_id"], "runner_netlist_closure", retained=bound)
+
     def test_cli_retained_binds_digest_only_entries_and_rejects_malformed_ones(self):
         import batch_fixtures as F
         env = self.envelope(variant="closure_digest_only")

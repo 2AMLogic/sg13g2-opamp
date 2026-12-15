@@ -339,6 +339,27 @@ def batch_job_identity(env: dict, label: str) -> list[dict]:
              "client_klt_version": j.get("client_klt_version")} for j in jobs]
 
 
+def check_runner_netlist_includes(env: dict, label: str, includes: list[str]) -> None:
+    """klt reports the staged deck first, then its includes in resolution order.
+
+    Staging rewrites the top deck's include paths. Its digest can differ from
+    the retained deck's, but each included netlist must match its retained bytes.
+    """
+    for job in executing_jobs(env, label):
+        closure = job.get("runner_netlist_closure")
+        source = f"{label} job {job['job_id']} runner_netlist_closure"
+        if not isinstance(closure, list) or not closure:
+            raise InputError(f"{source}: missing worker netlist closure")
+        hashes = []
+        for entry in closure:
+            digest = entry.get("sha256") if isinstance(entry, dict) else None
+            if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+                raise InputError(f"{source}: missing or malformed worker netlist digest")
+            hashes.append(digest)
+        if hashes[1:] != includes:
+            raise InputError(f"{source}: worker include digests {hashes[1:]} differ from retained {includes}")
+
+
 def runner_osdi_digests(env: dict, label: str, required: Sequence[str]) -> Dict[str, str]:
     """`{basename: sha256}` of the OSDI binaries the runner loaded, or refuse.
 

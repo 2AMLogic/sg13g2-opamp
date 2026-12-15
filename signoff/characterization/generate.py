@@ -644,9 +644,10 @@ def generator_sha256(repo: Path) -> str | None:
     return sha256_bytes("".join(lines).encode("utf-8"))
 
 
-def make_report(content: dict, record_id: str | None, repo: Path) -> dict:
+def make_report(content: dict, record_id: str | None, repo: Path,
+                selection_path: Path | None = None, reports: Path | None = None) -> dict:
     head = git_head(repo)
-    return {
+    report = {
         "record_metadata": {
             "_note": "The ONLY fields excluded from reproduction: --check compares `content` (and content_sha256) and nothing here.",
             "record_id": record_id,
@@ -659,6 +660,14 @@ def make_report(content: dict, record_id: str | None, repo: Path) -> dict:
         "content_sha256": content_hash(content),
         "content": content,
     }
+    selection_path = selection_path or repo / content["selection"]["path"]
+    reports = reports or repo / REPORTS_REL
+    if selection_path != repo / SELECTION_REL or reports != repo / REPORTS_REL:
+        report["record_metadata"]["reproduction"] = {
+            "selection": str(selection_path.relative_to(repo) if selection_path.is_relative_to(repo) else selection_path),
+            "reports_dir": str(reports.relative_to(repo) if reports.is_relative_to(repo) else reports),
+        }
+    return report
 
 
 # --------------------------------------------------------------------------
@@ -756,7 +765,7 @@ def _acquire_mint_lock(reports: Path) -> int | None:
     return fd
 
 
-def _publish_mint(repo: Path, reports: Path, record_id: str, content: dict, *, wrap_envelope: bool = True) -> int:
+def _publish_mint(repo: Path, reports: Path, record_id: str, report: dict, *, wrap_envelope: bool) -> int:
     """Publish one mint while the store lock is held: recheck both
     destinations, publish the complete JSON and Markdown records without
     replacing anything, and only then swap the evidence envelope atomically.
@@ -772,7 +781,7 @@ def _publish_mint(repo: Path, reports: Path, record_id: str, content: dict, *, w
     if taken:
         print(f"refusing to overwrite existing record {record_id}", file=sys.stderr)
         return 1
-    report = make_report(content, record_id, repo)
+    content = report["content"]
     created: list[Path] = []
     try:
         store = str(reports.resolve().relative_to(repo))
@@ -815,7 +824,7 @@ def _publish_mint(repo: Path, reports: Path, record_id: str, content: dict, *, w
 def mint(repo: Path, selection_path: Path, reports: Path | None = None) -> int:
     content = build_content(repo, selection_path)
     if content["overall"]["verdict"] == "ERROR":
-        print(render_markdown(make_report(content, None, repo)))
+        print(render_markdown(make_report(content, None, repo, selection_path, reports)))
         print("refusing to mint a report whose inputs are in error", file=sys.stderr)
         return 1
     stamp = _dt.datetime.now(_dt.timezone.utc).strftime("%Y%m%d-%H%M%S")
@@ -828,13 +837,18 @@ def mint(repo: Path, selection_path: Path, reports: Path | None = None) -> int:
         print("reports are append-only. If no mint is live (killed earlier), remove that lock file and re-run.", file=sys.stderr)
         return 1
     try:
-        # Holding the store lock: sweep staging files a killed earlier mint
-        # may have left, then publish. No other mint can be staging now.
-        for p in (*reports.glob(".*.part"), *(repo / ENVELOPE_REL).parent.glob(f".{Path(ENVELOPE_REL).name}.*.part")):
-            p.unlink(missing_ok=True)
-        # Only the item 8 store re-wraps the evidence envelope (issue #503:
-        # an alternate selection mints into its own store).
-        return _publish_mint(repo, reports, record_id, content, wrap_envelope=reports == repo / REPORTS_REL)
+        # Each lock owns its report staging files. Only the item 8 lock also
+        # owns the shared evidence envelope's staging files.
+        wrap_envelope = reports == repo / REPORTS_REL
+        for pattern in (".[0-9]*.json.*.part", ".[0-9]*.md.*.part"):
+            for p in reports.glob(pattern):
+                p.unlink(missing_ok=True)
+        if wrap_envelope:
+            envelope = repo / ENVELOPE_REL
+            for p in envelope.parent.glob(f".{envelope.name}.*.part"):
+                p.unlink(missing_ok=True)
+        report = make_report(content, record_id, repo, selection_path, reports)
+        return _publish_mint(repo, reports, record_id, report, wrap_envelope=wrap_envelope)
     finally:
         os.close(lock_fd)
         (reports / MINT_LOCK_NAME).unlink(missing_ok=True)
@@ -920,7 +934,7 @@ def main(argv: list[str]) -> int:
     except SelectionError as exc:
         print(f"selection error: {exc}", file=sys.stderr)
         return 2
-    report = make_report(content, None, repo)
+    report = make_report(content, None, repo, selection, reports)
     sys.stdout.write(canonical_json(report) if args.format == "json" else render_markdown(report))
     verdict = content["overall"]["verdict"]
     return 0 if verdict == "PASS" else (1 if verdict == "ERROR" else 3)

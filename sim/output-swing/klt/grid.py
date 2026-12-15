@@ -112,6 +112,7 @@ def identity(result, bundle):
     if (not bound or sorted("sha256:" + f["sha256"] for f in closure) != sorted(sha for _, sha in retained)
             or "sha256:" + e["netlist_sha256"] != bench["sha256"]):
         raise C.InputError("simulated netlist closure differs from the retained bench or DUT")
+    C.E.check_runner_netlist_includes(result, "output swing", [dut["sha256"].removeprefix("sha256:")])
     provenance = result["provenance"]
     if (provenance["pdk"]["name"] != "ihp-sg13g2" or provenance["deck"]["name"] != "cornerMOSlv.lib"
             or provenance["deck"]["content_hash"] != "sha256:" + e["models_lib_sha256"]):

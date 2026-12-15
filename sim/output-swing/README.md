@@ -428,8 +428,11 @@ alone: `netlist_closure[]` entries carry `scope: "external"` and no path
 to the retained snapshots (an entry that names a path must name a retained
 one), and `env_identity.py finalize-batch` receives the same binds as
 `--retained SHA256=PATH` (`grid.py retained <bundle>` prints them); an
-entry with no path and no retained file of its digest refuses. Each pass
-records the worker ngspice binary digest and the runner klt version in place
+entry with no path and no retained file of its digest refuses. Capture,
+replay and sidecar finalization also check each worker's
+`runner_netlist_closure`. Staging rewrites the top deck's include path, so
+its digest can differ. The next entry must hash to the retained DUT.
+Each pass records the worker ngspice binary digest and the runner klt version in place
 of the AMI. Capture, replay and signoff require the same worker ngspice
 build banner, the same worker binary digest, the same runner klt version and
 the same runner-reported OSDI binary hashes across both passes and all

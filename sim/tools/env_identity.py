@@ -571,7 +571,8 @@ def finalize_batch(before: dict, env: dict, pdk_root: Path, pdk: str, pin: dict,
     checkout's when klt reports a closure entry by digest alone -- a netlist
     staged from a gitignored path is scope "external" with no path
     (klayout-tools#9460). Such an entry binds to the retained file of its
-    digest and refuses without one; an entry that names a path is unchanged.
+    digest and refuses without one. When retained files are supplied, every
+    worker must also attest the digests of the includes under its staged deck.
     """
     E = _envelope_module()
     label = "envelope"
@@ -621,6 +622,7 @@ def finalize_batch(before: dict, env: dict, pdk_root: Path, pdk: str, pin: dict,
     if not digest_only and (not isinstance(deck, str) or not deck):
         raise IdentityError(f"envelope netlist path is {deck!r}")
     deck_hash = None
+    include_hashes = []
     for entry in recorded:
         if not isinstance(entry, dict):
             raise IdentityError(f"netlist_closure entry is {entry!r}")
@@ -652,6 +654,8 @@ def finalize_batch(before: dict, env: dict, pdk_root: Path, pdk: str, pin: dict,
                 errs.append(f"netlist_closure {rel}: the job ran sha256 {entry.get('sha256')}, this checkout's file hashes {live}")
         if rel == deck or (digest_only and entry.get("sha256") == deck_sha):
             deck_hash = live
+        else:
+            include_hashes.append(live)
     if deck_hash is None:
         named = f"netlist sha256 {deck_sha}" if digest_only else f"netlist.path {deck}"
         errs.append(f"{named} is not in the envelope's netlist closure")
@@ -664,6 +668,13 @@ def finalize_batch(before: dict, env: dict, pdk_root: Path, pdk: str, pin: dict,
                     f"is not {pdk!r} fetched:{after['observed']['release_marker']}")
     if errs:
         raise IdentityError("the batch envelope does not match the inputs on this host -- refusing to finalize:\n  " + "\n  ".join(errs))
+    if retained:
+        if retained.keys() - {deck_hash, *include_hashes}:
+            raise IdentityError("retained netlist missing from the envelope's netlist closure")
+        try:
+            E.check_runner_netlist_includes(env, label, include_hashes)
+        except E.InputError as exc:
+            raise IdentityError(str(exc)) from exc
     osdi = {"source": OSDI_SOURCE_RUNNER, "digests": digests, "jobs": jobs, "backend": backend}
     side = {
         "schema": SCHEMA_RUNNER,
