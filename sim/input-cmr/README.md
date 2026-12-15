@@ -269,7 +269,85 @@ Offline controls: `python3 -m unittest discover -s sim/input-cmr/klt -p 'test_*.
 itself in `test_run.py` (the real runner driven end to end in a throwaway
 tree for both modes; set `SIM_TEST_BASH32` to a Bash 3.2 binary to also run its
 unset-attach grid case there).
-No grid record has landed yet; the wall and its fix are tracked on #325.
+
+The grid path is the authoritative one: its record below, not the local one,
+is what #237 re-mints on the drawn-fingering netlist, and `run_cmr_sweep.sh`
+stays in place as the harness every grid record is joined against, untouched.
+
+### First grid record
+
+`run.sh grid` on the lumped netlist `design/netlist/opamp_core.spice`, the one
+the local record above was measured on. Committed, unmodified:
+
+- `klt/records/20261215-040944-10113ba8.sim.json`: fleet job
+  `klt-sim-ec4babac54af` (us-east-1, spot c7i.4xlarge, ngspice-47), runner klt
+  0.10.0, client klt 0.10.5 (`runner_compatibility: match`), repo sha
+  `10113ba8`. 45 unique points, **45 pass**, 0 fail, 0 errored/inconclusive,
+  `coverage.nothing_checked` false, nothing skipped. The integrity reads hold
+  at every point: `lo_crossings` and `hi_crossings` are exactly 1, the M5
+  replica's bias node matches the DUT's `v(ibias)` to 0.34 uV
+  (`probe_bias_err_v`, limit 1 mV), `v(ibias)` moves at most 0.14 uV across a
+  sweep (`vibias_spread_v`, limit 1 mV), and `vdsat5_frac` is 0.080..0.165
+  (limit 0.5). Nine corners (TT/SS/SF at -40 C) carry one
+  info-level `dc_homotopy_recovery` diagnostic each; none is a
+  `fail_on_diagnostic` code. Each corner ran 0.47..1.02 s, 26.8 s in all; the
+  job took 23 s on the fleet after a 0 s capacity wait (`--wait-for-capacity
+  600`), far inside the 3600 s whole-job ceiling klt's conservative serial
+  bound (13620 s) warns about, so no `remote.hosts` sharding was needed.
+- `klt/records/20261215-040944-10113ba8.compare.json`: the per-point join
+  against `records/20260921-174405-65f5fb4.csv`; status **agree**, 45 of 45
+  points, all 720 numeric comparisons (16 metrics x 45 points) within
+  tolerance, none out of tolerance.
+- `klt/records/20261215-040944-10113ba8.env.json`: the run-time PDK/model
+  identity sidecar -- the staged SPICE closure the client submitted (14 model
+  files under the `cornerMOSlv.lib` / `cornerCAP.lib` / `cornerRES.lib` roots,
+  IHP-Open-PDK v0.3.0) and the fleet runner's reported OSDI digests
+  (`source: runner`, identity `7432ad44033f`), so the record names the models
+  that actually solved it.
+
+Comparison tolerances, confirmed on the 45 points and left unwidened: the
+largest |delta| / tolerance is 0.97 (`vdsat5_v`, SS / -40 C at every VDD,
+-3.75 mV against 3.861 mV), 0.95 for `vtail_lo_v` (SS / -40 C / 1.08 V),
+0.68 for `icmr_lo_v` and 0.63 for `icmr_span_v` (both SS / -40 C / 1.08 V).
+The upper-bound chain stays at or below 0.33 (`vds1_hi_v` / `vds2_hi_v`,
+FS / -40 C / 1.08 V), and the six operating-point reads (`op_*`) agree to
+within 0.7 uV.
+
+One systematic difference, the same sign at all 45 points: the tool's lower
+bound is 2.80..4.70 mV below the harness's, its `vdsat5_v` 2.25..3.75 mV
+below, its upper bound 0.04..0.35 mV above. Cause, lower side: the harness
+reads M5's saturation knee from a separate replica probe swept at 2.5 mV
+(`mech_m5.csv`; the knee is the first 2.5 mV sample past the crossing, so it
+lands up to one step high, and its slope test sees a 2.5 mV chord), while the
+request reads the in-deck M5 replica on the same 250 uV sample grid as the
+bound itself. A higher `vdsat5` is crossed by `v(tail)` at a higher Vcm, so
+the harness's lower bound sits high with it (by about 1.25x, the inverse of
+the `v(tail)`-versus-Vcm slope there). Upper side: the
+body-bias servo replica against the harness's fixed-point probe re-location
+(`hi_round_shift_v` is at most 0.38 mV in the local record). These are the
+quantization allowances `vdsat5_quant_v` and `lo_bound_tol_v` were sized for;
+they move no mechanism label.
+
+Two verdict disagreements, both on `contains_vcm`, both explained (the record
+carries `unexplained_bound_verdict_disagreements: 0`):
+
+| Point | `Vcm` | Harness ICMR (V) | Harness verdict | Tool ICMR (V) | Tool verdict |
+|---|---|---|---|---|---|
+| `mos_sf_-40C_1.20V` | 0.60 V | 0.601348 .. 1.128928 | outside, 1.35 mV below the lower bound | 0.597324 .. 1.129087 | inside, 2.68 mV above it |
+| `mos_fs_27C_1.08V` | 0.54 V | 0.542568 .. 0.850743 | outside, 2.57 mV below the lower bound | 0.539355 .. 0.851060 | inside, 0.64 mV above it |
+
+Both are the DR 0006 edge case, nominal `Vcm = VDD/2` on the range's lower
+edge: the harness puts `Vcm` outside by 1.35 mV and 2.57 mV, and the tool's
+lower bound sits 4.02 mV and 3.21 mV lower -- within these points' lower-bound
+tolerance (6.85 mV and 6.79 mV), for the reason above -- so `Vcm` lands on
+the other side of it. Nothing about the amplifier differs between the two
+reads (their operating points agree to under 1 uV); the two methods place the
+edge within tolerance of each other and `Vcm` is on it. `compare.py` marks
+exactly this case `explained` (the harness's `Vcm` is within 6.25 mV of a
+bound), and the record keeps both verdicts rather than either one. Every
+other label agrees: `mech_lo` `m5_headroom` and `mech_hi` `pair_saturation`
+at 45 of 45 points, `contains_vcm` at 43 of 45 (30 of 45 inside the range by
+the harness, 32 by the tool).
 
 ## What was actually measured (this repo's committed record)
 
