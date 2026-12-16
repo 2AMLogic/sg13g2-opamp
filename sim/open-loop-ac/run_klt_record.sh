@@ -62,14 +62,10 @@ trap 'rm -rf "${SIMOUT}"' EXIT
 (
   cd "${REPO_ROOT}"
   for kind in ac op; do
-    # Bash 3.2 (the stock macOS /bin/bash) treats the expansion of an empty
-    # array as an unbound variable under `set -u` (#664): the argument list is
-    # born populated and only appended to, never expanded empty.
-    run_argv=("${CORNERS_OUT}/openloop_${kind}.request.json"
-      "${CORNERS_OUT}/${kind}.envelope.json" "${CORNERS_OUT}/${kind}.stderr"
-      -o "${SIMOUT}/${kind}")
-    [[ -n "${OPENLOOP_KLT_BACKEND:-}" ]] && run_argv+=(--backend "${OPENLOOP_KLT_BACKEND}")
-    klt_run_request "${run_argv[@]}" >&2
+    klt_run_request_with_backend "${OPENLOOP_KLT_BACKEND:-}" \
+      "${CORNERS_OUT}/openloop_${kind}.request.json" \
+      "${CORNERS_OUT}/${kind}.envelope.json" "${CORNERS_OUT}/${kind}.stderr" \
+      -o "${SIMOUT}/${kind}" >&2
     # klt sim: 0 = pass, 3 = ran and a limit failed -- both gradable. Anything
     # else aborts before the next submission, leaving the partial corners/<id>/.
     # shellcheck disable=SC2154  # incomplete is assigned by klt_run_common.sh (sourced above)

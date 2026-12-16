@@ -12,9 +12,10 @@ real klt_run_common.sh from bash, with a stub `klt` and a stub compare.py.
 `date` and `git` are shadowed by bash functions to force an identical
 timestamp and commit. No PDK, ngspice, OSDI build or klt is needed.
 
-The record-extension and compare-argument overrides (#658) also run under a
-Bash 3.2 binary when SIM_TEST_BASH32 names one (the stock macOS /bin/bash,
-where `set -u` treats an empty array expansion as an unbound variable).
+The record-extension and compare-argument overrides (#658) and the shared
+backend-flag assembly the bench runners call (#682) also run under a Bash 3.2
+binary when SIM_TEST_BASH32 names one (the stock macOS /bin/bash, where
+`set -u` treats an empty array expansion as an unbound variable).
 """
 import json
 import multiprocessing
@@ -88,6 +89,19 @@ KLT="${STUB_KLT}"
 klt_check_client
 run_dir="$(mktemp -d)"
 klt_run_request "$1" "${run_dir}/x.sim.json" "${run_dir}/x.stderr" "${@:2}"
+"""
+
+# Issue #682: drives klt_run_request_with_backend, the shared front the six
+# bench runners call, through the real klt_run_request. $1 is the bench's
+# expanded override (possibly empty), $2 the request json path, and further
+# arguments forward verbatim.
+DRIVER_RUN_BACKEND = r"""
+set -euo pipefail
+source "${COMMON}"
+KLT="${STUB_KLT}"
+klt_check_client
+run_dir="$(mktemp -d)"
+klt_run_request_with_backend "$1" "$2" "${run_dir}/x.sim.json" "${run_dir}/x.stderr" "${@:3}"
 """
 
 # Mimics a bench run.sh: reserve, run klt, gate, publish, compare.
@@ -770,6 +784,53 @@ class CapacityWait(unittest.TestCase):
         r, argv = self.run_stub({"backend": "local"}, KLT_SIM_BACKEND="batch")
         self.assertEqual(r.returncode, 0, r.stderr)  # the request wins over the environment
         self.assertNotIn("--wait-for-capacity", argv)
+
+
+# Issue #682: klt_run_request_with_backend joins the bench's override on as
+# `--backend <override>`, only when nonempty and after the caller's own
+# arguments, then hands everything to klt_run_request -- so the backend
+# precedence and the capacity wait are the ones CapacityWait above pins,
+# seen through the shared front.
+class SharedBackendFlag(unittest.TestCase):
+    def check(self, override, req_obj, caller_args, tail, bash="bash"):
+        """The `klt sim` argv must be the request path, the caller's
+        arguments, then `tail`."""
+        with tempfile.TemporaryDirectory() as d:
+            fx = Fixture(d)
+            fx.klt.write_text(STUB_KLT_ARGV)
+            fx.driver.write_text(DRIVER_RUN_BACKEND)
+            argvlog = fx.root / "argv.log"
+            req = fx.root / "req.json"
+            req.write_text(json.dumps(req_obj))
+            r = subprocess.run(
+                [bash, str(fx.driver), override, str(req), *caller_args],
+                env=fx.env(STUB_KLT_ARGV_LOG=str(argvlog)),
+                capture_output=True, text=True, timeout=60)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertNotIn("unbound variable", r.stderr)
+            self.assertEqual(argvlog.read_text().splitlines(),
+                             ["sim", str(req), *caller_args, *tail])
+
+    def test_empty_override_appends_nothing(self):
+        # The request's own backend stands: a batch request keeps the wait.
+        for bash, label in _shells():
+            with self.subTest(shell=label):
+                self.check("", {"backend": "batch"}, ["-o", "out"],
+                           ["--wait-for-capacity", "600", "--format", "json"], bash)
+
+    def test_override_follows_the_callers_arguments_and_beats_the_request(self):
+        for bash, label in _shells():
+            for backend in ("local", "local-parallel"):
+                with self.subTest(shell=label, backend=backend):
+                    self.check(backend, {"backend": "batch"}, ["-o", "out"],
+                               ["--backend", backend, "--format", "json"], bash)
+
+    def test_batch_override_brings_the_capacity_wait(self):
+        for bash, label in _shells():
+            with self.subTest(shell=label):
+                self.check("batch", {"backend": "local"}, [],
+                           ["--backend", "batch", "--wait-for-capacity", "600",
+                            "--format", "json"], bash)
 
 
 # Issue #428: ONE rule (klt_resolve_backend, tools/klt_backend.sh) selects the

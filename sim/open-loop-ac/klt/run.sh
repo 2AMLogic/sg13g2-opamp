@@ -88,13 +88,8 @@ KLT_IDENTITY=0
 klt_begin_record openloop
 
 for kind in ac op; do
-  # Bash 3.2 (the stock macOS /bin/bash) treats the expansion of an empty
-  # array as an unbound variable under `set -u` (#664): the argument list is
-  # born populated and only appended to, never expanded empty.
-  run_argv=("${SCRIPT_DIR}/openloop_${kind}.request.json"
-    "${SCRATCH}/${kind}.sim.json" "${SCRATCH}/${kind}.stderr")
-  [[ -n "${OPENLOOP_KLT_BACKEND:-}" ]] && run_argv+=(--backend "${OPENLOOP_KLT_BACKEND}")
-  klt_run_request "${run_argv[@]}"
+  klt_run_request_with_backend "${OPENLOOP_KLT_BACKEND:-}" "${SCRIPT_DIR}/openloop_${kind}.request.json" \
+    "${SCRATCH}/${kind}.sim.json" "${SCRATCH}/${kind}.stderr"
   klt_validate_envelope "${SCRATCH}/${kind}.sim.json" --kind "${kind}"
 done
 klt_require_complete
