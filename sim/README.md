@@ -247,6 +247,13 @@ On success the finalized consumer record carries `records/<id>.env.json`
 (its own identity, now usable as a future source) and
 `records/<id>.ac-join.json` binding the accepted source's CSV, sidecar and
 DUT-snapshot sha256 plus the compatibility basis; its `.md` points at both.
+That publication is one shared sequence, `sg13g2_ac_join_finalize`
+(`ac-join.sh`), run by all three consumers after their last solver: identity
+recheck, then provenance, then scratch cleanup, and only then
+`records/<id>.csv.raw` is promoted to `records/<id>.csv`. A drift refusal
+publishes neither sidecar; a conflicting earlier `ac-join.json` is never
+replaced. Either refusal leaves the CSV raw and the run's scratch (begin
+capture, provenance, frozen source) for inspection.
 
 **Frozen source (issue #226).** Admission reads the selected CSV once into a
 single byte buffer; the checks, the recorded `csv_sha256` and a private
@@ -272,7 +279,10 @@ will run the consumer against (it mints a new record with a sidecar), commit
 it, then re-run the consumer (newest-record default) or pass
 `AC_RECORD_CSV=sim/open-loop-ac/records/<new-id>.csv`. A changed DUT or PDK
 means the consumer's prior joined records are not comparable either; they
-are not rewritten. Offline controls: `tools/test_ac_join_admission.py`.
+are not rewritten. Offline controls: `tools/test_ac_join_admission.py`
+(admission, the frozen source, and the shared finalize sequence's success,
+drift and sidecar-collision cases); the real `cmrr-psrr` runner's
+finalization is driven end to end by `tools/test_log_field_reader.py`.
 
 ## OSDI device models
 

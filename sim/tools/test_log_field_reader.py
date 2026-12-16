@@ -33,6 +33,7 @@ Everything runs offline against committed evidence and copies of it; no
 PDK download, ngspice run or OSDI build is needed.
 """
 import csv
+import json
 import re
 import shutil
 import subprocess
@@ -758,6 +759,16 @@ class MissingMarkerCmrrPsrrRegression(SweepRegression):
         self.assertEqual(row["ol_vout_delta_v"], "0")
         self.assertEqual(row["cmrr_db"], "53")
         self.assertEqual(row["psrr_db"], "23")
+        # The runner finalizes through the shared sequence (#684): the begin
+        # identity capture and the admitted source's provenance are published
+        # beside the promoted CSV, and the private scratch is gone.
+        records = self.bench / "records"
+        self.assertEqual(sorted(p.name for p in records.iterdir()),
+                         [f"{RID}.ac-join.json", f"{RID}.csv", f"{RID}.env.json", f"{RID}.md"])
+        self.assertEqual((records / f"{RID}.env.json").read_text(), self.t.capture())
+        self.assertEqual(json.loads((records / f"{RID}.ac-join.json").read_text())["source"]["record_id"],
+                         self.AC_SID)
+        self.assertEqual(list(self.t.tmp.iterdir()), [])
         corners = self.bench / "corners" / RID
         sanity = (corners / "sanity_checks.txt").read_text(encoding="utf-8")
         self.assertIn("sim_fail_count,2 (mos_tt_27C_1.08V mos_tt_27C_1.20V)", sanity)

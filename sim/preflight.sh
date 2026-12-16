@@ -154,8 +154,9 @@ fi
 # shellcheck source=/dev/null
 source "${SIM_DIR}/env-identity.sh"
 
-# sg13g2_ac_join_admit / sg13g2_ac_join_publish -- cross-record AC join
-# admission (issue #224); see sim/ac-join.sh.
+# sg13g2_ac_join_admit / sg13g2_ac_join_publish / sg13g2_ac_join_finalize --
+# cross-record AC join admission and publication (issue #224); see
+# sim/ac-join.sh.
 # shellcheck source=/dev/null
 source "${SIM_DIR}/ac-join.sh"
 

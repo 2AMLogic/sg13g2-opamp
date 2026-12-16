@@ -1,4 +1,7 @@
-"""Offline controls for the cross-record AC join admission check (#224).
+"""Offline controls for the cross-record AC join admission check (#224) and
+the shared end-of-run publication sequence its consumers finalize through
+(#684): identity recheck, AC-join provenance publication, scratch cleanup,
+then raw CSV promotion.
 
 Fixtures only (a fake PDK install from test_env_drift_lifecycle, tiny source
 records); no PDK, ngspice or klt is needed:
@@ -22,7 +25,16 @@ sys.path.insert(0, str(TOOLS_DIR))
 
 import ac_join_admission as aj  # noqa: E402
 import env_identity as ei  # noqa: E402
-from test_env_drift_lifecycle import MOS_INC, NGSPICE, PDK, PIN, make_install  # noqa: E402
+from test_env_drift_lifecycle import (  # noqa: E402
+    MOS_INC,
+    NGSPICE,
+    PDK,
+    PIN,
+    STUB_NGSPICE,
+    Tree,
+    _write_exec,
+    make_install,
+)
 
 CORNERS, TEMPS, VDDS = ["mos_tt", "mos_ss"], ["27"], ["1.08", "1.20"]
 COLS = ["av0_db", "vout_dc_v"]
@@ -375,6 +387,157 @@ class FrozenSourceTests(unittest.TestCase):
                 if "AC_RECORD_CSV" in ln:
                     self.assertTrue(any(w in ln for w in ("sg13g2_latest_record_csv", "-s \"", "basename", "sg13g2_ac_join_admit", "AC_RECORD_CSV:-", "echo")), f"{rel}: {ln}")
             self.assertNotIn('sg13g2_csv_lookup "${AC_RECORD_CSV}"', text, rel)
+
+
+# The two halves of a consumer runner's life around its solvers, split so a
+# test can inspect the run's private scratch and change the install or the
+# records/ directory in between exactly as a live run can. BEGIN is what the
+# runners do before the first solver (identity begin capture, admission,
+# the raw CSV); RUN is the shared sequence they finalize through (#684).
+FINALIZE_BEGIN = r"""
+set -euo pipefail
+SIM_DIR="$1"
+source "$1/record-paths.sh"; source "$1/env-identity.sh"; source "$1/ac-join.sh"; shift
+SRC="$1"; SNAP="$2"; REC="$3"; SCR="$4"; CSV="$5"; RID="$6"; CL="$7"; shift 7
+mkdir -p "${REC}" "${SCR}"
+ENV_BEGIN="${SCR}/${RID}.env.json"
+PROV="${SCR}/${RID}.ac-join.json"
+sg13g2_env_identity_begin "${RID}" "${ENV_BEGIN}"
+sg13g2_ac_join_admit "${SRC}" "${ENV_BEGIN}" "${SNAP}" "${RID}" "${PROV}" "${CL}" "$@"
+printf 'point_id\nraw\n' > "${CSV}.raw"
+"""
+
+FINALIZE_RUN = r"""
+set -euo pipefail
+SIM_DIR="$1"
+source "$1/record-paths.sh"; source "$1/env-identity.sh"; source "$1/ac-join.sh"; shift
+RID="$1"; ENV_BEGIN="$2"; ENV_DEST="$3"; PROV="$4"; PROV_DEST="$5"; SCR="$6"; CSV="$7"
+sg13g2_ac_join_finalize "${RID}" "${ENV_BEGIN}" "${ENV_DEST}" "${PROV}" "${PROV_DEST}" "${SCR}" "${CSV}"
+echo FINALIZE_RETURNED
+"""
+
+RAW_CSV = b"point_id\nraw\n"
+
+
+class FinalizeTests(unittest.TestCase):
+    """sg13g2_ac_join_finalize drives the REAL identity finalizer, AC-join
+    publisher and no-clobber primitive, against the fake install, in the
+    order the three consumer runners used to spell out inline: recheck and
+    publish the begin identity, publish the admitted source's provenance,
+    drop the private scratch, and only then promote records/<id>.csv.raw."""
+
+    RID = "20260101-000100-bbbbbbb"
+    SCRATCH_FILES = (f"{RID}.ac-join.json", f"{RID}.ac-source.csv", f"{RID}.env.json")
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.t = Tree(self._tmp.name)
+        _write_exec(self.t.bin / "ngspice", STUB_NGSPICE)  # the finalizer re-observes `ngspice -v` (#212)
+        self.fx = Fixture(self.t.root)
+        self.src = self.fx.write()
+        self.rec = self.t.root / "consumer" / "records"
+        self.scr = self.t.root / "scratch"
+        self.csv = self.rec / f"{self.RID}.csv"
+        r = self.sh(FINALIZE_BEGIN, self.src, self.fx.consumer_snap, self.rec, self.scr, self.csv, self.RID, "2e-12",
+                    " ".join(CORNERS), " ".join(TEMPS), " ".join(VDDS), *COLS)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.begin = self.scratch(f"{self.RID}.env.json").read_bytes()
+        self.prov = self.scratch(f"{self.RID}.ac-join.json").read_bytes()
+
+    def sh(self, script: str, *args) -> subprocess.CompletedProcess:
+        return subprocess.run(["bash", "-c", script, "finalize-test", str(SIM_DIR), *map(str, args)],
+                              env=self.t.env(), capture_output=True, text=True, timeout=120, check=False)
+
+    def scratch(self, name: str) -> Path:
+        return self.scr / name
+
+    def finalize(self) -> subprocess.CompletedProcess:
+        return self.sh(FINALIZE_RUN, self.RID, self.scratch(f"{self.RID}.env.json"), self.rec / f"{self.RID}.env.json",
+                       self.scratch(f"{self.RID}.ac-join.json"), self.rec / f"{self.RID}.ac-join.json",
+                       self.scr, self.csv)
+
+    def record_names(self) -> list[str]:
+        return sorted(p.name for p in self.rec.iterdir())
+
+    def assert_refused_with_raw_csv_and_scratch_kept(self, r: subprocess.CompletedProcess, needle: str) -> None:
+        self.assertEqual(r.returncode, 4, r.stderr)
+        self.assertNotIn("FINALIZE_RETURNED", r.stdout)
+        self.assertIn(needle, r.stderr)
+        self.assertFalse(self.csv.exists())
+        self.assertEqual(Path(f"{self.csv}.raw").read_bytes(), RAW_CSV)
+        # Everything the run can still be inspected through stays in scratch.
+        self.assertEqual(tuple(sorted(p.name for p in self.scr.iterdir())), self.SCRATCH_FILES)
+        self.assertEqual(self.scratch(f"{self.RID}.env.json").read_bytes(), self.begin)
+        self.assertEqual(self.scratch(f"{self.RID}.ac-join.json").read_bytes(), self.prov)
+        self.assertEqual(self.scratch(f"{self.RID}.ac-source.csv").read_bytes(), self.src.read_bytes())
+
+    def test_success_publishes_both_sidecars_then_promotes_the_raw_csv(self):
+        r = self.finalize()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        # The identity recheck is the first thing to run and report.
+        self.assertEqual(len(r.stdout.splitlines()), 2, r.stdout)
+        self.assertTrue(r.stdout.splitlines()[0].startswith("env_identity: identity unchanged since the run began"), r.stdout)
+        self.assertEqual(r.stdout.splitlines()[-1], "FINALIZE_RETURNED")
+        self.assertEqual(self.record_names(), [f"{self.RID}.ac-join.json", f"{self.RID}.csv", f"{self.RID}.env.json"])
+        # The sidecar is the ORIGINAL begin capture, the provenance the admitted bytes.
+        self.assertEqual((self.rec / f"{self.RID}.env.json").read_bytes(), self.begin)
+        self.assertEqual((self.rec / f"{self.RID}.ac-join.json").read_bytes(), self.prov)
+        # The raw CSV became the record's CSV, byte for byte, and nothing
+        # published left a temp beside it.
+        self.assertEqual(self.csv.read_bytes(), RAW_CSV)
+        self.assertFalse(Path(f"{self.csv}.raw").exists())
+        self.assertFalse(self.scr.exists())  # scratch removed once empty
+
+    def test_environment_drift_before_publication_refuses_everything(self):
+        self.t.live(MOS_INC).write_text("* mos tt, edited while the solvers ran\n", encoding="utf-8")
+        r = self.finalize()
+        self.assert_refused_with_raw_csv_and_scratch_kept(r, "DRIFTED")
+        self.assertIn("sub/mos.inc", r.stderr)
+        self.assertIn("begin capture:", r.stderr)
+        self.assertEqual(self.record_names(), [f"{self.RID}.csv.raw"])  # neither sidecar published
+
+    def test_conflicting_ac_join_sidecar_is_never_replaced(self):
+        dest = self.rec / f"{self.RID}.ac-join.json"
+        dest.write_bytes(b'{"earlier": "sidecar"}\n')
+        r = self.finalize()
+        self.assert_refused_with_raw_csv_and_scratch_kept(r, "exists with different content")
+        # Append-only: the earlier sidecar is untouched, and the identity
+        # sidecar -- published first, before the collision -- is the begin capture.
+        self.assertEqual(dest.read_bytes(), b'{"earlier": "sidecar"}\n')
+        self.assertEqual(self.record_names(),
+                         [f"{self.RID}.ac-join.json", f"{self.RID}.csv.raw", f"{self.RID}.env.json"])
+        self.assertEqual((self.rec / f"{self.RID}.env.json").read_bytes(), self.begin)
+
+    def test_byte_identical_ac_join_sidecar_is_reused(self):
+        dest = self.rec / f"{self.RID}.ac-join.json"
+        dest.write_bytes(self.prov)
+        r = self.finalize()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(dest.read_bytes(), self.prov)
+        self.assertEqual(self.record_names(), [f"{self.RID}.ac-join.json", f"{self.RID}.csv", f"{self.RID}.env.json"])
+        self.assertEqual(self.csv.read_bytes(), RAW_CSV)
+        self.assertFalse(self.scr.exists())
+
+
+CONSUMER_RUNNERS = ("cmrr-psrr/run_cmrr_psrr_sweep.sh", "input-offset/run_offset_sweep.sh",
+                    "output-swing/run_swing_sweep.sh")
+
+
+class FinalizeCallSiteTests(unittest.TestCase):
+    """The publication order is enforced in ONE place: each consumer runner
+    finalizes through sg13g2_ac_join_finalize and spells none of the steps
+    out inline, so the order cannot drift between runners again."""
+
+    def test_consumers_finalize_through_the_shared_sequence_only(self):
+        for rel in CONSUMER_RUNNERS:
+            with self.subTest(rel):
+                code = [ln for ln in (SIM_DIR / rel).read_text().splitlines() if not ln.lstrip().startswith("#")]
+                calls = [ln for ln in code if "sg13g2_ac_join_finalize " in ln]
+                self.assertEqual(len(calls), 1, rel)
+                for inline in ("sg13g2_env_identity_finalize ", "sg13g2_ac_join_publish ", ".ac-source.csv",
+                               'mv "${CSV_OUT}.raw"'):
+                    self.assertFalse(any(inline in ln for ln in code), f"{rel}: {inline!r} inlined")
 
 
 if __name__ == "__main__":

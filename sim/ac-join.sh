@@ -20,7 +20,8 @@ _sg13g2_preflight_self="${_sg13g2_preflight_self:-$(basename "$0")}"
 #   AC_SNAPSHOT_CSV, never the original path (AC_RECORD_CSV), which may change.
 #   On rejection prints every reason plus the regeneration steps and exits 3,
 #   having simulated nothing. On success writes <provenance-out>, which the
-#   runner publishes at finalize with sg13g2_ac_join_publish.
+#   runner publishes at finalize through sg13g2_ac_join_finalize (after
+#   its identity recheck).
 sg13g2_ac_join_admit() {
   local src="$1" env="$2" snap="$3" rid="$4" out="$5" cl="$6" corners="$7" temps="$8" vdds="$9"
   shift 9
@@ -91,4 +92,43 @@ sg13g2_ac_join_publish() {
     echo "${_sg13g2_preflight_self}: could not publish AC-join provenance $2 (exists with different content); record not finalized." >&2
     exit 4
   fi
+}
+
+# sg13g2_ac_join_finalize <record-id> <env-begin> <env-dest> <ac-join-prov> <ac-join-dest> <scratch-dir> <csv-out>
+#   The one end-of-run publication sequence every AC-join consumer runner
+#   finalizes through (issues #209, #224, #226), right after the last solver
+#   and before any record file is written. In order, and stopping at the
+#   first refusal:
+#     1. sg13g2_env_identity_finalize <record-id> <env-begin> <env-dest>:
+#        recheck the BEGIN capture against the live install and publish it
+#        as records/<id>.env.json, no-clobber;
+#     2. sg13g2_ac_join_publish <ac-join-prov> <ac-join-dest>: publish the
+#        admitted source's provenance as records/<id>.ac-join.json;
+#     3. drop the run's three private scratch files -- <record-id>.env.json,
+#        <record-id>.ac-join.json and the frozen <record-id>.ac-source.csv
+#        under <scratch-dir> -- and the directory itself once empty;
+#     4. promote <csv-out>.raw to <csv-out>, which is what makes the record
+#        a record.
+#   <env-begin> and <ac-join-prov> are the paths sg13g2_env_identity_begin
+#   and sg13g2_ac_join_admit wrote under <scratch-dir>; both destinations
+#   live in records/.
+#
+#   Failure contract. Step 1 refuses with exit 4 on drift (or an unreadable
+#   simulator) having published nothing; step 2 refuses with exit 4 when
+#   <ac-join-dest> holds different bytes, by which time only the identity
+#   sidecar of step 1 is published and the earlier sidecar is left as it
+#   was. Either refusal leaves <csv-out>.raw raw and keeps every scratch
+#   file for inspection, so nothing that looks finalized exists. A sidecar
+#   already at either destination is reused only if byte-identical.
+sg13g2_ac_join_finalize() {
+  if [[ $# -ne 7 ]]; then
+    echo "${_sg13g2_preflight_self}: sg13g2_ac_join_finalize: expected <record-id> <env-begin> <env-dest> <ac-join-prov> <ac-join-dest> <scratch-dir> <csv-out>, got $# argument(s)" >&2
+    exit 4
+  fi
+  local rid="$1" env_begin="$2" env_dest="$3" prov="$4" prov_dest="$5" scratch="$6" csv_out="$7"
+  sg13g2_env_identity_finalize "${rid}" "${env_begin}" "${env_dest}"
+  sg13g2_ac_join_publish "${prov}" "${prov_dest}"
+  rm -f "${scratch}/${rid}.env.json" "${scratch}/${rid}.ac-join.json" "${scratch}/${rid}.ac-source.csv"
+  rmdir "${scratch}" 2>/dev/null || true
+  mv "${csv_out}.raw" "${csv_out}"
 }
