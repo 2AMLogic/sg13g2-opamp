@@ -33,6 +33,10 @@
 #                                             SPICE closure via
 #                                             sg13g2_env_identity_begin_batch
 #                                             (issue #428)
+#   klt_run_request_with_backend <override> <req> <out> <err> [<klt sim args>...]
+#                                          -> klt_run_request with `--backend
+#                                             <override>` joined on when the
+#                                             override is nonempty (#682)
 #   klt_run_request <req> <out> <err> [<klt sim args>...]
 #                                          -> runs `klt sim`; sets `incomplete`
 #                                             (new batch submissions add
@@ -237,6 +241,21 @@ klt_release_reservation() {
     rmdir "${KLT_RESERVATION}" 2>/dev/null || true
     KLT_RESERVATION=""
   fi
+}
+
+# klt_run_request_with_backend <override> <req> <out> <err> [<klt sim args>...]
+#   klt_run_request with a bench's --backend override joined on (issue #682):
+#   the sim/<bench>/klt runners pass their expanded *_KLT_BACKEND variable
+#   first, and `--backend <override>` is appended to the request arguments
+#   only when it is nonempty. The override travels in the positional
+#   parameters, never in an array: Bash 3.2 (the stock macOS /bin/bash)
+#   treats the expansion of an empty array as an unbound variable under
+#   `set -u` (#664), which each runner used to guard on its own.
+klt_run_request_with_backend() {
+  local override="$1"
+  shift
+  [[ -n "${override}" ]] && set -- "$@" --backend "${override}"
+  klt_run_request "$@"
 }
 
 # Capacity wait (issue #484): the fleet is vCPU-budgeted, so a burst submit

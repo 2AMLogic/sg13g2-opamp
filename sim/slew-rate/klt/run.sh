@@ -58,12 +58,7 @@ klt_begin_record slew
 
 req="${SCRIPT_DIR}/slew.request.json"
 out="${SCRATCH}/slew.sim.json"
-# Bash 3.2 (the stock macOS /bin/bash) treats the expansion of an empty
-# array as an unbound variable under `set -u` (#664): the argument list is
-# born populated and only appended to, never expanded empty.
-run_argv=("${req}" "${out}" "${SCRATCH}/slew.stderr")
-[[ -n "${SLEW_KLT_BACKEND:-}" ]] && run_argv+=(--backend "${SLEW_KLT_BACKEND}")
-klt_run_request "${run_argv[@]}"
+klt_run_request_with_backend "${SLEW_KLT_BACKEND:-}" "${req}" "${out}" "${SCRATCH}/slew.stderr"
 klt_validate_envelope "${out}"
 klt_require_complete
 klt_write_envelope "${out}"

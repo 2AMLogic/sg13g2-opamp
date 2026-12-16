@@ -57,12 +57,7 @@ klt_begin_record noise
 
 req="${SCRIPT_DIR}/noise.request.json"
 out="${SCRATCH}/noise.sim.json"
-# Bash 3.2 (the stock macOS /bin/bash) treats the expansion of an empty
-# array as an unbound variable under `set -u` (#664): the argument list is
-# born populated and only appended to, never expanded empty.
-run_argv=("${req}" "${out}" "${SCRATCH}/noise.stderr")
-[[ -n "${NOISE_KLT_BACKEND:-}" ]] && run_argv+=(--backend "${NOISE_KLT_BACKEND}")
-klt_run_request "${run_argv[@]}"
+klt_run_request_with_backend "${NOISE_KLT_BACKEND:-}" "${req}" "${out}" "${SCRATCH}/noise.stderr"
 klt_validate_envelope "${out}"
 klt_require_complete
 klt_write_envelope "${out}"

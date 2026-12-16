@@ -78,17 +78,13 @@ OPENLOOP_ENVELOPE="${PSRR_OPENLOOP_ENVELOPE:-sim/open-loop-ac/klt/records/202610
 klt_begin_record psrr
 
 out="${SCRATCH}/psrr.sim.json"
-# Bash 3.2 (the stock macOS /bin/bash) treats the expansion of an empty
-# array as an unbound variable under `set -u` (#664): the argument list is
-# born populated and only appended to, never expanded empty.
-run_argv=("${SCRIPT_DIR}/psrr.request.json" "${out}" "${SCRATCH}/psrr.stderr")
-[[ -n "${PSRR_KLT_BACKEND:-}" ]] && run_argv+=(--backend "${PSRR_KLT_BACKEND}")
 # One 45-point request (submit_mode=single): needs a runner whose klt can
 # carry per-section corner libraries, osdi_preload and staged includes (a
 # bumped image, 2AMLogic/2am#2193) and a client whose version equals the
 # runner's. Confirmed on the current runner image (issue #444; job id in
 # README.md).
-klt_run_request "${run_argv[@]}"
+klt_run_request_with_backend "${PSRR_KLT_BACKEND:-}" \
+  "${SCRIPT_DIR}/psrr.request.json" "${out}" "${SCRATCH}/psrr.stderr"
 klt_validate_envelope "${out}"
 klt_require_complete
 klt_write_envelope "${out}"
