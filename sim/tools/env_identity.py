@@ -59,7 +59,8 @@ CLI:
   env_identity.py capture-staged --pdk-root R --pdk P --pin sim/pdk.json
                           --record-id ID [--model cornerMOSlv.lib ...] --out F
   env_identity.py finalize-batch --before F --envelope E --pdk-root R --pdk P
-                          --pin sim/pdk.json --record-id ID --repo-root ROOT --out F
+                          --pin sim/pdk.json --record-id ID --repo-root ROOT
+                          [--retained SHA256=PATH ...] --out F
 """
 
 from __future__ import annotations
@@ -546,7 +547,8 @@ def _file_sha256(path: Path) -> str:
     return sha256_bytes(path.read_bytes())
 
 
-def finalize_batch(before: dict, env: dict, pdk_root: Path, pdk: str, pin: dict, repo_root: Path, record_id: str) -> dict:
+def finalize_batch(before: dict, env: dict, pdk_root: Path, pdk: str, pin: dict, repo_root: Path, record_id: str,
+                   retained: dict[str, Path] | None = None) -> dict:
     """Build the schema-2 sidecar of a finished BATCH run, or refuse (issue #428).
 
     `before` is the begin capture (capture_staged) taken before the job was
@@ -564,9 +566,17 @@ def finalize_batch(before: dict, env: dict, pdk_root: Path, pdk: str, pin: dict,
     they are now. The last two binds are what let an `--attach` to an older
     job publish a record: two reads of today's files alone would say nothing
     about what that job used.
+
+    `retained` ({sha256: path}) names the files that stand in for the
+    checkout's when klt reports a closure entry by digest alone -- a netlist
+    staged from a gitignored path is scope "external" with no path
+    (klayout-tools#9460). Such an entry binds to the retained file of its
+    digest and refuses without one. When retained files are supplied, every
+    worker must also attest the digests of the includes under its staged deck.
     """
     E = _envelope_module()
     label = "envelope"
+    retained = dict(retained or {})
     if not isinstance(before, dict) or before.get("schema") != SCHEMA_RUNNER or before.get("stage") != "begin":
         raise IdentityError("batch finalization needs a schema-2 begin capture (env_identity.py capture-staged)")
     if before.get("record_id") != record_id:
@@ -604,28 +614,51 @@ def finalize_batch(before: dict, env: dict, pdk_root: Path, pdk: str, pin: dict,
     if not isinstance(netlist, dict) or not isinstance(recorded, list) or not recorded:
         raise IdentityError("envelope records neither a netlist nor a netlist closure")
     deck = netlist.get("path")
-    if not isinstance(deck, str) or not deck:
+    recorded_input = provenance.get("input") if isinstance(provenance.get("input"), dict) else {}
+    # A deck klt could only name by digest (scope "external") is the closure
+    # entry carrying the envelope's netlist digest.
+    digest_only = deck is None and netlist.get("scope") == "external"
+    deck_sha = environment.get("netlist_sha256") or str(recorded_input.get("content_hash") or "").removeprefix("sha256:")
+    if not digest_only and (not isinstance(deck, str) or not deck):
         raise IdentityError(f"envelope netlist path is {deck!r}")
     deck_hash = None
+    include_hashes = []
     for entry in recorded:
-        if not isinstance(entry, dict) or entry.get("scope") != "repo":
-            scope = entry.get("scope") if isinstance(entry, dict) else entry
-            raise IdentityError(f"netlist_closure entry of unsupported scope {scope!r} (only repo files can be bound to this checkout)")
-        rel = entry.get("path")
-        if not isinstance(rel, str) or not rel or Path(rel).is_absolute() or ".." in Path(rel).parts:
-            raise IdentityError(f"netlist_closure entry has an unusable path {rel!r}")
-        try:
-            live = _file_sha256(Path(repo_root) / rel)
-        except OSError as exc:
-            errs.append(f"netlist_closure {rel}: not readable in this checkout ({exc.strerror or exc})")
-            continue
-        if entry.get("sha256") != live:
-            errs.append(f"netlist_closure {rel}: the job ran sha256 {entry.get('sha256')}, this checkout's file hashes {live}")
-        if rel == deck:
+        if not isinstance(entry, dict):
+            raise IdentityError(f"netlist_closure entry is {entry!r}")
+        if entry.get("path") is None and entry.get("scope") == "external":
+            kept = retained.get(entry.get("sha256"))
+            if kept is None:
+                raise IdentityError(f"netlist_closure entry sha256 {entry.get('sha256')!r} names no path and no retained file carries it")
+            rel = str(kept)
+            try:
+                live = _file_sha256(Path(kept))
+            except OSError as exc:
+                errs.append(f"retained netlist_closure {rel}: not readable ({exc.strerror or exc})")
+                continue
+            if entry.get("sha256") != live:
+                errs.append(f"retained netlist_closure {rel}: the job ran sha256 {entry.get('sha256')}, the retained file hashes {live}")
+        else:
+            if entry.get("scope") != "repo":
+                scope = entry.get("scope")
+                raise IdentityError(f"netlist_closure entry of unsupported scope {scope!r} (only repo files can be bound to this checkout)")
+            rel = entry.get("path")
+            if not isinstance(rel, str) or not rel or Path(rel).is_absolute() or ".." in Path(rel).parts:
+                raise IdentityError(f"netlist_closure entry has an unusable path {rel!r}")
+            try:
+                live = _file_sha256(Path(repo_root) / rel)
+            except OSError as exc:
+                errs.append(f"netlist_closure {rel}: not readable in this checkout ({exc.strerror or exc})")
+                continue
+            if entry.get("sha256") != live:
+                errs.append(f"netlist_closure {rel}: the job ran sha256 {entry.get('sha256')}, this checkout's file hashes {live}")
+        if rel == deck or (digest_only and entry.get("sha256") == deck_sha):
             deck_hash = live
+        else:
+            include_hashes.append(live)
     if deck_hash is None:
-        errs.append(f"netlist.path {deck} is not in the envelope's netlist closure")
-    recorded_input = provenance.get("input") if isinstance(provenance.get("input"), dict) else {}
+        named = f"netlist sha256 {deck_sha}" if digest_only else f"netlist.path {deck}"
+        errs.append(f"{named} is not in the envelope's netlist closure")
     if deck_hash is not None and recorded_input.get("content_hash") != "sha256:" + deck_hash:
         errs.append(f"the deck the job ran (provenance.input.content_hash {recorded_input.get('content_hash')!r}) "
                     f"is not this checkout's {deck} (sha256:{deck_hash})")
@@ -635,6 +668,13 @@ def finalize_batch(before: dict, env: dict, pdk_root: Path, pdk: str, pin: dict,
                     f"is not {pdk!r} fetched:{after['observed']['release_marker']}")
     if errs:
         raise IdentityError("the batch envelope does not match the inputs on this host -- refusing to finalize:\n  " + "\n  ".join(errs))
+    if retained:
+        if retained.keys() - {deck_hash, *include_hashes}:
+            raise IdentityError("retained netlist missing from the envelope's netlist closure")
+        try:
+            E.check_runner_netlist_includes(env, label, include_hashes)
+        except E.InputError as exc:
+            raise IdentityError(str(exc)) from exc
     osdi = {"source": OSDI_SOURCE_RUNNER, "digests": digests, "jobs": jobs, "backend": backend}
     side = {
         "schema": SCHEMA_RUNNER,
@@ -702,6 +742,8 @@ def main(argv: list[str]) -> int:
     fb.add_argument("--pin", type=Path, required=True)
     fb.add_argument("--record-id", required=True)
     fb.add_argument("--repo-root", type=Path, required=True)
+    fb.add_argument("--retained", action="append", default=[], metavar="SHA256=PATH",
+                    help="a file standing in for a netlist-closure entry klt reports by digest alone (scope external, no path)")
     fb.add_argument("--out", type=Path, required=True)
     a = ap.parse_args(argv)
     try:
@@ -737,7 +779,13 @@ def main(argv: list[str]) -> int:
         if a.cmd == "finalize-batch":
             before = json.loads(a.before.read_text(encoding="utf-8"))
             env = json.loads(a.envelope.read_text(encoding="utf-8"))
-            side = finalize_batch(before, env, a.pdk_root, a.pdk, pin, a.repo_root, a.record_id)
+            retained = {}
+            for item in a.retained:
+                sha, sep, path = item.partition("=")
+                if not sep or not _SHA_RE.match(sha) or not path:
+                    raise IdentityError(f"--retained {item!r} is not SHA256=PATH")
+                retained[sha] = Path(path)
+            side = finalize_batch(before, env, a.pdk_root, a.pdk, pin, a.repo_root, a.record_id, retained)
             return _write_new(a.out, side, "schema 2")
         errs = verify(json.loads(a.sidecar.read_text(encoding="utf-8")), pin, a.record_id)
     except (OSError, ValueError, IdentityError) as exc:

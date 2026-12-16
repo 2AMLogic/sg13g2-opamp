@@ -13,6 +13,8 @@ Stdlib only; pure functions.
 from __future__ import annotations
 
 import io
+import shlex
+from pathlib import PurePosixPath
 
 # --------------------------------------------------------------------------
 # markdown
@@ -60,18 +62,44 @@ def render_markdown(report: dict) -> str:
     for key in ("record_id", "generated_utc", "git_head", "generator_sha256"):
         value = meta.get(key)
         w(f"| `{key}` | {'`' + str(value) + '`' if value is not None else '— (not minted)'} |\n")
-    w("\nEverything below this section is a pure function of the selected\n")
-    w("records, the selection file, the spec text and the inventory:\n")
+    reproduction = meta.get("reproduction")
+    if reproduction:
+        w("\nThe selected records, selection file, spec text and inventory determine\n")
+    else:
+        w("\nEverything below this section is a pure function of the selected\n")
+        w("records, the selection file, the spec text and the inventory:\n")
     w(f"`content_sha256` = `{report['content_sha256']}`.\n\n")
 
     w("## Reproduce (no ngspice, no PDK)\n\n")
     w("```bash\n")
-    w("python3 signoff/characterization/generate.py           # re-render, write nothing\n")
-    w("python3 signoff/characterization/generate.py --check   # newest record reproduces\n")
+    swing = content["sources"].get("output-swing", {})
+    bundle = PurePosixPath(swing.get("csv") or "").parent
+    restore = "swing_two_pass" in swing and bundle.match("sim/.evidence-scratch/swing-*")
+    if restore:
+        manifest = f"manifests/artifacts/{bundle.name}.manifest.json"
+        w("# From a fresh checkout with KLT_ARTIFACT_BROKER configured\n")
+        w("transfer=$(mktemp -d)\n")
+        w(f'klt artifact get {shlex.quote(manifest)} -o "$transfer/swing.tar.gz" &&\n')
+        w('  tar -xkzf "$transfer/swing.tar.gz" &&\n')
+        w(f"  python3 sim/output-swing/klt/grid.py replay {shlex.quote(str(bundle))}\n\n")
+    if reproduction:
+        store = PurePosixPath(reproduction["reports_dir"])
+        command = ["python3", meta["generator"], "--selection", reproduction["selection"], "--reports-dir", str(store)]
+        check = [*command, "--check"]
+        if meta["record_id"]:
+            check.append(str(store / (meta["record_id"] + ".json")))
+        w(shlex.join(command) + "\n")
+        w(shlex.join(check) + "\n")
+    else:
+        w("python3 signoff/characterization/generate.py           # re-render, write nothing\n")
+        w("python3 signoff/characterization/generate.py --check   # newest record reproduces\n")
     w("```\n\n")
-    w("That re-reads committed evidence only. Re-running the *simulations*\n")
-    w("behind it is a different operation (PDK + ngspice, hours of grids):\n")
-    w("see `signoff/evidence/testbenches.txt` and each bench's README.\n\n")
+    if restore:
+        w("After the bundle is restored, replay and report generation run offline.\n\n")
+    else:
+        w("That re-reads committed evidence only. Re-running the *simulations*\n")
+        w("behind it is a different operation (PDK + ngspice, hours of grids):\n")
+        w("see `signoff/evidence/testbenches.txt` and each bench's README.\n\n")
 
     w(f"## Overall: **{overall['verdict']}**\n\n")
     w(f"{overall['ratified_pass']} of {overall['ratified_rows']} ratified (binding) bounds PASS. ")

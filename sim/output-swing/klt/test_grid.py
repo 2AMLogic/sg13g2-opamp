@@ -92,6 +92,7 @@ class ArchivedCurves(unittest.TestCase):
     shape is reused here. These fixtures are never fleet evidence.
     """
     points = (compare.NOMINAL_KEY, ("mos_ss", 125, 1.08))
+    worker_digest = "a" * 64
 
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
@@ -143,10 +144,19 @@ class ArchivedCurves(unittest.TestCase):
         for item in env["environment"]["osdi_preload_runner_resolved"]:
             item["sha256"] = OSDI[Path(item["entry"]).name]
         env["environment"]["netlist_sha256"] = compare.E.sha256_file(self.bundle / grid.BENCH)
+        # klt 0.10 reports a netlist staged from this gitignored bundle by digest
+        # alone: scope "external", no path (klayout-tools#9460).
         for item in env["environment"]["netlist_closure"]:
             retained = self.bundle / item["path"]
-            item.update(path=str(retained.relative_to(grid.ROOT)), sha256=compare.E.sha256_file(retained))
+            item.update(path=None, scope="external", sha256=compare.E.sha256_file(retained))
+        env["netlist"] = {"path": None, "scope": "external"}
+        # klt stages a rewritten top deck, followed by the unchanged DUT include.
+        env["environment"]["remote"]["runner_netlist_closure"] = [
+            {"sha256": "b" * 64}, {"sha256": compare.E.sha256_file(self.bundle / grid.DUT)},
+        ]
         env["environment"]["remote"]["job_id"] = f"{self.bundle.name}-{phase}"
+        simulator = env["environment"]["remote"]["worker_environment"]["simulator"]
+        simulator["binary_sha256"] = self.worker_digest
         corners = []
         for corner in env["corners"]:
             supply = corner["supply_v"]
@@ -443,6 +453,75 @@ class SwingGridControls(ArchivedCurves):
         deviations = grid.read(self.bundle / "compare.json")["out_of_tolerance"]
         self.assertEqual(len(deviations), 1)
         self.assertIn(f"{PID} ivdd_center_a", deviations[0])
+
+    def test_closure_binds_by_digest_when_klt_names_no_path(self):
+        # klt 0.10 reports the staged snapshots by digest alone (scope
+        # external, no path). The digests must be exactly the retained pair;
+        # an entry that names a path must name a retained one.
+        path = self.bundle / "fine.sim.json"
+        envelope = grid.read(path)
+        env = envelope["environment"]
+        retained = [dict(grid.pin(self.bundle / rel), scope="repo") for rel in (grid.BENCH, grid.DUT)]
+        for item in retained:
+            item["sha256"] = item["sha256"].removeprefix("sha256:")
+        shapes = {
+            "legacy repo paths": [dict(item) for item in retained],
+            "digest only": [dict(item, path=None, scope="external") for item in retained],
+        }
+        for label, closure in shapes.items():
+            with self.subTest(label):
+                env["netlist_closure"] = closure
+                self.assertEqual(grid.identity(envelope, self.bundle)["dut_sha256"], retained[1]["sha256"])
+        wrong = [dict(item, path=None, scope="external") for item in retained]
+        wrong[1]["sha256"] = "0" * 64
+        for label, closure in (("other digest", wrong), ("other path", [dict(retained[0], path="../elsewhere.spice")]),
+                               ("missing DUT", wrong[:1]), ("absent", [dict(retained[0], path=None, scope="absent")])):
+            with self.subTest(label), self.assertRaisesRegex(compare.InputError, "netlist closure"):
+                env["netlist_closure"] = closure
+                grid.identity(envelope, self.bundle)
+
+    def test_finish_and_replay_require_the_fine_workers_dut_include(self):
+        self.assertEqual(grid.finish(self.bundle, grid.ROOT / "fine"), 0)
+        path = self.bundle / "fine.sim.json"
+        envelope = grid.read(path)
+        worker = envelope["environment"]["remote"]
+        bench, dut = worker["runner_netlist_closure"]
+        for closure in (None, [bench], [dut, bench], [bench, {"sha256": "0" * 64}], [bench, dut, dut]):
+            worker["runner_netlist_closure"] = closure
+            grid.write(path, envelope)
+            with self.subTest(closure=closure), self.assertRaisesRegex(compare.InputError, "runner_netlist_closure"):
+                grid.finish(self.bundle, replay=True)
+        (self.bundle / "selection.json").unlink()
+        worker["runner_netlist_closure"] = [bench, {"sha256": "0" * 64}]
+        grid.write(path, envelope)
+        with self.assertRaisesRegex(compare.InputError, "runner_netlist_closure"):
+            grid.finish(self.bundle, grid.ROOT / "fine")
+        self.assertFalse((self.bundle / "selection.json").exists())
+
+    def test_runner_version_and_worker_digest_are_recorded_and_compared(self):
+        path = self.bundle / "fine.sim.json"
+        envelope = grid.read(path)
+        envelope["environment"]["remote"]["runner_klt_version"] = None
+        grid.write(path, envelope)
+        with self.assertRaisesRegex(compare.InputError, "model or simulator identity"):
+            grid.finish(self.bundle, grid.ROOT / "fine")
+        self.emit("fine")
+        envelope = grid.read(path)
+        envelope["environment"]["remote"]["worker_environment"]["simulator"]["binary_sha256"] = "c" * 64
+        grid.write(path, envelope)
+        with self.assertRaisesRegex(compare.InputError, "worker_ngspice_sha256"):
+            grid.finish(self.bundle, grid.ROOT / "fine")
+        self.emit("fine")
+        envelope = grid.read(path)
+        envelope["environment"]["remote"]["worker_environment"]["simulator"].pop("binary_sha256")
+        grid.write(path, envelope)
+        with self.assertRaisesRegex(compare.InputError, "worker ngspice build banner"):
+            grid.finish(self.bundle, grid.ROOT / "fine")
+        self.emit("fine")
+        self.assertEqual(grid.finish(self.bundle, grid.ROOT / "fine"), 0)
+        evidence = grid.read(self.bundle / f"{PID}_coarse.json")
+        self.assertEqual(evidence["worker_ngspice_sha256"], self.worker_digest)
+        self.assertEqual(evidence["runner_klt_version"], "0.8.0")
 
     def test_rejects_wrong_worker_window_and_altered_waveform(self):
         path = self.bundle / "fine.sim.json"

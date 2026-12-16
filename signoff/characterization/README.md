@@ -307,6 +307,46 @@ curves disagree. The record's cross-bench diagnostic columns
 `ivdd_ac_record_a`, `ivdd_ratio`) are logged, not gated, and stay outside
 the audit. Historical sim records are untouched; only a new report is minted.
 
+### Output swing from batch two-pass evidence (issue #503)
+
+The `output-swing` record may pin the batch two-pass evidence instead:
+`swing_two_pass` = `{files: {<point>: {coarse, fine}}}`, one sha256-pinned
+pass-evidence JSON per pass per PVT point (`sim/output-swing/klt/grid.py`
+writes them from the collected Spot jobs: the simulated DUT and bench hashes,
+the worker ngspice banner and binary digest, the runner klt version, the
+runner's OSDI and model digests, the PVT key, the Vid sweep actually run and
+the sampled curves), beside the audited `csv` it reproduces. The same
+`swing_raw_audit` definition check re-derives every cell from those curves
+(`SWING_AUDIT_RULE` in the generated report) and reports
+`sources.output-swing.swing_two_pass = {status: verified, points, pins_sha256}`.
+
+Run `20261215-040930-d9aead65` (coarse job `klt-sim-bb8a2b915898`, fine job
+`klt-sim-28c97912fbc4`, runner klt 0.10.0, ngspice-47) is selected by the
+alternate selection
+[`selections/swing-two-pass/selection.json`](selections/swing-two-pass/selection.json):
+`selection.json` with `records.output-swing` replaced by that run's record and
+the `inventory` pointing at the `testbenches.txt` copy beside it, whose
+Output swing row cites the run's `summary.csv` (item 8 and item 9 must name
+the same record). Every other record is the archived selection's. Its report
+is retained in that directory's own `reports/` store; the item 8 store under
+`reports/`, `../evidence/characterization.json` and the archived control
+`20261127-060706-47d6403` are untouched — the coordinated refresh that moves
+the default selection to this evidence is #497 / #312, not this one.
+
+```bash
+# restore the bundle first (sim/output-swing/README.md, "Two-pass batch swing audit"), then:
+D=signoff/characterization/selections/swing-two-pass
+python3 signoff/characterization/generate.py --selection $D/selection.json --reports-dir $D/reports --check
+python3 signoff/characterization/generate.py --check            # the archived control still reproduces
+```
+
+At the pinned evidence the three swing rows carry the archived verdicts at the
+same binding corners: headroom from VDD PASS, 251.488 mV at `mos_fs` / -40 C /
+1.08 V; headroom from VSS PASS, 141.179 mV at `mos_ff` / -40 C / 1.08 V;
+tracking span **FAIL**, 0.570960396 V at `mos_ss` / 125 C / 1.08 V (harness
+0.570957773 V) — the same recorded spec miss, graded literally, never rounded
+or waived. Every non-swing row is byte-identical to the archived report.
+
 ## Input-offset batch record (issue #504)
 
 The `input-offset` record can be selected either as the local-harness CSV
@@ -371,6 +411,10 @@ refused byte-for-byte intact, rolls back a part-way failure, and swaps the
 evidence envelope in atomically — a reader never sees a truncated envelope,
 and a concurrent mint with the same record id refuses instead of overwriting.
 A lock left behind by a killed mint is removed by hand before re-running.
+`--reports-dir DIR` mints into (and `--check`s) another report store; only the
+item 8 store under `reports/` re-wraps the evidence envelope, so an alternate
+selection can retain its report without touching the item 8 citation (the
+`selections/` example above).
 Then refresh the two pins it prints —
 `signoff/block-manifest.json` `evidence["8"].content_hash` and
 `signoff/pinned-inputs.json` `inputs["8"]` — re-grade with

@@ -140,11 +140,16 @@ for phase in coarse fine; do
   mv "${SCRATCH}/${phase}.sim.json" "${bundle}/${phase}.sim.json"
 done
 cp "${bundle}/environment.begin.json" "${SCRATCH}/${RECORD_ID}.coarse.env.json"
+# klt reports the retained snapshots, staged from this gitignored bundle, by
+# digest alone; env_identity.py finalize-batch binds them through --retained.
+retained_list="$(python3 "${SCRIPT_DIR}/grid.py" retained "${bundle}")" || exit 4
+retained_args=()
+while IFS= read -r item; do [[ -n "${item}" ]] && retained_args+=(--retained "${item}"); done <<< "${retained_list}"
 sg13g2_env_identity_finalize_batch "${RECORD_ID}" "${SCRATCH}/${RECORD_ID}.coarse.env.json" \
-  "${bundle}/environment.coarse.json" "${bundle}/coarse.sim.json"
+  "${bundle}/environment.coarse.json" "${bundle}/coarse.sim.json" ${retained_args[@]+"${retained_args[@]}"}
 cp "${bundle}/environment.begin.json" "${SCRATCH}/${RECORD_ID}.fine.env.json"
 sg13g2_env_identity_finalize_batch "${RECORD_ID}" "${SCRATCH}/${RECORD_ID}.fine.env.json" \
-  "${bundle}/environment.json" "${bundle}/fine.sim.json"
+  "${bundle}/environment.json" "${bundle}/fine.sim.json" ${retained_args[@]+"${retained_args[@]}"}
 rc=0
 python3 "${SCRIPT_DIR}/grid.py" finish "${bundle}" "${SCRATCH}/fine" || rc=$?
 case "${rc}" in

@@ -18,6 +18,7 @@ import io
 import json
 import math
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -555,6 +556,22 @@ class CommittedEvidence(unittest.TestCase):
             rc = generate.check(REPO, SELECTION, None)
         self.assertEqual(rc, 0, out.getvalue())
 
+    def test_swing_report_reproduction_uses_its_bundle_selection_and_store(self):
+        selection = Path("signoff/characterization/selections/swing-two-pass/selection.json")
+        store = selection.parent / "reports"
+        record = generate.latest_report(REPO / store)
+        report = json.loads(record.read_text())
+        markdown = generate.render_markdown(report)
+        self.assertEqual(markdown, record.with_suffix(".md").read_text())
+        commands = markdown.split("```bash\n", 1)[1].split("```", 1)[0]
+        bundle = Path(report["content"]["sources"]["output-swing"]["csv"]).parent
+        self.assertIn(f"klt artifact get manifests/artifacts/{bundle.name}.manifest.json", commands)
+        self.assertIn("tar -xkzf", commands)
+        calls = [shlex.split(line, comments=True) for line in commands.splitlines() if line.startswith("python3 ")]
+        render = ["python3", generate.GENERATOR_REL, "--selection", str(selection), "--reports-dir", str(store)]
+        self.assertIn(render, calls)
+        self.assertIn([*render, "--check", str(record.relative_to(REPO))], calls)
+
 
 class PdkProvenance(EvidenceCase):
     """Issue #191: selected records pin a run-time PDK/model identity sidecar."""
@@ -974,6 +991,41 @@ class NegativeControls(EvidenceCase):
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(generate.check(self.fx.root, self.fx.selection_path, report), 1)
 
+    def test_mint_into_another_report_store_leaves_the_item8_envelope_alone(self):
+        # An alternate selection (issue #503) retains its report in its own store.
+        self.fx.heal_precision_rows()
+        other = self.fx.root / "signoff/characterization/selections/alternate/reports"
+        other.parent.mkdir(parents=True)
+        selection = other.parent / "selection.json"
+        shutil.copyfile(self.fx.selection_path, selection)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(generate.mint(self.fx.root, selection, other), 0)
+        alternate = generate.latest_report(other)
+        md = alternate.with_suffix(".md").read_text()
+        check_line, = (line for line in md.splitlines() if line.startswith("python3 ") and "--check" in line)
+        self.assertEqual(shlex.split(check_line), [
+            "python3", generate.GENERATOR_REL, "--selection", str(selection.relative_to(self.fx.root)),
+            "--reports-dir", str(other.relative_to(self.fx.root)), "--check", str(alternate.relative_to(self.fx.root)),
+        ])
+        self.assertIn(str(alternate.relative_to(self.fx.root)), out.getvalue())
+        self.assertNotIn(generate.ENVELOPE_REL, out.getvalue())
+        self.assertFalse((self.fx.root / generate.ENVELOPE_REL).exists())
+        self.assertIsNone(generate.latest_report(self.fx.root / generate.REPORTS_REL))
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(generate.mint(self.fx.root, self.fx.selection_path), 0)
+            self.assertEqual(generate.check(self.fx.root, selection, None, other), 0)
+            self.assertEqual(generate.check(self.fx.root, self.fx.selection_path, None), 0)
+        envelope = json.loads((self.fx.root / generate.ENVELOPE_REL).read_text(encoding="utf-8"))
+        newest = generate.latest_report(self.fx.root / generate.REPORTS_REL)
+        # the envelope wraps the item 8 store's own newest record, never the alternate
+        self.assertEqual(envelope["provenance"]["input"]["path"]["path"], f"{generate.REPORTS_REL}/{newest.name}")
+        self.assertEqual(envelope["provenance"]["input"]["content_hash"], generate.sha256_file(newest))
+        self.assertNotEqual(envelope["provenance"]["input"]["path"]["path"], str(alternate.relative_to(self.fx.root)))
+        self.fx.set_cell("open-loop-ac", "mos_tt_27C_1.20V", "pm_deg", "55.0")
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(generate.check(self.fx.root, selection, None, other), 1)
+
     def test_mint_never_overwrites_a_record(self):
         class FrozenClock(datetime):
             @classmethod
@@ -1065,6 +1117,23 @@ class MintPublication(unittest.TestCase):
         # the lock is released, no staging file survived, the record reproduces
         self.assertFalse((reports / generate.MINT_LOCK_NAME).exists())
         self.assertEqual(list(reports.glob(".*.part")), [])
+        self.assertEqual(generate.check(self.fx.root, self.fx.selection_path, None), 0)
+
+    def test_alternate_mint_while_item8_envelope_is_staged(self):
+        envelope = self.fx.root / generate.ENVELOPE_REL
+        other = self.fx.root / "alternate reports"
+        stage = generate._stage_text
+
+        def interleave(dest, text):
+            tmp = stage(dest, text)
+            if dest == envelope:
+                self.assertEqual(generate.mint(self.fx.root, self.fx.selection_path, other), 0)
+                self.assertTrue(tmp.is_file())
+            return tmp
+
+        with mock.patch.object(generate, "_stage_text", side_effect=interleave):
+            self.assertEqual(self.mint_pinned(datetime(2030, 1, 2, tzinfo=timezone.utc)), 0)
+        self.assertEqual(generate.check(self.fx.root, self.fx.selection_path, None, other), 0)
         self.assertEqual(generate.check(self.fx.root, self.fx.selection_path, None), 0)
 
     def test_existing_json_only_or_md_only_twin_is_preserved_and_refused(self):
