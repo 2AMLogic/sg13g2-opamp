@@ -259,17 +259,14 @@ if [[ ${passed} -eq 0 ]]; then
   exit 1
 fi
 
-# Model-identity recheck (issue #209) and AC-join provenance (issue #224),
-# right after the last solver and before any record file is finalized: on
-# drift this exits 4 with only the incomplete .csv.raw/corners/ left. On a
-# match it publishes the BEGIN capture as records/<id>.env.json and the
-# accepted source's hashes/compatibility basis as records/<id>.ac-join.json.
-sg13g2_env_identity_finalize "${RECORD_ID}" "${ENV_BEGIN}" "${RECORDS_DIR}/${RECORD_ID}.env.json"
-sg13g2_ac_join_publish "${AC_JOIN_PROV}" "${RECORDS_DIR}/${RECORD_ID}.ac-join.json"
-rm -f "${ENV_SCRATCH}/${RECORD_ID}.env.json" "${ENV_SCRATCH}/${RECORD_ID}.ac-join.json" "${ENV_SCRATCH}/${RECORD_ID}.ac-source.csv"
-rmdir "${ENV_SCRATCH}" 2>/dev/null || true
-
-mv "${CSV_OUT}.raw" "${CSV_OUT}"
+# Model-identity recheck (issue #209), AC-join provenance (issue #224),
+# scratch cleanup and raw CSV promotion, right after the last solver and
+# before any record file is finalized: on drift or a sidecar collision this
+# exits 4 with only the incomplete .csv.raw/corners/ left. On a match it
+# publishes the BEGIN capture as records/<id>.env.json and the accepted
+# source's hashes/compatibility basis as records/<id>.ac-join.json.
+sg13g2_ac_join_finalize "${RECORD_ID}" "${ENV_BEGIN}" "${RECORDS_DIR}/${RECORD_ID}.env.json" \
+  "${AC_JOIN_PROV}" "${RECORDS_DIR}/${RECORD_ID}.ac-join.json" "${ENV_SCRATCH}" "${CSV_OUT}"
 
 {
   echo "op_pass_count,${passed} of ${total}, op_sane failures: ${#op_fail_points[@]} (${op_fail_points[*]:-none})"
