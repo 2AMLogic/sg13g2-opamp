@@ -9,6 +9,24 @@
 
 ## Entries
 
+### 2026-12-17
+
+- **PR #687**: Bump Repo Skills 0.27.8 -> 0.29.20
+
+### 2026-12-16
+
+- **PR #686**: chore(loom): resync installed Loom to v0.20.144
+- **PR #685**: refactor(sim): share the AC-join finalize sequence across sweeps
+- **PR #681**: feat(sim): collect and admit the live two-pass output-swing grid
+- **PR #683**: refactor(sim): share the backend-flag assembly across bench runners
+- **Issue #684** (closed): Centralize publication of environment and AC-join sidecars
+- **Issue #682** (closed): Share optional backend flag assembly across six bench runners
+
+### 2026-12-15
+
+- **PR #680**: sim: land the 45-point input-cmr klt grid record on the batch fleet
+- **Issue #325** (closed): sim: express the input-cmr (ICMR) bench as a klt sim request so the drawn-fingering re-run (#237) can run on the batch fleet
+
 ### 2026-12-14
 
 - **PR #678**: chore(loom): resync installed Loom to v0.20.136
