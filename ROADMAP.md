@@ -78,7 +78,8 @@ What landed since the last roadmap, all on the DR-0001 circuit:
    PSRR+ that cites `sim/gm-id-characterization/` for every sizing choice, the
    compensation constraints from the #430 study, and the DR-0001 rows it
    supersedes. Slew and quiescent current are re-derived, not inherited. The
-   45-corner re-runs are Next.
+   45-corner re-runs are Next. The topology decision record can proceed while
+   #497 is pending.
 
 `WORK_PLAN.md` lists nothing as ready today: #332 is held by its own open PR
 [#333](https://github.com/2AMLogic/sg13g2-opamp/pull/333), which is stacked on
@@ -92,7 +93,9 @@ the held branch of PR #303. See the first open question.
   ratified: `design/opamp_core.sch`, the regenerated netlist, and new
   append-only 45-corner `klt sim` records for every row. #342 then measures
   PSRR+, adds a bias or cascode change only if the worst case is still short,
-  and carries the restated bounds into `spec/`. The Monte Carlo CMRR grid's
+  and carries the restated bounds into `spec/`. Landing a changed schematic
+  netlist for either issue requires #497 and refreshing the six deterministic
+  characterization records against that netlist. The Monte Carlo CMRR grid's
   budget is stated on #332 before it is launched.
 - **Deterministic characterization across a netlist change**
   ([#497](https://github.com/2AMLogic/sg13g2-opamp/issues/497)). Refresh
@@ -133,11 +136,15 @@ the held branch of PR #303. See the first open question.
   Agents do not ratify. PR #303 is held and waits on the design fix in #342.
   Items 5 and 8 cannot turn `met` until bounds are ratified on the new design.
 - **Input-noise spectrum from a batch run**
-  ([#502](https://github.com/2AMLogic/sg13g2-opamp/issues/502)): needs a
-  klayout-tools release that exports the spectrum, a confirmed runner image
-  ([klayout-tools#7872](https://github.com/2AMLogic/klayout-tools/issues/7872))
-  and a newer `signoff/klt-pin.txt`. It holds #497, which gates the #312
-  candidate and #237. The post-layout citation (#86) follows #237.
+  ([#502](https://github.com/2AMLogic/sg13g2-opamp/issues/502)): spectrum
+  export shipped in [klayout-tools v0.10.0](https://github.com/2AMLogic/klayout-tools/releases/tag/v0.10.0)
+  on December 5. Confirm that the deployed batch runner returns the spectrum
+  ([klayout-tools#7872](https://github.com/2AMLogic/klayout-tools/issues/7872)),
+  select the matching client through `KLT` in `sim/input-noise/klt/run.sh`,
+  and capture and pin the log and 81-point spectrum for each of the 45 corners
+  for the independent noise audit. #502 holds #497, which gates the #312
+  candidate, #237, and changed schematic netlists for #332 and #342. The
+  post-layout citation (#86) follows #237.
 - **Layout pin move**
   ([#312](https://github.com/2AMLogic/sg13g2-opamp/issues/312)): `layout/klt-pin.txt`
   is still v0.6.0. Regenerated at a newer klayout-tools, the layout returned
@@ -180,9 +187,9 @@ the held branch of PR #303. See the first open question.
    #312 with the 24.3 µm + 2 kΩ compensation candidate, post-layout #86) be
    finished before the topology is replaced, or stopped because the new
    topology re-earns those items anyway?
-3. #502 needs a klayout-tools release newer than the v0.8.0 in
-   `signoff/klt-pin.txt`. Which release does the signoff pin move to, and is
-   that bump approved?
+3. Which release should grade the T1 register when the v0.8.0 revision in
+   `signoff/klt-pin.txt` is next updated, and is that bump approved? Updating
+   this pin requires regenerating the signoff report.
 4. Are DR-0010's per-draw limits and target yield (#108) ratified now on the
    DR-0001 circuit, or folded into the new topology as DR-0011 was?
 5. Which area definition does DR-0007 ratify, and is the area measured on the
