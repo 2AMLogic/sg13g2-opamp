@@ -28,7 +28,7 @@ graded at the klayout-tools revision in `signoff/klt-pin.txt`, v0.8.0) marks
 | 2 Layout | met | `layout/opamp_core/opamp_core.gds`, generator `layout/opamp_core/generate.py` |
 | 3 DRC clean | met | `layout/opamp_core/drc_report.json` (coverage gaps quoted in `layout/README.md`) |
 | 4 LVS clean | met | `layout/opamp_core/lvs_report.json`, `match` |
-| 5 Corner verification | unmet, `check_failed` | seven `klt sim` envelopes cited; the noise, systematic-offset and swing envelopes fail their literal bounds |
+| 5 Corner verification | unmet, `check_failed` | Of seven cited `klt sim` envelopes, noise, systematic offset and swing miss their bounds. The register also lists `cmrr_mismatch` in `detail.declared_gaps`. |
 | 6 Monte Carlo evidence | unmet, `no_evidence` | offset and CMRR campaigns exist as harness records; no `klt yield` report, and no ratified per-draw limit or target yield |
 | 7 Post-layout | unmet, `no_evidence` | `layout/opamp_core/pex_report.json` exists but is not cited: its two legs simulate different device geometry (`signoff/README.md`, "Item 7") |
 | 8 Characterization report | unmet, `check_failed` | `signoff/characterization/reports/20261127-060706-47d6403.md` is FAIL: 9 of 12 ratified bounds pass, `input_noise`, `offset_systematic` and `swing_span` miss as written |
@@ -56,16 +56,18 @@ What landed since the last roadmap, all on the DR-0001 circuit:
   output-swing benches now reproduce on the batch fleet (#500, #501, #504,
   #505, #325, #503). Input noise is the one left ([#502](https://github.com/2AMLogic/sg13g2-opamp/issues/502)).
 - **Compensation study** (`sim/post-layout/cc-sizing-430/`, `rz-nulling-430/`,
-  `rz-layout-430/`, `rz-trim-430/`): on the newer extraction the retained
-  layout misses phase margin at fast/hot; a 2 kΩ `rppd` nulling resistor with
-  a 24.3 µm Miller capacitor is the one simulated size meeting both the phase
-  margin and slew bounds. The numbers are handed to #332 for the new sizing.
+  `rz-layout-430/`, [`rz-trim-430/`](sim/post-layout/rz-trim-430/README.md)).
+  The retained layout misses phase margin at fast/hot on the newer extraction.
+  With a 2 kΩ `rppd` nulling resistor and a 24.3 µm Miller capacitor, the
+  candidate meets the extracted phase-margin and schematic slew bounds. Only
+  7 of 45 extracted slew corners completed, so DR-0013 leaves that row
+  `ungraded`. These measurements inform sizing for #332.
 - **Decision records**: DR-0012 (typical passives on the standing grid, and a
   nine-section sweep when a drawn resistor lands), DR-0013 (extracted-leg
-  slew with a PDK resistor waits on the extractor), DR-0014 (CMRR/PSRR
-  evidence citations, no bound moved), DR-0015 (the two Monte Carlo records
-  become superseded evidence and their rows `UNVERIFIED` once the netlist
-  changes).
+  slew requires a rerun with the resistor body tied to the rail hub), DR-0014
+  (CMRR/PSRR evidence citations, no bound moved), DR-0015 (the two Monte
+  Carlo records become historical and their rows `UNVERIFIED` when #237
+  adopts the drawn fingering).
 
 ## Now
 
@@ -92,10 +94,12 @@ the held branch of PR #303. See the first open question.
   PSRR+, adds a bias or cascode change only if the worst case is still short,
   and carries the restated bounds into `spec/`. The Monte Carlo CMRR grid's
   budget is stated on #332 before it is launched.
-- **Characterization re-mint across a netlist change**
-  ([#497](https://github.com/2AMLogic/sg13g2-opamp/issues/497)). Any netlist
-  change needs every selected record refreshable from batch runs; #502 is the
-  last input.
+- **Deterministic characterization across a netlist change**
+  ([#497](https://github.com/2AMLogic/sg13g2-opamp/issues/497)). Refresh
+  six records from batch evidence on the changed netlist. They cover open-loop
+  AC with DC continuity, slew, input noise, output swing, systematic input
+  offset and CMRR/PSRR. Input noise (#502) is the last open bench. #237 owns
+  ICMR selection and the coordinated report on the drawn netlist.
 - **DR-0011 prose and review hygiene**
   ([#344](https://github.com/2AMLogic/sg13g2-opamp/issues/344),
   [#343](https://github.com/2AMLogic/sg13g2-opamp/issues/343)), after #332 and
@@ -105,9 +109,12 @@ the held branch of PR #303. See the first open question.
 
 - **Drawn-fingering netlist** (DR-0008 step 3,
   [#237](https://github.com/2AMLogic/sg13g2-opamp/issues/237)), after #497.
-  Done when `design/check_netlist_regen.py` passes on the `ng`/`m` form, the
-  ICMR batch result is selectable for item 8, and a report is minted with
-  three `UNVERIFIED` rows (DR-0015).
+  Verify the regenerated `ng`/`m` netlist with `design/check_netlist_regen.py`.
+  Run `bash layout/opamp_core/run_lvs.sh` against the expanded reference and
+  match all 38 devices with zero mismatches. Select the drawn-netlist ICMR
+  batch result for item 8. Under DR-0015 the two Monte Carlo records stay
+  pinned to the lumped netlist as historical evidence. Mint and reproduce the
+  drawn-netlist report with their three rows graded `UNVERIFIED`.
 - **Post-layout citation, T1 item 7**
   ([#86](https://github.com/2AMLogic/sg13g2-opamp/issues/86)), after #237.
   Done when a `klt pex` report whose two legs share device geometry is cited
@@ -129,7 +136,8 @@ the held branch of PR #303. See the first open question.
   ([#502](https://github.com/2AMLogic/sg13g2-opamp/issues/502)): needs a
   klayout-tools release that exports the spectrum, a confirmed runner image
   ([klayout-tools#7872](https://github.com/2AMLogic/klayout-tools/issues/7872))
-  and a newer `signoff/klt-pin.txt`. It holds #497, and through it #237 and #86.
+  and a newer `signoff/klt-pin.txt`. It holds #497, which gates the #312
+  candidate and #237. The post-layout citation (#86) follows #237.
 - **Layout pin move**
   ([#312](https://github.com/2AMLogic/sg13g2-opamp/issues/312)): `layout/klt-pin.txt`
   is still v0.6.0. Regenerated at a newer klayout-tools, the layout returned
@@ -138,8 +146,14 @@ the held branch of PR #303. See the first open question.
   attributed (PR #431); the convergence finding waits on two probe runs that
   need a worker able to submit batch jobs
   ([#435](https://github.com/2AMLogic/sg13g2-opamp/issues/435), PR #490).
-- **Extracted-leg slew with a drawn PDK resistor** (DR-0013): waits on
-  [klayout-tools#7317](https://github.com/2AMLogic/klayout-tools/issues/7317).
+  Landing the 24.3 µm candidate also changes the schematic netlist, so #312
+  needs #497 to refresh its deterministic characterization evidence.
+- **Extracted-leg slew with a drawn PDK resistor** (DR-0013).
+  [klayout-tools#7346](https://github.com/2AMLogic/klayout-tools/pull/7346)
+  closed [#7317](https://github.com/2AMLogic/klayout-tools/issues/7317) on
+  November 23. Pin a revision carrying the fix, regenerate the extraction with
+  the opt-in `drop-r-body` variant for the resistor body net, and rerun the
+  45-corner extracted slew grid on the committed bench to grade the row.
 - **Upstream:** source/drain implants are not drawn by `klt gen mos_array`
   ([klayout-tools#2580](https://github.com/2AMLogic/klayout-tools/issues/2580)),
   so the committed stream is not a manufacturable mask set.
@@ -155,10 +169,13 @@ the held branch of PR #303. See the first open question.
 
 ## Open direction questions
 
-1. #332 is the only Now item, and it is not dispatchable while its PR #333 is
-   open against the held branch of PR #303, which itself waits on #342, which
-   waits on #332. Should PR #333 be retargeted to `main` and merged, or should
-   the topology decision record be split into its own issue?
+1. #332 is held by its stacked PR #333. Retargeting #333 directly to `main`
+   would also bring in #303's `submitted for ratification` status for DR-0011
+   and its proposed PSRR+ bound of ≥ 26.9 dB. The [December 3 ruling](https://github.com/2AMLogic/sg13g2-opamp/pull/303#issuecomment-7385500722)
+   holds that submission until #342 produces new measurements on the #332
+   redesign. Should #333's DR-0001 swing evidence be extracted into a
+   standalone PR against `main`, or should the topology decision record get
+   its own issue?
 2. Should the remaining DR-0001 work (drawn fingering #237, the layout pin move
    #312 with the 24.3 µm + 2 kΩ compensation candidate, post-layout #86) be
    finished before the topology is replaced, or stopped because the new
