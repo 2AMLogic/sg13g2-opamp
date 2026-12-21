@@ -9,6 +9,10 @@
 
 ## Entries
 
+### 2026-12-20
+
+- **Issue #503** (closed): Reproduce the output-swing audit from batch DC sweeps
+
 ### 2026-12-17
 
 - **PR #687**: Bump Repo Skills 0.27.8 -> 0.29.20
@@ -393,68 +397,4 @@
 - **Issue #296** (closed): Adopt the common artifact store for sim evidence (manifests in git, bytes via klt artifact)
 - **PR #295**: ci: share one fail-closed offline test runner and wire it into pnpm test
 - **Issue #294** (closed): Replace exit-0 package.json test stubs and duplicated CI test enumeration with one offline test runner
-
-### 2026-10-20
-
-- **PR #293**: docs: request fresh two-key ratification of the unchanged DR-0002 requirements
-- **PR #292**: characterization: grade the four open-loop rows from the corrected AC record behind a raw-envelope audit
-
-### 2026-10-19
-
-- **PR #289**: docs: propose yield requirements for offset-random and mismatch-CMRR rows (DR-0010)
-- **PR #285**: refactor: pass PVT axes to cmrr-mismatch Python blocks via argv
-- **Issue #284** (closed): Dedupe PVT axes: cmrr-mismatch embedded Python re-hardcodes grid after #281
-- **PR #287**: refactor: load open-loop-ac harness CSV via shared loader
-- **Issue #286** (closed): Move open-loop-ac compare.py harness CSV loader onto shared load_harness_csv_rows (last hand-rolled copy; crashes on short rows)
-
-### 2026-10-18
-
-- **PR #282**: refactor: define PVT temperature/supply axes and CL once in sim/preflight.sh
-- **Issue #281** (closed): Hold the temperature/supply grid axes and CL once in sim/preflight.sh (9 runners copy them; corners already centralized by #54)
-- **PR #280**: refactor: share the open-loop klt bench between pre- and post-layout legs
-- **Issue #279** (closed): Remove duplicated open-loop AC klt bench copies under sim/post-layout/klt/
-- **PR #276**: refactor: move open-loop klt run.sh onto the shared klt_run_common helper
-- **Issue #274** (closed): Move sim/open-loop-ac/klt/run.sh onto klt_run_common.sh: last hand-copied klt wrapper, missing reservation/no-clobber/identity
-- **PR #272**: refactor: consolidate serialized-cell checkers into one _cell_problem helper
-- **Issue #271** (closed): Consolidate the four serialized-cell checkers in characterization generate.py into one helper
-- **PR #270**: docs(signoff): count PSRR's complete klt sim request in item-5 summary
-- **Issue #99** (closed): sim: express the PSRR bench as a klt sim request (T1 item 5 coverage, follow-up to #85)
-
-### 2026-10-17
-
-- **PR #267**: feat(signoff): cite klt sim envelopes for T1 item 5 with declared gaps
-- **Issue #266** (closed): T1 item 5: cite the committed klt sim envelopes as a multi-row citation with declared gaps (klayout-tools#2959)
-- **PR #263**: docs: record completed PR #27 authority search in DR-0009
-- **PR #258**: refactor: share raw-artifact pin validation and read loop across characterization families
-- **Issue #256** (closed): Collapse triplicated raw-artifact pin validation and pin-check/read loops in characterization generate.py
-- **PR #261**: docs: add offset analysis to the design-margin plan
-- **Issue #239** (closed): Prepare the offset-margin contribution to #101 while retaining the literal 21.9 mV limit
-- **PR #259**: docs: plan four-row design margin and record literal-limit direction
-- **PR #257**: refactor: delegate open-loop-ac index_envelope to shared klt_envelope gate
-- **Issue #255** (closed): Remove duplicated index_envelope body in open-loop-ac compare.py (delegate to klt_envelope)
-- **PR #253**: refactor: move open-loop-ac compare.py onto shared klt_envelope helpers
-- **Issue #252** (closed): Consolidate open-loop-ac compare.py onto shared klt_envelope (drop ~65 LOC of duplicated helpers)
-- **PR #218**: feat(signoff): attest T1 item 10 with an audited repo-hygiene inventory
-- **Issue #217** (closed): signoff: attest T1 item 10 (repo hygiene) with a tool-produced klt signoff --attest 10 envelope
-
-### 2026-10-16
-
-- **PR #250**: sim: join PSRR Av0 from the open-loop klt sim envelope
-- **PR #248**: sim: commit 45-corner klt sim envelopes for the open-loop AC bench
-- **Issue #85** (closed): sim: express the open-loop AC bench as a `klt sim` request, the first gradable envelope toward T1 item 5
-
-### 2026-10-15
-
-- **PR #102**: sim: open-loop AC bench as klt sim AC + OP requests with a harness comparison (no envelope yet: fleet runner klt 0.5.0)
-- **PR #243**: sim: AC-ground inn in the open-loop AC and PSRR benches; re-run 45 corners on the batch fleet
-- **Issue #241** (closed): sim: open-loop AC bench leaves inn AC-floating (Lbreak with no C to ground) -- GBW about halved, PM overstated, parasitic-sensitive
-- **PR #242**: sim: #237 fingering probe (inn-grounded diagnostic) + DR 0008 option 1; bench defect filed as #241
-- **PR #240**: sim: input-offset (systematic) klt sim request and real 45-corner envelope (T1 item 5, #97)
-- **Issue #97** (closed): sim: express the input-offset bench (systematic half) as a klt sim request (T1 item 5 coverage, follow-up to #85)
-- **PR #238**: sim: real 45-corner slew-rate klt sim envelope + harness comparison (T1 item 5, #95)
-- **Issue #95** (closed): sim: express the slew-rate bench as a klt sim request (T1 item 5 coverage, follow-up to #85)
-- **PR #236**: feat(signoff): 45-corner post-layout pex run as uncited evidence; item 7 not met (#86)
-- **PR #235**: sim: real 45-corner input-noise klt envelope + measured comparison (#96)
-- **Issue #96** (closed): sim: express the input-noise bench as a klt sim request (T1 item 5 coverage, follow-up to #85)
-- **PR #183**: signoff: attest T1 item 1 with an audited design-source inventory
 
