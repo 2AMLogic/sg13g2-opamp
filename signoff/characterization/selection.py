@@ -17,6 +17,7 @@ import json
 import math
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
+from typing import Callable, NamedTuple
 
 from common import (
     BOUND_OPS,
@@ -110,15 +111,15 @@ def load_selection(path: Path) -> dict:
         if ("env_sidecar" in rec) != ("env_sidecar_sha256" in rec):
             raise SelectionError(f"selection: record {key}: `env_sidecar` and `env_sidecar_sha256` go together")
         if "draws_csv_sha256" in rec and "draws_csv" not in rec:
-            POPULATION_VALIDATORS["draws_csv"](key, None, rec, selection["records"])
-        for population, validate in POPULATION_VALIDATORS.items():
+            POPULATION_PINS["draws_csv"].validate(key, None, rec, selection["records"])
+        for population, pin in POPULATION_PINS.items():
             if population in rec:
-                validate(key, rec[population], rec, selection["records"])
-        for population, audit in POPULATION_AUDITS.items():
-            if population in rec and audit not in rec.get("definition_checks", []):
+                pin.validate(key, rec[population], rec, selection["records"])
+        for population, pin in POPULATION_PINS.items():
+            if population in rec and pin.audit not in rec.get("definition_checks", []):
                 raise SelectionError(
                     f"selection: record {key}: `{population}` is named, so the definition check "
-                    f"{audit!r} must run (raw evidence is never pinned and then ignored)"
+                    f"{pin.audit!r} must run (raw evidence is never pinned and then ignored)"
                 )
         for name in rec.get("definition_checks", []):
             if name not in DEFINITION_CHECKS:
@@ -377,34 +378,29 @@ def _validate_offset_klt_raw_selection(key: str, kr, _rec: dict, records: dict) 
     _validate_flat_klt_selection(key, "offset_klt_raw", kr, records, OFFSET_KLT_RAW_KINDS, ref_field="av0_join")
 
 
-# population key -> shape validator dispatched by `load_selection`. Every key
-# admitted here must also be mapped in `POPULATION_AUDITS` so raw evidence is
-# never pinned and then ignored.
-POPULATION_VALIDATORS = {
-    "draws_csv": _validate_draws_csv_selection,
-    "mc_samples": _validate_mc_samples_selection,
-    "noise_raw": _validate_noise_raw_selection,
-    "slew_raw": _validate_slew_raw_selection,
-    "swing_raw": _validate_swing_raw_selection,
-    "swing_two_pass": _validate_swing_two_pass_selection,
-    "slew_klt": _validate_slew_klt_selection,
-    "klt_raw": _validate_klt_raw_selection,
-    "offset_klt_raw": _validate_offset_klt_raw_selection,
-    "cmrr_psrr_klt": _validate_cmrr_psrr_klt_selection,
-}
+class PopulationPin(NamedTuple):
+    """One raw-population pin kind: the shape validator `load_selection` runs
+    on a record that names it, and the definition check that must audit it."""
 
-# population key -> the definition check that audits it. A record that pins a
-# population must run its audit (raw evidence is never pinned and then
-# ignored); the reverse direction is the `need` tag in DEFINITION_CHECKS.
-POPULATION_AUDITS = {
-    "slew_raw": "slew_raw_audit",
-    "noise_raw": "noise_raw_audit",
-    "swing_raw": "swing_raw_audit",
-    "swing_two_pass": "swing_raw_audit",
-    "mc_samples": "cmrr_mc_statistics",
-    "draws_csv": "offset_mc_statistics",
-    "slew_klt": "slew_klt_audit",
-    "klt_raw": "open_loop_klt_audit",
-    "offset_klt_raw": "offset_klt_audit",
-    "cmrr_psrr_klt": "cmrr_psrr_klt_audit",
+    validate: Callable[[str, object, dict, dict], None]
+    audit: str
+
+
+# population key -> its pin. `load_selection` dispatches `validate` for every
+# population a record names (all shapes before any audit check) and then
+# requires `audit` in the record's definition checks, so raw evidence is never
+# pinned and then ignored; the two are registered together, and a pin cannot
+# be admitted without its audit. The reverse direction (a check that needs a
+# population) is the `need` tag in DEFINITION_CHECKS.
+POPULATION_PINS = {
+    "draws_csv": PopulationPin(_validate_draws_csv_selection, "offset_mc_statistics"),
+    "mc_samples": PopulationPin(_validate_mc_samples_selection, "cmrr_mc_statistics"),
+    "noise_raw": PopulationPin(_validate_noise_raw_selection, "noise_raw_audit"),
+    "slew_raw": PopulationPin(_validate_slew_raw_selection, "slew_raw_audit"),
+    "swing_raw": PopulationPin(_validate_swing_raw_selection, "swing_raw_audit"),
+    "swing_two_pass": PopulationPin(_validate_swing_two_pass_selection, "swing_raw_audit"),
+    "slew_klt": PopulationPin(_validate_slew_klt_selection, "slew_klt_audit"),
+    "klt_raw": PopulationPin(_validate_klt_raw_selection, "open_loop_klt_audit"),
+    "offset_klt_raw": PopulationPin(_validate_offset_klt_raw_selection, "offset_klt_audit"),
+    "cmrr_psrr_klt": PopulationPin(_validate_cmrr_psrr_klt_selection, "cmrr_psrr_klt_audit"),
 }

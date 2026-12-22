@@ -4419,7 +4419,7 @@ class SlewKltAudit(KltEnvelopeAuditControlMixin, RawAuditCase):
 class PinnedPopulationNeedsItsAudit(unittest.TestCase):
     """population => check (issue #533): a record that pins a raw population
     must run the definition check that audits it, for every population in
-    `selection.POPULATION_AUDITS`, not only the klt ones."""
+    `selection.POPULATION_PINS`, not only the klt ones."""
 
     # (record, population, audit) for each population the committed selection pins.
     CASES = (
@@ -4441,38 +4441,42 @@ class PinnedPopulationNeedsItsAudit(unittest.TestCase):
         }
         case_keys = {population for _, population, _ in self.CASES}
         self.assertEqual(case_keys & other_refusal_tests.keys(), set())
-        self.assertEqual(case_keys | other_refusal_tests.keys(), set(selection.POPULATION_AUDITS))
+        self.assertEqual(case_keys | other_refusal_tests.keys(), set(selection.POPULATION_PINS))
         for population, refusal_test in other_refusal_tests.items():
             with self.subTest(population=population):
                 self.assertTrue(callable(refusal_test))
 
-    def test_table_covers_every_pinned_population(self):
+    def test_every_registered_audit_is_a_definition_check(self):
         import selection
-        self.assertEqual(
-            set(selection.POPULATION_AUDITS),
-            set(selection.POPULATION_VALIDATORS),
-        )
-        for audit in selection.POPULATION_AUDITS.values():
-            self.assertIn(audit, selection.DEFINITION_CHECKS)
+        for pin in selection.POPULATION_PINS.values():
+            self.assertIn(pin.audit, selection.DEFINITION_CHECKS)
 
-    def test_validators_table_dispatches_load_selection(self):
+    def test_registered_pin_is_validated_and_needs_its_audit(self):
+        """Issue #699: one registration carries both halves. An extra pin
+        registered with a validator and an audit is shape-checked by
+        `load_selection`, and a record that names it must run that audit --
+        there is no way to register the validator without the audit."""
         import selection
         extra = "extra_noise_pin"
-        with mock.patch.dict(
-            selection.POPULATION_VALIDATORS,
-            {extra: selection._validate_noise_raw_selection},
-        ):
-            self.assertEqual(
-                set(selection.POPULATION_VALIDATORS) - set(selection.POPULATION_AUDITS),
-                {extra},
-            )
-            selected = json.loads(SELECTION.read_text(encoding="utf-8"))
-            selected["records"]["slew-rate"][extra] = "not-an-object"
+        pin = selection.PopulationPin(selection._validate_noise_raw_selection, "noise_raw_audit")
+        selected = json.loads(SELECTION.read_text(encoding="utf-8"))
+        slew = selected["records"]["slew-rate"]
+        with mock.patch.dict(selection.POPULATION_PINS, {extra: pin}):
+            slew[extra] = "not-an-object"
             with tempfile.TemporaryDirectory() as tmp:
                 path = Path(tmp) / "selection.json"
                 path.write_text(json.dumps(selected), encoding="utf-8")
                 with self.assertRaisesRegex(generate.SelectionError, "must be an object"):
-                    generate.build_content(Path(tmp), path)
+                    generate.load_selection(path)
+                # the committed input-noise pin is well-formed, and slew-rate
+                # runs no noise audit: the registration alone must refuse it
+                slew[extra] = selected["records"]["input-noise"]["noise_raw"]
+                path.write_text(json.dumps(selected), encoding="utf-8")
+                with self.assertRaisesRegex(
+                    generate.SelectionError,
+                    f"`{extra}` is named, so the definition check 'noise_raw_audit' must run",
+                ):
+                    generate.load_selection(path)
 
     def test_population_without_its_audit_is_refused(self):
         for record, population, audit in self.CASES:
