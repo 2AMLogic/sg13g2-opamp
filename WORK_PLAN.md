@@ -3,12 +3,13 @@
 This work plan reflects GitHub labels at the time shown below. The [roadmap](ROADMAP.md) describes the project's direction.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-22T08:23:08Z (snapshot; compare against live labels)_
+_Generated: 2026-12-22T16:04:26Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
 
 - **#303**: docs: submit DR-0011 for two-key ratification (status flip) *(held: champion merge-risk hold)*
+- **#700**: Bump Repo Skills 0.29.20 -> 0.29.29 *(held: champion merge-risk hold)*
 
 ## Very Important
 
@@ -31,7 +32,6 @@ Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human 
 - **#435**: Resubmit the 1 MΩ and 1 GΩ TT substrate-tie probes and record the results on PR #431 *(held)*
 - **#497**: characterization: let selection.json re-mint deterministic rows from batch klt sim records across a netlist change *(held)*
 - **#502**: Reproduce the input-noise spectrum audit from a batch run *(held)*
-- **#691**: Check ICMR replica geometry against the DUT before running either bench
 
 ## Ready
 
@@ -49,13 +49,13 @@ _None._
 
 Issues currently being built (`loom:building`).
 
-- **#691**: Check ICMR replica geometry against the DUT before running either bench
+_None._
 
 ## PRs Awaiting Review
 
 PRs waiting on Judge (`loom:review-requested`).
 
-- **#696**: feat: guard the ICMR replica geometry against the DUT on both runners
+_None._
 
 ## Approved (Awaiting Merge)
 
@@ -64,6 +64,7 @@ PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-me
 - **#303**: docs: submit DR-0011 for two-key ratification (status flip) *(held: champion merge-risk hold)*
 - **#333**: docs(DR-0011): revision 5 restates swing as output range, discloses CMRR/gain gaps
 - **#490**: docs: record the open TT tie measurements and replacement procedure
+- **#700**: Bump Repo Skills 0.29.20 -> 0.29.29 *(held: champion merge-risk hold)*
 
 ## Proposed
 
@@ -84,6 +85,7 @@ Issues carrying `loom:curated`.
 ## Proposed (Architect / Hermit)
 
 - **#105**: signoff: express the statistical rows as klt yield evidence for T1 item 6 (offset MC, mismatch CMRR) *(architect)* *(held)*
+- **#703**: Keep the input-noise sweep running when one spectrum is truncated *(hermit)*
 
 ## Epics
 
@@ -93,15 +95,15 @@ _None._
 
 | Bucket | Count |
 |------|-------|
-| Operator merge-risk holds | 1 |
+| Operator merge-risk holds | 2 |
 | Very important | 2 |
-| Important | 11 |
+| Important | 10 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
-| In Progress (`loom:building`) | 1 |
+| In Progress (`loom:building`) | 0 |
 | Held, no other bucket | 4 |
-| PRs awaiting review | 1 |
-| Approved PRs awaiting merge | 3 |
+| PRs awaiting review | 0 |
+| Approved PRs awaiting merge | 4 |
 | Curated | 11 |
-| Architect / Hermit proposals | 1 |
+| Architect / Hermit proposals | 2 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->
