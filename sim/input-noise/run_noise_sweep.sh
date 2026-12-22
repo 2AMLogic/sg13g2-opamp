@@ -211,14 +211,18 @@ print('1' if all(0.9 <= g <= 1.1 for g in (glo, ghi)) else '0')
       # The definitions live in noise_post.py (stdlib only), shared with the
       # offline raw-evidence audit in signoff/characterization/generate.py
       # (issue #213) so the bench and the audit cannot diverge.
-      read -r cs_ratio s100 s1k s10k s100k s1m acoef bfloor fcorner ffrac < <(python3 "${EXPERIMENT_DIR}/noise_post.py" "${noise_csv}" "${vni_int}")
-      if [[ -z "${ffrac:-}" ]]; then
+      # Its one output line is the header's last ten columns as a group
+      # (SPECTRUM_FIELDS order, space-delimited, count checked there), and
+      # its exit status is tested directly: a rejected spectrum prints
+      # nothing and lands in the per-point failure accounting, instead of
+      # exiting the sweep under set -e at an unguarded read (issue #703).
+      if ! spectrum_cells="$(python3 "${EXPERIMENT_DIR}/noise_post.py" "${noise_csv}" "${vni_int}")"; then
         echo "run_noise_sweep.sh: SIM FAILED ${point_id} -- noise post-processing rejected ${noise_csv}" >&2
         sim_fail_points+=("${point_id}")
         continue
       fi
 
-      echo "${point_id},${corner},${temp},${vdd},${vcm},${op_pass},${vout},${vd1},${vd2},${vtail},${vibias},${ivdd},${clgain_lo},${clgain_hi},${vni_int},${cs_ratio},${s100},${s1k},${s10k},${s100k},${s1m},${acoef},${bfloor},${fcorner},${ffrac}" >> "${CSV_OUT}.raw"
+      echo "${point_id},${corner},${temp},${vdd},${vcm},${op_pass},${vout},${vd1},${vd2},${vtail},${vibias},${ivdd},${clgain_lo},${clgain_hi},${vni_int},${spectrum_cells// /,}" >> "${CSV_OUT}.raw"
 
       if [[ "${op_pass}" != "1" ]]; then
         op_fail_points+=("${point_id}")

@@ -168,13 +168,25 @@ def serialize(x):
 
 
 def main(argv):
+    """CLI the runner calls: `noise_post.py <spectrum.csv> <vni_int>`.
+
+    Prints the SPECTRUM_FIELDS group as one space-delimited line and exits 0;
+    on any rejection it prints nothing on stdout and exits non-zero. The
+    runner appends the line to its CSV row as a group, so the value count is
+    checked against SPECTRUM_FIELDS here, where the order is defined.
+    """
     path, vni_int = argv[1], float(argv[2])
     try:
         with open(path) as f:
             freqs, dens = parse_spectrum(f.read(), path)
-        print(" ".join(serialize(v) for v in derive(freqs, dens, vni_int)))
+        cells = [serialize(v) for v in derive(freqs, dens, vni_int)]
     except (NoiseError, OSError) as exc:
         raise SystemExit(f"noise_post.py: {exc}")
+    if len(cells) != len(SPECTRUM_FIELDS):
+        raise SystemExit(
+            f"noise_post.py: derived {len(cells)} values for {len(SPECTRUM_FIELDS)} SPECTRUM_FIELDS"
+        )
+    print(" ".join(cells))
     return 0
 
 
