@@ -3,7 +3,7 @@
 This work plan reflects GitHub labels at the time shown below. The [roadmap](ROADMAP.md) describes the project's direction.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-22T04:28:54Z (snapshot; compare against live labels)_
+_Generated: 2026-12-22T08:23:08Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -55,7 +55,7 @@ Issues currently being built (`loom:building`).
 
 PRs waiting on Judge (`loom:review-requested`).
 
-_None._
+- **#696**: feat: guard the ICMR replica geometry against the DUT on both runners
 
 ## Approved (Awaiting Merge)
 
@@ -99,7 +99,7 @@ _None._
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
 | In Progress (`loom:building`) | 1 |
 | Held, no other bucket | 4 |
-| PRs awaiting review | 0 |
+| PRs awaiting review | 1 |
 | Approved PRs awaiting merge | 3 |
 | Curated | 11 |
 | Architect / Hermit proposals | 1 |
