@@ -105,29 +105,46 @@ if [[ -z "${SWING_RECORD_CSV}" || ! -s "${SWING_RECORD_CSV}" ]]; then
 fi
 
 OSDI_DIR="${SG13G2_OSDI_DIR}"
+
+# --- Replica-geometry guard ----------------------------------------------
+# tb_cmr_mech.spice.tmpl replicates the DUT's input pair (XMpairr for
+# XM1/XM2), tail (XM5r for XM5) and bias diode (XMbiasr for XMbias) as
+# literal cards, and every bound below is read off those replicas. A DUT
+# that is redrawn (unit width with ng and m, DR-0008) or resized leaves
+# them at another geometry, and a replica at another geometry measures
+# another device's saturation edge -- silently, since each per-point check
+# compares the DUT with the replica, not either with the schematic. So
+# before a record id is reserved, compare the template's cards with the DUT
+# card each stands in for, on model, w, l, ng and m
+# (sim/input-cmr/replica_geometry.py, issue #691); the same read then fixes
+# the pair replica's constant-current threshold below, so that follows the
+# geometry instead of a second hand-written copy.
+REPLICA_TMPL="${SCRIPT_DIR}/testbench/tb_cmr_mech.spice.tmpl"
+# Freeze the DUT and both templates before checking them so a concurrent
+# regeneration cannot change the cards or DUT include used by the solver.
+GEOMETRY_DIR="$(mktemp -d "${TMPDIR:-/tmp}/icmr-geometry.XXXXXX")" || exit 3
+trap 'rm -rf -- "${GEOMETRY_DIR}"' EXIT
+FROZEN_DUT="${GEOMETRY_DIR}/opamp_core.spice"
+FROZEN_REPLICA="${GEOMETRY_DIR}/tb_cmr_mech.spice.tmpl"
+FROZEN_SWEEP="${GEOMETRY_DIR}/tb_cmr.spice.tmpl"
+cp "${SCRIPT_DIR}/testbench/tb_cmr.spice.tmpl" "${FROZEN_SWEEP}" || exit 3
+cp "${DUT_NETLIST_SRC}" "${FROZEN_DUT}" || exit 3
+cp "${REPLICA_TMPL}" "${FROZEN_REPLICA}" || exit 3
+geometry_rc=0
+python3 -I "${SCRIPT_DIR}/replica_geometry.py" check \
+  --dut "${FROZEN_DUT}" --replica "${FROZEN_REPLICA}" --sweep-template "${FROZEN_SWEEP}" || geometry_rc=$?
+if [[ "${geometry_rc}" -eq 1 ]]; then
+  echo "run_cmr_sweep.sh: check the reported differences against ${DUT_NETLIST_SRC} and the replica probes in ${REPLICA_TMPL} before re-running. Nothing was simulated." >&2
+  exit 3
+elif [[ "${geometry_rc}" -ne 0 ]]; then
+  echo "run_cmr_sweep.sh: the DUT include in tb_cmr.spice.tmpl or the replica cards in ${REPLICA_TMPL} could not be compared with ${DUT_NETLIST_SRC} (replica_geometry.py exit ${geometry_rc}). Nothing was simulated." >&2
+  exit 3
+fi
+
 sg13g2_preflight_record_paths
 
 DUT_NETLIST_SNAPSHOT="${SNAPSHOTS_OUT}/opamp_core.spice"
-cp "${DUT_NETLIST_SRC}" "${DUT_NETLIST_SNAPSHOT}"
-
-# --- Replica-geometry lockstep guard ------------------------------------
-# tb_cmr_mech.spice.tmpl replicates the DUT's XM1/XM2 (w=3.2u l=0.13u), M5
-# and Mbias (both w=2.2u l=0.52u) exactly; if the DUT netlist is ever
-# re-sized, the replicas must be re-checked against this file first.
-geometry_guard() {
-  local net="$1" ok=1
-  grep -qE '^XM1 d1 inn tail vss sg13_lv_nmos w=3\.2u l=0\.13u ' "${net}" || ok=0
-  grep -qE '^XM2 d2 inp tail vss sg13_lv_nmos w=3\.2u l=0\.13u ' "${net}" || ok=0
-  grep -qE '^XM5 tail ibias vss vss sg13_lv_nmos w=2\.2u l=0\.52u ' "${net}" || ok=0
-  grep -qE '^XMbias ibias ibias vss vss sg13_lv_nmos w=2\.2u l=0\.52u ' "${net}" || ok=0
-  [[ ${ok} -eq 1 ]]
-}
-if ! geometry_guard "${DUT_NETLIST_SNAPSHOT}"; then
-  echo "run_cmr_sweep.sh: ${DUT_NETLIST_SNAPSHOT} no longer carries the geometries" >&2
-  echo "run_cmr_sweep.sh: tb_cmr_mech.spice.tmpl replicates (XM1/XM2 3.2u/0.13u, XM5/XMbias 2.2u/0.52u)." >&2
-  echo "run_cmr_sweep.sh: Re-check the replica template against the resized DUT before re-running." >&2
-  exit 3
-fi
+cp "${FROZEN_DUT}" "${DUT_NETLIST_SNAPSHOT}"
 
 # --- Sweep grid ----------------------------------------------------------
 # Process corner grid: cornerMOSlv.lib's five sections [DR-1]; temperature x
@@ -160,12 +177,14 @@ MECH_VDS_STEP="2.5e-3"
 SLOPE_FRAC="0.10"
 
 # Pair-replica constant-current threshold, this repo's gm/ID convention:
-# Id = 100 nA * (W/L) at the replica's own geometry (w=3.2u l=0.13u),
-# log-Id linear interpolation of the bracketing (vgs, id) pair -- exactly
+# Id = 100 nA * (W/L) at the replica's own geometry, log-Id linear
+# interpolation of the bracketing (vgs, id) pair -- exactly
 # sim/gm-id-characterization/run_gmid_sweep.sh's Vth definition, re-run
-# here at the DUT's own body bias, corner and temperature.
-PAIR_W_L="3.2/0.13"
-VTH_CC_CURRENT_A="$(python3 -c "print(100e-9 * (${PAIR_W_L}))")"
+# here at the DUT's own body bias, corner and temperature. W/L is the DUT
+# pair's, which the guard above matched the replica to: m parallel units
+# of width w draw m times one unit's current.
+VTH_CC_CURRENT_A="$(python3 -I "${SCRIPT_DIR}/replica_geometry.py" pair-cc-current --dut "${DUT_NETLIST_SNAPSHOT}")"
+echo "run_cmr_sweep.sh: pair-replica constant-current threshold ${VTH_CC_CURRENT_A} A (100 nA * m*W/L at the DUT's XM1)"
 MECH_VG_STEP="5e-3"
 
 echo "point_id,corner,temp_c,vdd_v,vcm_v,op_pass,icmr_lo_v,icmr_hi_v,icmr_span_v,buffer_use_lo_v,buffer_use_hi_v,buffer_use_span_v,contains_vcm,centre_gap_lo_v,mech_lo,mech_hi,hi_round_shift_v,hi_converged,vdsat5_meas_v,vth_pair_cc_v,vthreq_pair_v,vtail_lo_v,vds1_lo_v,vds2_lo_v,margin_m5_lo_v,margin_pair_lo_v,vtail_hi_v,vgs1_hi_v,vsb1_hi_v,vds1_hi_v,vds2_hi_v,margin_m5_hi_v,margin_pair_hi_v,ivdd_lo_a,ivdd_hi_a,ratio_ivdd_lo_c_a,op_vout_v,op_vtail_v,op_vd1_v,op_vd2_v,op_vibias_v,op_ivdd_a,x_vtail_ac_delta_v,x_vd1_ac_delta_v,x_vd2_ac_delta_v,x_vibias_ac_delta_v,swing_vout_max_track_v,swing_vout_min_track_v" > "${CSV_OUT}.raw"
@@ -269,7 +288,7 @@ run_probe() {
   gate_lo="$(python3 -c "print(${src} + 0.05)")"
   gate_hi="$(python3 -c "print(${src} + 0.75)")"
   drn="$(python3 -c "print(min(${src} + 0.6, ${vdd} - 0.02))")"
-  sg13g2_render_netlist "${EXPERIMENT_DIR}/testbench/tb_cmr_mech.spice.tmpl" "${net}" \
+  sg13g2_render_netlist "${FROZEN_REPLICA}" "${net}" \
     "${corner}" "${temp}" "${vdd}" \
     -e "s|@@PROBE_LABEL@@|${label}|g" \
     -e "s|@@PAIR_SRC_V@@|${src}|g" \
@@ -315,7 +334,7 @@ for corner in "${CORNERS[@]}"; do
       mech3_log="${CORNERS_OUT}/${point_id}_mech3.log"
 
       # --- pass 1: coarse full-span sweep --------------------------------
-      sg13g2_render_netlist "${EXPERIMENT_DIR}/testbench/tb_cmr.spice.tmpl" "${coarse_net}" \
+      sg13g2_render_netlist "${FROZEN_SWEEP}" "${coarse_net}" \
         "${corner}" "${temp}" "${vdd}" \
         -e "s|@@PASS_LABEL@@|coarse|g" \
         -e "s|@@VCM_V@@|${vcm}|g" \
@@ -442,7 +461,7 @@ PYEOF
       # --- pass 3: fine sweep at each bound -------------------------------
       finelo_start="$(python3 -c "print(${lo_prelim} - ${FINE_HALFSPAN})")"
       finelo_stop="$(python3 -c "print(${lo_prelim} + ${FINE_HALFSPAN})")"
-      sg13g2_render_netlist "${EXPERIMENT_DIR}/testbench/tb_cmr.spice.tmpl" "${finelo_net}" \
+      sg13g2_render_netlist "${FROZEN_SWEEP}" "${finelo_net}" \
         "${corner}" "${temp}" "${vdd}" \
         -e "s|@@PASS_LABEL@@|fine-lo|g" \
         -e "s|@@VCM_V@@|${vcm}|g" \
@@ -461,7 +480,7 @@ PYEOF
 
       finehi_start="$(python3 -c "print(${hi_prelim2} - ${FINE_HALFSPAN})")"
       finehi_stop="$(python3 -c "print(${hi_prelim2} + ${FINE_HALFSPAN})")"
-      sg13g2_render_netlist "${EXPERIMENT_DIR}/testbench/tb_cmr.spice.tmpl" "${finehi_net}" \
+      sg13g2_render_netlist "${FROZEN_SWEEP}" "${finehi_net}" \
         "${corner}" "${temp}" "${vdd}" \
         -e "s|@@PASS_LABEL@@|fine-hi|g" \
         -e "s|@@VCM_V@@|${vcm}|g" \

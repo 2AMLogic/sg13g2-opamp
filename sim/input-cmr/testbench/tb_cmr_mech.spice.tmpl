@@ -57,11 +57,11 @@
 *      predicts) -- README.md "The pair-saturation fixed point".
 *
 * No DUT netlist is included here: the probes are standalone replicas of
-* two devices the FLAT DUT instantiates. The replica geometries below
-* must be kept in lockstep with design/netlist/opamp_core.spice's
-* XM1/XM2 (w=3.2u l=0.13u), XM5 (w=2.2u l=0.52u) and Mbias (w=2.2u
-* l=0.52u); run_cmr_sweep.sh greps the frozen DUT snapshot and fails if
-* they drift.
+* two devices the FLAT DUT instantiates. The replica cards below
+* (XMbiasr, XM5r, XMpairr) must carry the drawn geometry of the DUT's
+* XM1/XM2, XM5 and Mbias -- model, w, l, ng and m -- and are compared
+* with those cards, parameter by parameter, by run_cmr_sweep.sh
+* (sim/input-cmr/replica_geometry.py) before anything is simulated.
 
 .lib "@@PDK_ROOT@@/@@PDK@@/libs.tech/ngspice/models/cornerMOSlv.lib" @@MOS_SECTION@@
 
