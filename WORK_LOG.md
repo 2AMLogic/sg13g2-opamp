@@ -9,6 +9,10 @@
 
 ## Entries
 
+### 2026-12-22
+
+- **PR #697**: chore(loom): resync installed Loom to v0.20.164
+
 ### 2026-12-21
 
 - **PR #694**: docs: correct the README’s mismatch-inclusive CMRR bound
