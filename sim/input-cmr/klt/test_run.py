@@ -4,10 +4,11 @@
     python3 -m unittest discover -s sim/input-cmr/klt -p 'test_*.py'
 
 The real run.sh is driven in a throwaway repo tree with no PDK, OSDI build,
-ngspice or klt binary: the request files, comparator and shared wrappers are
-the checked-out files, `klt` and sim/preflight.sh are stubs, and the synthetic
-envelopes are test_compare's (built from the committed harness record, so the
-comparison joins and agrees, as a real in-tolerance run would). Two views:
+ngspice or klt binary: the request files, the deck, the DUT netlist, the
+replica-geometry guard, comparator and shared wrappers are the checked-out
+files, `klt` and sim/preflight.sh are stubs, and the synthetic envelopes are
+test_compare's (built from the committed harness record, so the comparison
+joins and agrees, as a real in-tolerance run would). Three views:
 
 * Pipeline  -- with the real sim/tools/klt_run_common.sh: exit codes, the one
                `klt sim` call, what lands in records/ and the comparison's
@@ -18,6 +19,12 @@ comparison joins and agrees, as a real in-tolerance run would). Two views:
                binary when SIM_TEST_BASH32 names one (the stock macOS
                /bin/bash, where `set -u` treats an empty array expansion as an
                unbound variable).
+* ReplicaGeometryGate -- the deck's replica cards against the DUT before
+               anything is begun or submitted (issue #691): the committed
+               geometry and a matching drawn geometry reach the pipeline; a
+               DUT or replica card changed on one side only, or a servo
+               current left behind by a resized pair, stops both modes with
+               exit 3, before the first helper and the `klt sim` call.
 """
 
 from __future__ import annotations
@@ -25,6 +32,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -59,12 +67,13 @@ cat "${STUB_KLT_ENVELOPE}"
 """
 
 # Stand-in for sim/preflight.sh (the real one needs a PDK install and the OSDI
-# build): no checks, the #209/#428 identity lifecycle reduced to a log line
-# naming the branch run.sh's backend selection chose BEFORE sourcing this file.
+# build): no checks, the DUT netlist path the real function exports, the
+# #209/#428 identity lifecycle reduced to a log line naming the branch run.sh's
+# backend selection chose BEFORE sourcing this file.
 # PDK / PDK_ROOT / NGSPICE_VERSION cover the provenance klt_compare_and_finish
 # reads.
 STUB_PREFLIGHT = r"""#!/usr/bin/env bash
-sg13g2_preflight_require_netlist() { :; }
+sg13g2_preflight_require_netlist() { DUT_NETLIST_SRC="${REPO_ROOT}/design/netlist/opamp_core.spice"; }
 sg13g2_env_identity_begin() { echo "begin host" >> "${STUB_IDENTITY_LOG}"; }
 sg13g2_env_identity_begin_batch() { echo "begin runner" >> "${STUB_IDENTITY_LOG}"; }
 sg13g2_env_identity_finalize() { echo "finalize host" >> "${STUB_IDENTITY_LOG}"; }
@@ -143,6 +152,9 @@ class RunnerFixture:
         "sim/input-cmr/klt/make_requests.py",
         "sim/input-cmr/klt/icmr.request.json",
         "sim/input-cmr/klt/icmr.nominal.request.json",
+        "sim/input-cmr/klt/tb_cmr.body.spice",
+        "sim/input-cmr/replica_geometry.py",
+        "design/netlist/opamp_core.spice",
         HARNESS_CSV,
         "sim/tools/klt_backend.sh",
         "sim/tools/klt_envelope.py",
@@ -310,6 +322,17 @@ class Pipeline(unittest.TestCase):
         self.assertEqual(self.fx.sim_calls(), [])
         self.assertEqual(self.fx.published(), [])
 
+    def test_replica_geometry_refusal_begins_no_record(self):
+        # The gate sits before klt_begin_record (ReplicaGeometryGate pins
+        # its call order), so over the real helpers nothing is reserved
+        # either: no klt call, no records/ entry.
+        _rewrite(self.fx.root / "design/netlist/opamp_core.spice", (XM2, XM2.replace("m=1", "m=2")))
+        r = self.fx.invoke("grid")
+        self.assertEqual(r.returncode, 3, r.stderr)
+        self.assertIn("XM2 m: DUT m=2, replica XMpairr m=1", r.stderr)
+        self.assertEqual(self.fx.sim_calls(), [])
+        self.assertEqual(self.fx.published(), [])
+
     def test_failed_klt_sim_publishes_nothing(self):
         self.fx.park(_grid_envelope())
         r = self.fx.invoke("grid", env={"STUB_KLT_RC": "4"})
@@ -345,6 +368,37 @@ class Pipeline(unittest.TestCase):
                 rep = self.fx.report(suffix)
                 self.assertEqual(rep["status"], "disagree")
                 self.assertTrue(any(s.startswith(f"{point} icmr_hi_v") for s in rep["out_of_tolerance"]), rep["out_of_tolerance"])
+
+
+# The replica cards and their DUT devices, as committed
+# (test_replica_geometry.py spells the whole set out), and DR-0008's drawn
+# form of the same devices: the same totals as parallel units. Fixtures.
+XM1 = "XM1 d1 inn tail vss sg13_lv_nmos w=3.2u l=0.13u ng=1 m=1"
+XM2 = "XM2 d2 inp tail vss sg13_lv_nmos w=3.2u l=0.13u ng=1 m=1"
+XM5 = "XM5 tail ibias vss vss sg13_lv_nmos w=2.2u l=0.52u ng=1 m=1"
+XMBIAS = "XMbias ibias ibias vss vss sg13_lv_nmos w=2.2u l=0.52u ng=1 m=1"
+R_PAIR = "XMpairr pdn gpv psn 0 sg13_lv_nmos w=3.2u l=0.13u ng=1 m=1"
+R_TAIL = "XM5r p5 rbx 0 0 sg13_lv_nmos w=2.2u l=0.52u ng=1 m=1"
+R_BIAS = "XMbiasr rbx rbx 0 0 sg13_lv_nmos w=2.2u l=0.52u ng=1 m=1"
+SERVO = "Bsv 0 vthp i = 1e8 * (2.4615384615e-6 - i(Vsn))"
+DRAWN_PAIR, DRAWN_TAIL = "w=1.6u l=0.13u ng=1 m=2", "w=1.1u l=0.52u ng=1 m=2"
+DRAWN = {XM1: XM1.replace("w=3.2u l=0.13u ng=1 m=1", DRAWN_PAIR),
+         XM2: XM2.replace("w=3.2u l=0.13u ng=1 m=1", DRAWN_PAIR),
+         XM5: XM5.replace("w=2.2u l=0.52u ng=1 m=1", DRAWN_TAIL),
+         XMBIAS: XMBIAS.replace("w=2.2u l=0.52u ng=1 m=1", DRAWN_TAIL),
+         R_PAIR: R_PAIR.replace("w=3.2u l=0.13u ng=1 m=1", DRAWN_PAIR),
+         R_TAIL: R_TAIL.replace("w=2.2u l=0.52u ng=1 m=1", DRAWN_TAIL),
+         R_BIAS: R_BIAS.replace("w=2.2u l=0.52u ng=1 m=1", DRAWN_TAIL)}
+
+
+def _rewrite(path, *swaps):
+    """Replace whole cards in a staged file; each (old, new) must match once."""
+    text = Path(path).read_text()
+    for old, new in swaps:
+        if text.count(old) != 1:
+            raise AssertionError(f"{text.count(old)} occurrences of {old!r} in {path}")
+        text = text.replace(old, new)
+    Path(path).write_text(text)
 
 
 def _expected_calls(fx, mode, attach=None):
@@ -415,6 +469,118 @@ class CallOrder(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertNotIn("unbound variable", r.stderr)
         self.assertEqual(self.fx.helper_calls(), _expected_calls(self.fx, "grid"))
+
+
+class ReplicaGeometryGate(unittest.TestCase):
+    """run.sh holds the deck's replica cards to the DUT before it begins a
+    record or calls klt (issue #691), on the CallOrder fixture: a refusal
+    reaches no helper at all, so no record id is reserved and nothing is
+    submitted."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.fx = RunnerFixture(tmp.name, stub_helpers=True)
+        self.fx.park(_grid_envelope())
+        self.dut = self.fx.root / "design/netlist/opamp_core.spice"
+        self.deck = self.fx.klt_dir / "tb_cmr.body.spice"
+
+    def submit(self, mode="nominal"):
+        """Invoke the mode over a fresh helper log."""
+        Path(self.fx.helper_log).unlink(missing_ok=True)
+        return self.fx.invoke(mode)
+
+    def assertSubmitted(self, r, mode):
+        """The gate passed: the run reached the helpers, through its one
+        `klt_run_request`, in the order CallOrder pins."""
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.fx.helper_calls(), _expected_calls(self.fx, mode))
+
+    def assertStopped(self, r, *needles):
+        """The gate refused: exit 3, each difference named and located at
+        its card in the staged deck, and no helper reached -- so no record
+        begun, no request run."""
+        self.assertEqual(r.returncode, 3, r.stderr)
+        for needle in needles:
+            self.assertIn(f"replica_geometry.py: {needle}", r.stderr)
+        located = [ln for ln in r.stderr.splitlines() if ln.startswith("replica_geometry.py: ")]
+        self.assertEqual(len(located), len(needles), r.stderr)
+        for line in located:
+            self.assertRegex(line, rf"\({re.escape(str(self.deck))}:\d+\)$")
+        self.assertIn("run.sh: update the replica cards in tb_cmr.body.spice", r.stderr)
+        self.assertIn("Nothing was submitted.", r.stderr)
+        self.assertFalse(self.fx.helper_log.exists(), r.stderr)
+        self.assertEqual(self.fx.published(), [], r.stderr)
+
+    def test_committed_geometry_reaches_the_pipeline_in_both_modes(self):
+        for mode in ("nominal", "grid"):
+            with self.subTest(mode=mode):
+                self.assertSubmitted(self.submit(mode), mode)
+
+    def test_dut_multiplicity_alone_stops_both_modes(self):
+        # The issue's probe: XM2 m=1 -> m=2, the deck left as shipped. The
+        # nominal point runs on the local backend and is stopped too: it
+        # simulates the same stale replica.
+        _rewrite(self.dut, (XM2, XM2.replace("m=1", "m=2")))
+        for mode in ("nominal", "grid"):
+            with self.subTest(mode=mode):
+                self.assertStopped(self.submit(mode), "XM2 m: DUT m=2, replica XMpairr m=1")
+
+    def test_tail_replica_finger_count_alone_stops_the_grid(self):
+        _rewrite(self.deck, (R_TAIL, R_TAIL.replace("ng=1", "ng=2")))
+        self.assertStopped(self.submit("grid"), "XM5 ng: DUT ng=1, replica XM5r ng=2")
+
+    def test_bias_replica_model_alone_stops_the_nominal_point(self):
+        _rewrite(self.deck, (R_BIAS, R_BIAS.replace("sg13_lv_nmos", "sg13_lv_pmos")))
+        self.assertStopped(self.submit(), "XMbias model: DUT sg13_lv_nmos, replica XMbiasr sg13_lv_pmos")
+
+    def test_one_side_left_behind_by_the_drawn_fingering_stops_the_grid(self):
+        # #237's change on the DUT with the deck not yet followed: every
+        # card the change touches is named, each with the value to copy.
+        _rewrite(self.dut, *((c, DRAWN[c]) for c in (XM1, XM2, XM5, XMBIAS)))
+        self.assertStopped(self.submit("grid"),
+                           "XM1 w: DUT w=1.6u, replica XMpairr w=3.2u",
+                           "XM1 m: DUT m=2, replica XMpairr m=1",
+                           "XM2 w: DUT w=1.6u, replica XMpairr w=3.2u",
+                           "XM2 m: DUT m=2, replica XMpairr m=1",
+                           "XM5 w: DUT w=1.1u, replica XM5r w=2.2u",
+                           "XM5 m: DUT m=2, replica XM5r m=1",
+                           "XMbias w: DUT w=1.1u, replica XMbiasr w=2.2u",
+                           "XMbias m: DUT m=2, replica XMbiasr m=1")
+
+    def test_a_resized_pair_with_the_shipped_servo_current_is_not_submitted(self):
+        # The cards follow the DUT, the Bsv literal does not: the replica
+        # would be driven at the old pair's threshold.
+        _rewrite(self.dut, *((c, c.replace("w=3.2u", "w=4u")) for c in (XM1, XM2)))
+        _rewrite(self.deck, (R_PAIR, R_PAIR.replace("w=3.2u", "w=4u")))
+        self.assertStopped(self.submit("grid"), "Bsv: servo current 2.4615384615e-6 A, but 100 nA * m*W/L at XM1 "
+                           "(w=4u l=0.13u m=1)")
+
+    def test_a_card_the_guard_cannot_find_stops_the_grid_too(self):
+        # Not a match, and not a geometry difference either: stopped with
+        # the reason, without the "update the cards" instruction.
+        _rewrite(self.deck, (R_TAIL, "* " + R_TAIL))
+        r = self.submit("grid")
+        self.assertEqual(r.returncode, 3, r.stderr)
+        self.assertIn(f"replica_geometry.py: XM5r: no card in {self.deck}", r.stderr)
+        self.assertIn("could not be compared", r.stderr)
+        self.assertIn("Nothing was submitted.", r.stderr)
+        self.assertNotIn("update the replica cards", r.stderr)
+        self.assertFalse(self.fx.helper_log.exists(), r.stderr)
+
+    def test_matching_drawn_geometry_is_submitted_with_the_shipped_servo(self):
+        # 2 x 1.6 um is the 3.2 um it replaces: the servo literal stays put.
+        _rewrite(self.dut, *((c, DRAWN[c]) for c in (XM1, XM2, XM5, XMBIAS)))
+        _rewrite(self.deck, *((c, DRAWN[c]) for c in (R_PAIR, R_TAIL, R_BIAS)))
+        for mode in ("nominal", "grid"):
+            with self.subTest(mode=mode):
+                self.assertSubmitted(self.submit(mode), mode)
+
+    def test_a_resized_pair_with_an_updated_servo_current_is_submitted(self):
+        _rewrite(self.dut, *((c, c.replace("w=3.2u", "w=4u")) for c in (XM1, XM2)))
+        _rewrite(self.deck, (R_PAIR, R_PAIR.replace("w=3.2u", "w=4u")),
+                 (SERVO, SERVO.replace("2.4615384615e-6", repr(100e-9 * (4 / 0.13)))))
+        self.assertSubmitted(self.submit("grid"), "grid")
 
 
 if __name__ == "__main__":

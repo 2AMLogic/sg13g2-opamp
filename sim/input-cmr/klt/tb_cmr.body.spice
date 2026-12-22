@@ -30,6 +30,12 @@
 *     tail bias until the crossing stops moving) is not needed: the crossing
 *     of v(d1) - Vcm + Vth(v(tail)) through zero IS the converged fixed point.
 *
+* The three replica cards (XMbiasr, XM5r, XMpairr) carry literal geometry
+* and must stay the DUT's own -- model, w, l, ng and m -- because both
+* bounds are read off them. Before anything is submitted, run.sh compares
+* each with the DUT card it stands in for, and the servo current below
+* with the criterion at that geometry (sim/input-cmr/replica_geometry.py).
+*
 * Exactly one .include, by a path relative to this file.
 
 .include ../../../design/netlist/opamp_core.spice
@@ -57,7 +63,7 @@ XM5r p5 rbx 0 0 sg13_lv_nmos w=2.2u l=0.52u ng=1 m=1
 * Source follows the DUT's tail; drain = source + 0.6 V capped at VDD - 0.02 V;
 * Vsn is a 0 V series sense source (Id = i(Vsn)). The servo node vthp is driven
 * by a current K*(Icc - Id) into Rsv = 1 ohm, so at the root Id = Icc to within
-* ~1e-4 relative (0.06 mV in Vth against K = 1e9; K = 1e9 makes ngspice ~50x slower per sweep point); Icc = 100 nA * W/L = 100 nA * 3.2/0.13. The gate is clamped to
+* ~1e-4 relative (0.06 mV in Vth against K = 1e9; K = 1e9 makes ngspice ~50x slower per sweep point); Icc = 100 nA * m*W/L at the DUT pair, 100 nA * 3.2/0.13 here. The gate is clamped to
 * Vgs in [0, 1] V so the servo has the single physical root (without the clamp a
 * second, unphysical root exists at large negative Vgs).
 Bps psn 0 v = v(tail)

@@ -32,6 +32,9 @@ import envelope_control_mixin as M  # noqa: E402
 import make_requests as REQ  # noqa: E402
 
 BENCH = os.path.dirname(HERE)
+DUT_NETLIST = os.path.normpath(os.path.join(BENCH, "..", "..", "design", "netlist", "opamp_core.spice"))
+sys.path.insert(0, BENCH)
+import replica_geometry as RG  # noqa: E402
 HARNESS_ID = "20260921-174405-65f5fb4"
 HARNESS_CSV = os.path.join(BENCH, "records", f"{HARNESS_ID}.csv")
 GRID = C.POINT_SETS["grid"]
@@ -163,14 +166,16 @@ class TestRequestGenerator(unittest.TestCase):
         directives = [ln.lower() for ln in body.splitlines() if ln.startswith(".")]
         self.assertFalse([d for d in directives if d.startswith((".control", ".end", ".lib", ".tran", ".dc"))])
 
-    def test_pair_replica_current_is_100nA_times_W_over_L(self):
-        import re
-        with open(os.path.join(HERE, "tb_cmr.body.spice")) as f:
-            body = f.read()
-        m = re.search(r"^Bsv .*\(([0-9.]+e-6) - i\(Vsn\)\)", body, re.M)
-        self.assertIsNotNone(m)
-        self.assertAlmostEqual(float(m.group(1)) / REQ.I_CC, 1.0, places=9)
-        self.assertAlmostEqual(REQ.I_CC, 100e-9 * 3.2 / 0.13, places=15)
+    def test_pair_replica_servo_current_is_the_criterion_at_the_dut_pair(self):
+        # The deck's Bsv literal is 100 nA * m*W/L at the DUT's XM1, with
+        # the geometry read from the committed netlist -- not from a second
+        # copy of the pair's dimensions. This is the check klt/run.sh gates
+        # a submission on (issue #691); its refusal controls are in
+        # test_run.py, and the reading rules in test_replica_geometry.py.
+        deck = os.path.join(HERE, "tb_cmr.body.spice")
+        self.assertEqual(RG.check(DUT_NETLIST, deck, servo=True), [])
+        self.assertAlmostEqual(RG.pair_cc_current(RG.read_cards(DUT_NETLIST, ["XM1"])),
+                               100e-9 * 3.2 / 0.13, delta=1e-20)
 
 
 class TestValidJoins(Base):

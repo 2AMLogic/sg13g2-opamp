@@ -162,9 +162,19 @@ load. The testbench `.include`s the DUT's flat netlist directly (same
 convention as the siblings; `testbench/tb_cmr.spice.tmpl`'s method block
 documents the details), and the runner freezes a copy of
 `design/netlist/opamp_core.spice` into the record's snapshot directory
-plus a geometry lockstep guard — the replica probe templates hard-code
-the DUT's XM1/XM2 and XM5/Mbias geometries and the runner fails if the
-DUT netlist ever drifts from them.
+plus a replica-geometry guard. The replica probes are literal cards
+(`XMpairr` for XM1/XM2, `XM5r` for M5, `XMbiasr` for Mbias) in
+`testbench/tb_cmr_mech.spice.tmpl` here and in the `klt sim` deck
+`klt/tb_cmr.body.spice`, and every bound is read off them: a probe left
+at another geometry by a redrawn or resized DUT measures another
+device's saturation edge, and no per-point check compares either with
+the schematic. So each runner, before it simulates or submits, has
+`replica_geometry.py` compare its own probe cards with the DUT card
+each stands in for — model, `w`, `l`, `ng` and `m` — and stops, naming
+the DUT device and the differing parameter (issue #691). The same
+reading fixes the pair probe's constant-current threshold: the local
+runner computes it from the DUT pair, and the deck's `Bsv` literal is
+held to it.
 
 ## Per-point sanity checks
 
@@ -247,7 +257,11 @@ fine lo, fine hi and its verification) live in `cmr_analysis.py`; the
 fine hi bound and its verification share one crossing function. They
 are covered offline, against the committed raw curves and synthetic
 controls, by `python3 -m unittest discover -s sim/input-cmr -p 'test_cmr_analysis.py'`
-(no ngspice or PDK).
+(no ngspice or PDK). The replica-geometry guard is covered the same
+way: `test_replica_geometry.py` for its reading of the cards, and
+`test_run_cmr_sweep.py` for the runner's own gate (the real
+`run_cmr_sweep.sh` driven to its first solver call over a stub
+preflight and a stub `ngspice`).
 
 ## The `klt sim` form (issue #325)
 
@@ -268,7 +282,11 @@ Offline controls: `python3 -m unittest discover -s sim/input-cmr/klt -p 'test_*.
 `klt/compare.py`'s negative controls in `test_compare.py`, and `klt/run.sh`
 itself in `test_run.py` (the real runner driven end to end in a throwaway
 tree for both modes; set `SIM_TEST_BASH32` to a Bash 3.2 binary to also run its
-unset-attach grid case there).
+unset-attach grid case there). `test_run.py` also drives the deck through the
+replica-geometry gate `run.sh` applies first (issue #691): the committed
+geometry and a matching drawn geometry are submitted, a card changed on one
+side only, or a `Bsv` current left behind by a resized pair, stops both modes
+with exit 3 before any helper runs.
 
 The grid path is the authoritative one: its record below, not the local one,
 is what #237 re-mints on the drawn-fingering netlist, and `run_cmr_sweep.sh`

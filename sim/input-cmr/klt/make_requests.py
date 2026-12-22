@@ -20,7 +20,6 @@ STEP = 250e-6          # sweep step: the harness's fine-pass step
 VCM_STOP = 1.32        # top of the supply axis; 0 .. 1.32 V covers every VDD
 NS = 5281              # samples: 0 .. 1.32 V at 250 uV
 NM = NS - 1            # adjacent-sample segments
-I_CC = 100e-9 * 3.2 / 0.13   # gm/ID constant-current Vth criterion at M1/M2 geometry
 SLOPE_FRAC = 0.10      # M5 knee rule, as the harness
 
 PROCESSES = ("mos_tt", "mos_ss", "mos_ff", "mos_sf", "mos_fs")

@@ -37,7 +37,8 @@
 # older client writes no runner OSDI digests, which the record refuses.
 #
 # Exit status: 0 records written and the join agrees; 3 preflight failed
-# (PDK/OSDI/ngspice/klt missing or too old -- nothing written); 4 the run
+# (PDK/OSDI/ngspice/klt missing or too old, or a replica card that is not the
+# DUT's own geometry -- nothing written); 4 the run
 # produced no publishable record (klt error, errored/inconclusive, incomplete
 # coverage, failed validation; a local run whose PDK/model identity drifted,
 # issue #209; a batch envelope without a complete, agreeing runner OSDI digest
@@ -86,6 +87,26 @@ if [[ "${KLT_RUNNER_IDENTITY}" -eq 1 ]]; then IDENTITY_SOURCE="runner"; else IDE
 # shellcheck source=/dev/null
 source "${SIM_DIR}/preflight.sh"
 sg13g2_preflight_require_netlist
+
+# The deck's replica cards against the DUT they stand in for, before a
+# record is begun or a job submitted (issue #691): XMpairr for XM1/XM2, XM5r
+# for XM5 and XMbiasr for XMbias, on model, w, l, ng and m, then the pair
+# replica's servo current against the criterion at that geometry. Both
+# bounds are read off the replicas, so one left at another geometry by a
+# redrawn (#237) or resized (#332) DUT measures another device's edge, and
+# no later check compares either with the schematic. sim/input-cmr/
+# replica_geometry.py names each DUT device and differing parameter.
+geometry_rc=0
+python3 -I "${SCRIPT_DIR}/../replica_geometry.py" check \
+  --dut "${DUT_NETLIST_SRC}" --request "${req}" --servo-current || geometry_rc=$?
+if [[ "${geometry_rc}" -eq 1 ]]; then
+  echo "run.sh: update the replica cards in tb_cmr.body.spice (XMpairr, XM5r, XMbiasr and the Bsv servo current) to the DUT's drawn geometry, then re-run. Nothing was submitted." >&2
+  exit 3
+elif [[ "${geometry_rc}" -ne 0 ]]; then
+  echo "run.sh: the replica cards in tb_cmr.body.spice could not be compared with ${DUT_NETLIST_SRC} (replica_geometry.py exit ${geometry_rc}). Nothing was submitted." >&2
+  exit 3
+fi
+
 # shellcheck source=/dev/null
 source "${SIM_DIR}/tools/klt_run_common.sh"
 
