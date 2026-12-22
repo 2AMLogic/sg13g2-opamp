@@ -120,11 +120,19 @@ OSDI_DIR="${SG13G2_OSDI_DIR}"
 # the pair replica's constant-current threshold below, so that follows the
 # geometry instead of a second hand-written copy.
 REPLICA_TMPL="${SCRIPT_DIR}/testbench/tb_cmr_mech.spice.tmpl"
+# Freeze both inputs before checking them. A concurrent netlist regeneration
+# or template edit must not change the cards the solver sees after admission.
+GEOMETRY_DIR="$(mktemp -d "${TMPDIR:-/tmp}/icmr-geometry.XXXXXX")" || exit 3
+trap 'rm -f -- "${GEOMETRY_DIR}/opamp_core.spice" "${GEOMETRY_DIR}/tb_cmr_mech.spice.tmpl"; rmdir "${GEOMETRY_DIR}"' EXIT
+FROZEN_DUT="${GEOMETRY_DIR}/opamp_core.spice"
+FROZEN_REPLICA="${GEOMETRY_DIR}/tb_cmr_mech.spice.tmpl"
+cp "${DUT_NETLIST_SRC}" "${FROZEN_DUT}" || exit 3
+cp "${REPLICA_TMPL}" "${FROZEN_REPLICA}" || exit 3
 geometry_rc=0
 python3 -I "${SCRIPT_DIR}/replica_geometry.py" check \
-  --dut "${DUT_NETLIST_SRC}" --replica "${REPLICA_TMPL}" || geometry_rc=$?
+  --dut "${FROZEN_DUT}" --replica "${FROZEN_REPLICA}" || geometry_rc=$?
 if [[ "${geometry_rc}" -eq 1 ]]; then
-  echo "run_cmr_sweep.sh: update the replica cards in testbench/tb_cmr_mech.spice.tmpl (XMpairr, XM5r, XMbiasr) to the DUT's drawn geometry, then re-run. Nothing was simulated." >&2
+  echo "run_cmr_sweep.sh: update the replica cards in testbench/tb_cmr_mech.spice.tmpl (${REPLICA_TMPL}; XMpairr, XM5r, XMbiasr) to the DUT's drawn geometry, then re-run. Nothing was simulated." >&2
   exit 3
 elif [[ "${geometry_rc}" -ne 0 ]]; then
   echo "run_cmr_sweep.sh: the replica cards in ${REPLICA_TMPL} could not be compared with ${DUT_NETLIST_SRC} (replica_geometry.py exit ${geometry_rc}). Nothing was simulated." >&2
@@ -134,7 +142,7 @@ fi
 sg13g2_preflight_record_paths
 
 DUT_NETLIST_SNAPSHOT="${SNAPSHOTS_OUT}/opamp_core.spice"
-cp "${DUT_NETLIST_SRC}" "${DUT_NETLIST_SNAPSHOT}"
+cp "${FROZEN_DUT}" "${DUT_NETLIST_SNAPSHOT}"
 
 # --- Sweep grid ----------------------------------------------------------
 # Process corner grid: cornerMOSlv.lib's five sections [DR-1]; temperature x
@@ -173,7 +181,7 @@ SLOPE_FRAC="0.10"
 # here at the DUT's own body bias, corner and temperature. W/L is the DUT
 # pair's, which the guard above matched the replica to: m parallel units
 # of width w draw m times one unit's current.
-VTH_CC_CURRENT_A="$(python3 -I "${SCRIPT_DIR}/replica_geometry.py" pair-cc-current --dut "${DUT_NETLIST_SRC}")"
+VTH_CC_CURRENT_A="$(python3 -I "${SCRIPT_DIR}/replica_geometry.py" pair-cc-current --dut "${DUT_NETLIST_SNAPSHOT}")"
 echo "run_cmr_sweep.sh: pair-replica constant-current threshold ${VTH_CC_CURRENT_A} A (100 nA * m*W/L at the DUT's XM1)"
 MECH_VG_STEP="5e-3"
 
@@ -278,7 +286,7 @@ run_probe() {
   gate_lo="$(python3 -c "print(${src} + 0.05)")"
   gate_hi="$(python3 -c "print(${src} + 0.75)")"
   drn="$(python3 -c "print(min(${src} + 0.6, ${vdd} - 0.02))")"
-  sg13g2_render_netlist "${EXPERIMENT_DIR}/testbench/tb_cmr_mech.spice.tmpl" "${net}" \
+  sg13g2_render_netlist "${FROZEN_REPLICA}" "${net}" \
     "${corner}" "${temp}" "${vdd}" \
     -e "s|@@PROBE_LABEL@@|${label}|g" \
     -e "s|@@PAIR_SRC_V@@|${src}|g" \

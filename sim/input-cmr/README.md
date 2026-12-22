@@ -173,8 +173,11 @@ the schematic. So each runner, before it simulates or submits, has
 each stands in for — model, `w`, `l`, `ng` and `m` — and stops, naming
 the DUT device and the differing parameter (issue #691). The same
 reading fixes the pair probe's constant-current threshold: the local
-runner computes it from the DUT pair, and the deck's `Bsv` literal is
-held to it.
+runner freezes the DUT and replica template before admission, uses the
+checked DUT bytes for the record snapshot and threshold, and renders its
+probes from the checked template. The batch runner requires the request's
+deck to include the intended DUT exactly once and holds its `Bsv` literal
+to the geometry-derived criterion.
 
 ## Per-point sanity checks
 

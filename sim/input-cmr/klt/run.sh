@@ -92,7 +92,9 @@ sg13g2_preflight_require_netlist
 # record is begun or a job submitted (issue #691): XMpairr for XM1/XM2, XM5r
 # for XM5 and XMbiasr for XMbias, on model, w, l, ng and m, then the pair
 # replica's servo current against the criterion at that geometry. Both
-# bounds are read off the replicas, so one left at another geometry by a
+# bounds are read off the replicas. Verify the deck's sole DUT include
+# resolves to DUT_NETLIST_SRC as well, so a different netlist cannot pass
+# this check. A replica left at another geometry by a
 # redrawn (#237) or resized (#332) DUT measures another device's edge, and
 # no later check compares either with the schematic. sim/input-cmr/
 # replica_geometry.py names each DUT device and differing parameter.

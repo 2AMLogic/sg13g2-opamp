@@ -320,6 +320,24 @@ class ReadingCards(Scratch):
                 dut, mech, _ = self.deck(mech=[(R_PAIR, R_PAIR.replace(old, new))])
                 self.assertEqual(G.check(dut, mech), [])
 
+    def test_assignment_whitespace_and_comments_on_both_sides(self):
+        for form in ("m = 2", "m= 2", "m =2", "m=2 ; was m=1",
+                     "m=2 $ was m=1", "m=2 // was m=1",
+                     "m=2 ; was m=1\n+ $ still a comment", "m=1\n+$ was m=2"):
+            for side in ("dut", "mech", "deck"):
+                with self.subTest(form=form, side=side):
+                    card = XM5 if side == "dut" else R_TAIL
+                    dut, mech, deck = self.deck(**{side: [(card, card.replace("m=1", form))]})
+                    path = deck if side == "deck" else mech
+                    dv, rv = (2, 1) if side == "dut" else (1, 2)
+                    self.assertEqual(G.check(dut, path), [
+                        f"XM5 m: DUT m={dv}, replica XM5r m={rv} ({_where(path, R_TAIL)})"])
+
+    def test_comment_before_continuation_leaves_active_assignments(self):
+        dut, mech, _ = self.deck(mech=[(R_TAIL, R_TAIL.replace(
+            " ng=1 m=1", " ; old m=2\n+ ng = 1 m = 1 ; old ng=3"))])
+        self.assertEqual(G.check(dut, mech), [])
+
     def test_a_bare_number_is_not_the_suffixed_one(self):
         # SPICE reads a bare `3.2` as 3.2 (metres, for a width), not 3.2u.
         dut, mech, _ = self.deck(mech=[(R_PAIR, R_PAIR.replace("w=3.2u", "w=3.2"))])
@@ -405,13 +423,32 @@ class RequestDeck(Scratch):
     resolved beside the request file."""
 
     def test_the_request_netlist_is_checked_in_place(self):
-        _, _, deck = self.deck(deck=[(R_TAIL, R_TAIL.replace("ng=1", "ng=2"))])
+        dut, _, deck = self.deck(deck=[(R_TAIL, R_TAIL.replace("ng=1", "ng=2"))])
         request = os.path.join(os.path.dirname(deck), "icmr.request.json")
         shutil.copyfile(REQUEST, request)
-        r = _cli("check", "--dut", DUT, "--request", request)
+        r = _cli("check", "--dut", dut, "--request", request)
         self.assertEqual(r.returncode, 1, r.stderr)
         self.assertEqual(r.stderr.splitlines(),
                          [f"replica_geometry.py: XM5 ng: DUT ng=1, replica XM5r ng=2 ({_where(deck, R_TAIL)})"])
+
+    def test_a_quoted_relative_include_resolves_to_the_dut(self):
+        dut, _, deck = self.deck(deck=[(".include ../../../design/netlist/opamp_core.spice",
+                                       '.include "../../../design/netlist/./opamp_core.spice" ; comment')])
+        request = os.path.join(os.path.dirname(deck), "icmr.request.json")
+        shutil.copyfile(REQUEST, request)
+        r = _cli("check", "--dut", dut, "--request", request, "--servo-current")
+        self.assertEqual((r.returncode, r.stderr), (0, ""), r.stderr)
+
+    def test_missing_or_multiple_includes_are_refused(self):
+        include = ".include ../../../design/netlist/opamp_core.spice"
+        for replacement in ("* " + include, include + "\n" + include):
+            with self.subTest(replacement=replacement):
+                dut, _, deck = self.deck(deck=[(include, replacement)])
+                request = os.path.join(os.path.dirname(deck), "icmr.request.json")
+                shutil.copyfile(REQUEST, request)
+                r = _cli("check", "--dut", dut, "--request", request)
+                self.assertEqual(r.returncode, 2, r.stderr)
+                self.assertIn("exactly one DUT .include", r.stderr)
 
     def test_a_request_without_a_netlist_cannot_be_checked(self):
         request = os.path.join(self.tmp, "bare.request.json")

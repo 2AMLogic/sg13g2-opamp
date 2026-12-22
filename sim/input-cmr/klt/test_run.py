@@ -333,6 +333,24 @@ class Pipeline(unittest.TestCase):
         self.assertEqual(self.fx.sim_calls(), [])
         self.assertEqual(self.fx.published(), [])
 
+    def test_different_dut_include_refuses_before_klt_sim(self):
+        dut = self.fx.root / "design/netlist/opamp_core.spice"
+        other = dut.with_name("other.spice")
+        shutil.copyfile(dut, other)
+        _rewrite(other, (XM2, XM2.replace("m=1", "m=2")))
+        _rewrite(self.fx.klt_dir / "tb_cmr.body.spice",
+                 (".include ../../../design/netlist/opamp_core.spice",
+                  ".include ../../../design/netlist/other.spice"))
+        for mode in ("nominal", "grid"):
+            with self.subTest(mode=mode):
+                r = self.fx.invoke(mode)
+                self.assertEqual(r.returncode, 3, r.stderr)
+                self.assertIn("DUT .include resolves to", r.stderr)
+                self.assertIn(str(other), r.stderr)
+                self.assertIn(str(dut), r.stderr)
+                self.assertEqual(self.fx.sim_calls(), [])
+                self.assertEqual(self.fx.published(), [])
+
     def test_failed_klt_sim_publishes_nothing(self):
         self.fx.park(_grid_envelope())
         r = self.fx.invoke("grid", env={"STUB_KLT_RC": "4"})
@@ -525,6 +543,34 @@ class ReplicaGeometryGate(unittest.TestCase):
         for mode in ("nominal", "grid"):
             with self.subTest(mode=mode):
                 self.assertStopped(self.submit(mode), "XM2 m: DUT m=2, replica XMpairr m=1")
+
+    def test_spaced_multiplicity_stops_both_modes(self):
+        _rewrite(self.dut, (XM2, XM2.replace("m=1", "m = 2")))
+        for mode in ("nominal", "grid"):
+            with self.subTest(mode=mode):
+                self.assertStopped(self.submit(mode), "XM2 m: DUT m=2, replica XMpairr m=1")
+
+    def test_commented_multiplicity_stops_both_modes(self):
+        _rewrite(self.dut, (XM2, XM2.replace("m=1", "m=2 ; was m=1")))
+        for mode in ("nominal", "grid"):
+            with self.subTest(mode=mode):
+                self.assertStopped(self.submit(mode), "XM2 m: DUT m=2, replica XMpairr m=1")
+
+    def test_an_include_of_a_different_dut_stops_both_modes(self):
+        other = self.dut.with_name("other.spice")
+        shutil.copyfile(self.dut, other)
+        _rewrite(other, (XM2, XM2.replace("m=1", "m=2")))
+        _rewrite(self.deck, (".include ../../../design/netlist/opamp_core.spice",
+                             ".include ../../../design/netlist/other.spice"))
+        for mode in ("nominal", "grid"):
+            with self.subTest(mode=mode):
+                r = self.submit(mode)
+                self.assertEqual(r.returncode, 3, r.stderr)
+                self.assertIn("other.spice", r.stderr)
+                self.assertIn("opamp_core.spice", r.stderr)
+                self.assertIn("Nothing was submitted.", r.stderr)
+                self.assertFalse(self.fx.helper_log.exists(), r.stderr)
+                self.assertEqual(self.fx.published(), [], r.stderr)
 
     def test_tail_replica_finger_count_alone_stops_the_grid(self):
         _rewrite(self.deck, (R_TAIL, R_TAIL.replace("ng=1", "ng=2")))

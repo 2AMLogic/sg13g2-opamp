@@ -34,7 +34,9 @@ writes that current as a literal.
 Exit status of `check`: 0 every card matches; 1 at least one parameter
 differs -- one stderr line per DUT device and parameter, with both values and
 the replica card's file:line, so the bench owner knows which card to update;
-2 a file or card could not be read, so nothing was checked.
+2 a file or card could not be read, so nothing was checked. With --request
+the deck must also include the intended DUT exactly once, resolved relative
+to that deck.
 
 `pair-cc-current` prints that criterion at the DUT's XM1, which is the local
 runner's own threshold: neither runner keeps a second hand-written copy of the
@@ -50,7 +52,7 @@ import math
 import os
 import re
 import sys
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Dict, Iterator, List, Optional, Sequence, Tuple
 
 SELF = os.path.basename(__file__)
 
@@ -91,9 +93,11 @@ class Card:
     (lower-cased key -> value as written), the card's text and its
     file:line."""
 
-    def __init__(self, tokens: List[str], where: str):
+    def __init__(self, line: str, where: str):
+        # SPICE accepts whitespace on either side of an assignment's '='.
+        tokens = re.sub(r"\s*=\s*", "=", line).split()
         self.name = tokens[0]
-        self.text = " ".join(tokens)
+        self.text = line
         self.params: Dict[str, str] = {}
         positional: List[str] = []
         for token in tokens[1:]:
@@ -132,42 +136,56 @@ def _number(text: str) -> float:
     return mantissa * scale
 
 
+# ngspice supports ';' and '//' inline comments, and '$' at a token
+# boundary. Preserve quoted text, including paths in .include directives.
+_INLINE_COMMENT = re.compile(r"""("[^"]*"|'[^']*')|(?:;|//|(?<!\S)\$).*""")
+_INCLUDE = re.compile(r"""\.(?:include|inc)\s+(?:"([^"]+)"|'([^']+)'|([^\s"']+))""",
+                      re.IGNORECASE)
+
+
+def _logical_lines(path: str) -> Iterator[Tuple[int, str]]:
+    """Join SPICE continuation lines, retaining the first physical line number."""
+    try:
+        with open(path, encoding="utf-8") as fh:
+            lines = fh.read().splitlines()
+    except (OSError, UnicodeError) as e:
+        raise GeometryError(f"{path}: cannot read ({e})") from None
+    current = ""
+    first = 0
+    for n, raw in enumerate(lines, 1):
+        line = raw.strip()
+        if not line or line.startswith("*"):
+            continue
+        line = _INLINE_COMMENT.sub(lambda m: m.group(1) or "", line).strip()
+        if not line:
+            continue
+        if line.startswith("+"):
+            if not current:
+                raise GeometryError(f"{path}:{n}: continuation line without a card")
+            tail = line[1:].strip()
+            if tail:
+                current += " " + tail
+            continue
+        if current:
+            yield first, current
+        first, current = n, line
+    if current:
+        yield first, current
+
+
 def read_cards(path: str, names: Sequence[str]) -> Dict[str, Card]:
     """The cards named in `names` (case-insensitively) in the deck at
     `path`, keyed by upper-case name. A name with no card, or with two, is
     an error: the deck is not the one the caller meant to check."""
     spell = {n.upper(): n for n in names}
     want = set(spell)
-    try:
-        with open(path, encoding="utf-8") as fh:
-            lines = fh.read().splitlines()
-    except OSError as e:
-        raise GeometryError(f"{path}: cannot read ({e.strerror or e})") from None
     cards: Dict[str, Card] = {}
-    tokens: List[str] = []
-    first = 0
-
-    def take():
-        key = tokens[0].upper()
+    for first, line in _logical_lines(path):
+        key = line.split()[0].upper()
         if key in want:
             if key in cards:
                 raise GeometryError(f"{spell[key]}: two cards in {path}")
-            cards[key] = Card(tokens, f"{path}:{first}")
-
-    for n, raw in enumerate(lines, 1):
-        line = raw.strip()
-        if not line or line.startswith("*"):
-            continue
-        if line.startswith("+"):
-            if not tokens:
-                raise GeometryError(f"{path}:{n}: continuation line without a card")
-            tokens += line[1:].split()
-            continue
-        if tokens:
-            take()
-        tokens, first = line.split(), n
-    if tokens:
-        take()
+            cards[key] = Card(line, f"{path}:{first}")
     missing = sorted(want - cards.keys())
     if missing:
         raise GeometryError(f"{spell[missing[0]]}: no card in {path}")
@@ -285,6 +303,22 @@ def _request_netlist(request: str) -> str:
     return os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(request)), netlist))
 
 
+def _require_dut_include(deck: str, dut: str) -> None:
+    """The request's flat circuit body must include the intended DUT once."""
+    includes = [(n, line) for n, line in _logical_lines(deck)
+                if line.split()[0].lower() in (".include", ".inc")]
+    if len(includes) != 1:
+        raise GeometryError(f"{deck}: expected exactly one DUT .include, found {len(includes)}")
+    n, line = includes[0]
+    match = _INCLUDE.fullmatch(line)
+    if not match:
+        raise GeometryError(f"{deck}:{n}: cannot read DUT .include path")
+    target = next(value for value in match.groups() if value is not None)
+    included = os.path.realpath(os.path.join(os.path.dirname(deck), target))
+    if included != os.path.realpath(dut):
+        raise GeometryError(f"{deck}:{n}: DUT .include resolves to {included}, expected {dut}")
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(prog=SELF, description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
@@ -300,7 +334,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     args = parser.parse_args(argv)
     try:
         if args.command == "check":
-            msgs = check(args.dut, args.replica or _request_netlist(args.request), args.servo_current)
+            replica = args.replica
+            if args.request:
+                replica = _request_netlist(args.request)
+                _require_dut_include(replica, args.dut)
+            msgs = check(args.dut, replica, args.servo_current)
         else:
             print(repr(pair_cc_current(read_cards(args.dut, [PAIR]))))
             return 0

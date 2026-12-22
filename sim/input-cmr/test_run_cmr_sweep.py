@@ -9,8 +9,8 @@ cmr_analysis.py, the guard (replica_geometry.py) and the runner itself are
 the checked-out files; sim/preflight.sh is a stand-in for everything a PDK
 install otherwise gates (a one-point grid, the record paths, the
 sibling-record lookups, the deck render); and `ngspice` is a stub that
-records the deck it was handed and fails. What is under test is the stretch
-of the runner between its preamble and its first solver call:
+records the deck it was handed and fails (or reaches the first replica
+probe). What is under test is admission through the first solver calls:
 
   * the committed geometry passes the guard, and the solver is reached;
   * XM2 m=1 -> m=2 on the DUT alone, or ng=1 -> ng=2 on the tail replica
@@ -85,12 +85,18 @@ sg13g2_preflight_record_paths() {
   CSV_OUT="${RECORDS_DIR}/${RECORD_ID}.csv"
   MD_OUT="${RECORDS_DIR}/${RECORD_ID}.md"
   mkdir -p "${SNAPSHOTS_OUT}" "${CORNERS_OUT}" "${RECORDS_DIR}"
+  if [[ -n "${STUB_REGENERATED_DUT:-}" ]]; then
+    cp "${STUB_REGENERATED_DUT}" "${DUT_NETLIST_SRC}"
+  fi
+  if [[ -n "${STUB_REGENERATED_REPLICA:-}" ]]; then
+    cp "${STUB_REGENERATED_REPLICA}" "${SCRIPT_DIR}/testbench/tb_cmr_mech.spice.tmpl"
+  fi
 }
 sg13g2_render_netlist() {
   if [[ "$1" == "--vcm" ]]; then shift 2; fi
-  : > "$2"
+  sed -e "s|@@DUT_NETLIST@@|${DUT_NETLIST_SNAPSHOT}|g" "$1" > "$2"
 }
-sg13g2_sim_broken() { return 0; }
+sg13g2_sim_broken() { shift 2; [[ "$1" -ne 0 ]]; }
 SG13G2_OSDI_DIR="/stub/osdi"
 SG13G2_MOS_CORNERS=(mos_tt)
 SG13G2_TEMPS=(27)
@@ -101,9 +107,16 @@ PDK_ROOT="/stub/pdk"
 NGSPICE_VERSION="stub-ngspice"
 """
 
-# The stub solver: record the deck, fail the point.
+# Record the deck and fail the point. In the template regeneration test,
+# return one coarse sample so the solver also reaches its first mech probe.
 STUB_NGSPICE = r"""#!/usr/bin/env bash
 echo "$2" >> "${STUB_NGSPICE_LOG}"
+if [[ -n "${STUB_REGENERATED_REPLICA:-}" && "$2" == *_coarse.spice ]]; then
+  csv="${2/netlist-snapshots/corners}"
+  printf '0.6 0.6 0.6 0.1 0.6 0.7 0.6 0.7 0.6 0.4 0.6 1e-5\n' > "${csv%.spice}.csv"
+  printf '%s\n' 'OP_VOUT 0.6' 'OP_TAIL 0.1' 'OP_VD1 0.7' 'OP_VD2 0.7' 'OP_VIBIAS 0.4' 'OP_IVDD 1e-5'
+  exit 0
+fi
 exit 1
 """
 
@@ -138,15 +151,21 @@ class LocalRunner(unittest.TestCase):
         bin_dir.mkdir()
         (bin_dir / "ngspice").write_text(STUB_NGSPICE, encoding="utf-8")
         (bin_dir / "ngspice").chmod(0o755)
+        self.tmpdir = self.root / "tmp"
+        self.tmpdir.mkdir()
         self.solver_log = self.root / "ngspice.log"
         self.sibling = self.root / "sibling.csv"
         self.sibling.write_text("point_id,vtail_dc_v\n", encoding="utf-8")
 
-    def run_sweep(self):
+    def run_sweep(self, **overrides):
         env = {"PATH": f"{self.root / 'bin'}:{os.environ.get('PATH', '/usr/bin:/bin')}",
-               "STUB_NGSPICE_LOG": str(self.solver_log), "STUB_SIBLING_CSV": str(self.sibling)}
-        return subprocess.run(["bash", str(self.root / "sim/input-cmr/run_cmr_sweep.sh")], check=False,
-                              cwd=str(self.root), env=env, capture_output=True, text=True, timeout=60)
+               "STUB_NGSPICE_LOG": str(self.solver_log), "STUB_SIBLING_CSV": str(self.sibling),
+               "TMPDIR": str(self.tmpdir)}
+        env.update(overrides)
+        r = subprocess.run(["bash", str(self.root / "sim/input-cmr/run_cmr_sweep.sh")], check=False,
+                           cwd=str(self.root), env=env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(list(self.tmpdir.iterdir()), [], r.stderr)
+        return r
 
     def solver_decks(self):
         if not self.solver_log.exists():
@@ -179,8 +198,11 @@ class LocalRunner(unittest.TestCase):
         lines = self.template.read_text(encoding="utf-8").splitlines()
         for needle, card in differences:
             line = next(n for n, ln in enumerate(lines, 1) if ln.startswith(card.split()[0] + " "))
-            self.assertIn(f"replica_geometry.py: {needle} ({self.template}:{line})", r.stderr)
+            self.assertRegex(r.stderr, rf"replica_geometry.py: {re.escape(needle)} "
+                             rf"\({re.escape(str(self.tmpdir))}/icmr-geometry\.[^/]+/"
+                             rf"tb_cmr_mech\.spice\.tmpl:{line}\)")
         self.assertIn("run_cmr_sweep.sh: update the replica cards in testbench/tb_cmr_mech.spice.tmpl", r.stderr)
+        self.assertIn(str(self.template), r.stderr)
         self.assertIn("Nothing was simulated.", r.stderr)
         self.assertEqual(self.solver_decks(), [], r.stderr)
         self.assertEqual(self.reserved(), [], r.stderr)
@@ -194,6 +216,45 @@ class LocalRunner(unittest.TestCase):
         # The issue's probe: XM2 m=1 -> m=2, the probes left as shipped.
         _rewrite(self.dut, (XM2, XM2.replace("m=1", "m=2")))
         self.assertStopped(self.run_sweep(), ("XM2 m: DUT m=2, replica XMpairr m=1", R_PAIR))
+
+    def test_spaced_multiplicity_stops_before_the_solver(self):
+        _rewrite(self.dut, (XM2, XM2.replace("m=1", "m = 2")))
+        self.assertStopped(self.run_sweep(), ("XM2 m: DUT m=2, replica XMpairr m=1", R_PAIR))
+
+    def test_commented_multiplicity_stops_before_the_solver(self):
+        _rewrite(self.dut, (XM2, XM2.replace("m=1", "m=2 ; was m=1")))
+        self.assertStopped(self.run_sweep(), ("XM2 m: DUT m=2, replica XMpairr m=1", R_PAIR))
+
+    def test_regeneration_during_reservation_uses_the_validated_dut(self):
+        original = self.dut.read_bytes()
+        regenerated = self.root / "regenerated.spice"
+        regenerated.write_bytes(original)
+        _rewrite(regenerated, (XM1, XM1.replace("w=3.2u", "w=4u")),
+                 (XM2, XM2.replace("m=1", "m=2")))
+
+        r = self.run_sweep(STUB_REGENERATED_DUT=str(regenerated))
+
+        self.assertReached(r)
+        self.assertEqual(self.dut.read_bytes(), regenerated.read_bytes())
+        snapshot = self.root / f"sim/input-cmr/netlist-snapshots/{RECORD}/opamp_core.spice"
+        self.assertEqual(snapshot.read_bytes(), original)
+        self.assertIn(f'.include "{snapshot}"',
+                      (self.root / self.solver_decks()[0]).read_text(encoding="utf-8"))
+        self.assertEqual(self.threshold(r), COMMITTED_CC)
+
+    def test_template_edit_during_reservation_uses_the_validated_replica(self):
+        original = self.template.read_bytes()
+        regenerated = self.root / "regenerated.tmpl"
+        regenerated.write_bytes(original)
+        _rewrite(regenerated, (R_TAIL, R_TAIL.replace("ng=1", "ng=2")))
+
+        r = self.run_sweep(STUB_REGENERATED_REPLICA=str(regenerated))
+
+        self.assertEqual(r.returncode, 1, r.stderr)
+        self.assertEqual(self.template.read_bytes(), regenerated.read_bytes())
+        snap = f"sim/input-cmr/netlist-snapshots/{RECORD}/mos_tt_27C_1.2V"
+        self.assertEqual(self.solver_decks(), [f"{snap}_coarse.spice", f"{snap}_mech1.spice"], r.stderr)
+        self.assertEqual((self.root / f"{snap}_mech1.spice").read_bytes(), original)
 
     def test_tail_replica_finger_count_alone_stops_before_the_solver(self):
         _rewrite(self.template, (R_TAIL, R_TAIL.replace("ng=1", "ng=2")))
@@ -209,7 +270,9 @@ class LocalRunner(unittest.TestCase):
         _rewrite(self.template, (R_TAIL, "* " + R_TAIL))
         r = self.run_sweep()
         self.assertEqual(r.returncode, 3, r.stderr)
-        self.assertIn(f"replica_geometry.py: XM5r: no card in {self.template}", r.stderr)
+        self.assertRegex(r.stderr, rf"replica_geometry.py: XM5r: no card in {re.escape(str(self.tmpdir))}"
+                         r"/icmr-geometry\.[^/]+/tb_cmr_mech\.spice\.tmpl")
+        self.assertIn(str(self.template), r.stderr)
         self.assertIn("could not be compared", r.stderr)
         self.assertNotIn("update the replica cards", r.stderr)
         self.assertEqual(self.solver_decks(), [], r.stderr)
