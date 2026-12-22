@@ -11,6 +11,8 @@
 
 ### 2026-12-22
 
+- **PR #705**: fix(sim): record a rejected noise spectrum as one failed point
+- **Issue #703** (closed): Keep the input-noise sweep running when one spectrum is truncated
 - **PR #701**: chore(loom): resync installed Loom to v0.20.165
 - **PR #702**: refactor: register each population pin with its validator and audit
 - **PR #696**: feat: guard the ICMR replica geometry against the DUT on both runners
