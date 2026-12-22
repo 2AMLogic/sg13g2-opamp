@@ -173,11 +173,12 @@ the schematic. So each runner, before it simulates or submits, has
 each stands in for — model, `w`, `l`, `ng` and `m` — and stops, naming
 the DUT device and the differing parameter (issue #691). The same
 reading fixes the pair probe's constant-current threshold: the local
-runner freezes the DUT and replica template before admission, uses the
-checked DUT bytes for the record snapshot and threshold, and renders its
-probes from the checked template. The batch runner requires the request's
-deck to include the intended DUT exactly once and holds its `Bsv` literal
-to the geometry-derived criterion.
+runner freezes the DUT and both templates before admission. Its coarse and
+fine sweeps include the checked DUT snapshot, which also sets the probe
+threshold. Both klt modes check and run private copies of the request, its
+named deck and the DUT at their original repository-relative paths. The
+deck must include the intended DUT exactly once and its `Bsv` literal must
+match the geometry-derived criterion.
 
 ## Per-point sanity checks
 

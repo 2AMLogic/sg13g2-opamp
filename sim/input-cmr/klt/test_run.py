@@ -55,15 +55,37 @@ BASH32 = os.environ.get("SIM_TEST_BASH32", "")
 # `sim` invocation is logged and replays the envelope parked in
 # STUB_KLT_ENVELOPE, or exits STUB_KLT_RC: a run that produced no gradable
 # envelope.
-STUB_KLT = r"""#!/usr/bin/env bash
-if [[ "$1" == "--version" ]]; then echo "stub-klt 0.10.0"; exit 0; fi
-if [[ "$1" != "sim" ]]; then echo "stub klt: unexpected invocation: $*" >&2; exit 9; fi
-printf '%s\n' "$*" >> "${STUB_KLT_LOG}"
-if [[ -n "${STUB_KLT_RC:-}" && "${STUB_KLT_RC}" != "0" ]]; then
-  echo "stub klt: simulated klt sim exit ${STUB_KLT_RC}" >&2
-  exit "${STUB_KLT_RC}"
-fi
-cat "${STUB_KLT_ENVELOPE}"
+STUB_KLT = r"""#!/usr/bin/env python3
+import hashlib
+import json
+import os
+import re
+import sys
+from pathlib import Path
+
+if sys.argv[1] == "--version":
+    for name, content in json.loads(os.environ.get("STUB_UPDATE_INPUTS", "{}")).items():
+        Path(name).write_text(content)
+    print("stub-klt 0.10.0")
+    sys.exit(0)
+if sys.argv[1] != "sim":
+    sys.exit(f"stub klt: unexpected invocation: {sys.argv[1:]}")
+with open(os.environ["STUB_KLT_LOG"], "a") as log:
+    print(json.dumps(sys.argv[1:]), file=log)
+if "STUB_READ_INPUTS" in os.environ:
+    req = Path(sys.argv[2])
+    root = next(p for p in req.parents if (p / ".git").exists())
+    deck = req.parent / json.loads(req.read_text())["netlist"]
+    include = re.search(r"^\.include (.+)$", deck.read_text(), re.M)[1]
+    dut = (deck.parent / include).resolve()
+    inputs = {str(p.relative_to(root)): hashlib.sha256(p.read_bytes()).hexdigest()
+              for p in (req, deck, dut)}
+    Path(os.environ["STUB_READ_INPUTS"]).write_text(json.dumps(inputs))
+rc = int(os.environ.get("STUB_KLT_RC", "0"))
+if rc:
+    print(f"stub klt: simulated klt sim exit {rc}", file=sys.stderr)
+    sys.exit(rc)
+sys.stdout.buffer.write(Path(os.environ["STUB_KLT_ENVELOPE"]).read_bytes())
 """
 
 # Stand-in for sim/preflight.sh (the real one needs a PDK install and the OSDI
@@ -205,16 +227,29 @@ class RunnerFixture:
              "RUNNER": str(self.run_sh)}
         e.update(env or {})
         wrapper = ('date() { echo "$FAKE_TS"; }\n'
-                   'git() { echo "$FAKE_SHA"; }\n'
+                   'git() { if [[ "$1" == rev-parse ]]; then echo "$FAKE_SHA"; else command git "$@"; fi; }\n'
                    'export -f date git\n'
                    'exec "$0" "$RUNNER" "$@"\n')
-        return subprocess.run([bash, "-c", wrapper, bash, *args], check=False, cwd=str(self.root), env=e,
-                              capture_output=True, text=True, timeout=60)
+        result = subprocess.run([bash, "-c", wrapper, bash, *args], check=False, cwd=str(self.root), env=e,
+                                capture_output=True, text=True, timeout=60)
+        if list(self.tmp.glob("icmr-inputs.*")):
+            raise AssertionError("input snapshot survived runner exit")
+        return result
+
+    def checkout_path(self, submitted):
+        """Map a request under a private snapshot back to its checkout-relative identity."""
+        snapshot, *relative = Path(submitted).relative_to(self.tmp).parts
+        if not snapshot.startswith("icmr-inputs."):
+            raise AssertionError(f"unexpected snapshot for {submitted}")
+        return str(self.root.joinpath(*relative))
 
     def sim_calls(self):
         if not self.log.exists():
             return []
-        return [ln.split() for ln in self.log.read_text().splitlines() if ln.strip()]
+        calls = [json.loads(line) for line in self.log.read_text().splitlines()]
+        for call in calls:
+            call[1] = self.checkout_path(call[1])
+        return calls
 
     def helper_calls(self):
         """[(helper name, [args...])] in call order, from the stubbed helpers."""
@@ -224,6 +259,9 @@ class RunnerFixture:
                 calls.append((line[5:], []))
             else:
                 calls[-1][1].append(line[2:])
+        for name, args in calls:
+            if name == "run":
+                args[0] = self.checkout_path(args[0])
         return calls
 
     def published(self):
@@ -247,7 +285,8 @@ class Pipeline(unittest.TestCase):
 
     def assert_local_nominal(self, call):
         self.assertEqual(call, ["sim", str(self.fx.klt_dir / "icmr.nominal.request.json"),
-                                "--backend", "local", "--format", "json"])
+                                "--backend", "local", "--outdir", str(self.fx.klt_dir / ".klt/sim"),
+                                "--format", "json"])
         self.assertEqual(self.fx.published(), [f"{RECORD}.nominal.compare.json",
                                                 f"{RECORD}.nominal.sim.json"])
         rep = self.fx.report(".nominal")
@@ -265,6 +304,7 @@ class Pipeline(unittest.TestCase):
     def assert_batch_grid(self, call, attach=None):
         self.assertEqual(call, ["sim", str(self.fx.klt_dir / "icmr.request.json"), "--backend", "batch",
                                 *(["--attach", attach] if attach else []),
+                                "--outdir", str(self.fx.klt_dir / ".klt/sim"),
                                 *([] if attach else ["--wait-for-capacity", "600"]),
                                 "--format", "json"])
         self.assertEqual(self.fx.published(), [f"{RECORD}.compare.json", f"{RECORD}.sim.json"])
@@ -287,7 +327,8 @@ class Pipeline(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         call, = self.fx.sim_calls()
         self.assert_local_nominal(call)
-        self.assertIn(f"run.sh: {self.fx.klt} sim icmr.nominal.request.json --backend local --format json", r.stdout)
+        self.assertIn(f"run.sh: {self.fx.klt} sim icmr.nominal.request.json --backend local --outdir "
+                      f"{self.fx.klt_dir}/.klt/sim --format json", r.stdout)
         self.assertIn("run.sh: wrote records/20260101-000000-abc1234.nominal.compare.json (within tolerance)", r.stdout)
 
     def test_new_grid_is_one_batch_submission_with_remote_provenance(self):
@@ -296,8 +337,8 @@ class Pipeline(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         call, = self.fx.sim_calls()
         self.assert_batch_grid(call)
-        self.assertIn(f"run.sh: {self.fx.klt} sim icmr.request.json --backend batch --wait-for-capacity 600 --format json",
-                      r.stdout)
+        self.assertIn(f"run.sh: {self.fx.klt} sim icmr.request.json --backend batch --outdir "
+                      f"{self.fx.klt_dir}/.klt/sim --wait-for-capacity 600 --format json", r.stdout)
         self.assertIn("run.sh: wrote records/20260101-000000-abc1234.sim.json", r.stdout)
         self.assertIn("run.sh: wrote records/20260101-000000-abc1234.compare.json (within tolerance)", r.stdout)
 
@@ -346,10 +387,33 @@ class Pipeline(unittest.TestCase):
                 r = self.fx.invoke(mode)
                 self.assertEqual(r.returncode, 3, r.stderr)
                 self.assertIn("DUT .include resolves to", r.stderr)
-                self.assertIn(str(other), r.stderr)
-                self.assertIn(str(dut), r.stderr)
+                self.assertIn(str(other.relative_to(self.fx.root)), r.stderr)
+                self.assertIn(str(dut.relative_to(self.fx.root)), r.stderr)
                 self.assertEqual(self.fx.sim_calls(), [])
                 self.assertEqual(self.fx.published(), [])
+
+    def test_submitted_request_deck_and_dut_are_the_validated_bytes(self):
+        deck = self.fx.klt_dir / "tb_cmr.body.spice"
+        dut = self.fx.root / "design/netlist/opamp_core.spice"
+        subprocess.run(["git", "init", "--quiet", "--template=", str(self.fx.root)], check=True)
+        observed = self.fx.root / "submitted.json"
+        for mode, suffix in (("nominal", ".nominal"), ("grid", "")):
+            with self.subTest(mode=mode):
+                req = self.fx.klt_dir / f"icmr{suffix}.request.json"
+                for path in (req, deck, dut):
+                    shutil.copyfile(Path(REPO) / path.relative_to(self.fx.root), path)
+                expected = {str(p.relative_to(self.fx.root)): _sha256(p) for p in (req, deck, dut)}
+                edits = {str(req): req.read_text() + "\n", str(deck): deck.read_text() + "* edited\n",
+                         str(dut): dut.read_text().replace(XM2, XM2.replace("m=1", "m=2"))}
+
+                self.fx.park(_nominal_envelope() if suffix else _grid_envelope())
+                r = self.fx.invoke(mode, env={"STUB_UPDATE_INPUTS": json.dumps(edits),
+                                              "STUB_READ_INPUTS": str(observed)})
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertEqual({name: Path(name).read_text() for name in edits}, edits)
+                self.assertEqual(json.loads(observed.read_text()), expected)
+                self.assertEqual(self.fx.report(suffix)["provenance"]["request_sha256"],
+                                 expected[str(req.relative_to(self.fx.root))])
 
     def test_failed_klt_sim_publishes_nothing(self):
         self.fx.park(_grid_envelope())
@@ -433,7 +497,8 @@ def _expected_calls(fx, mode, attach=None):
         prov.append('remote={"job_id": "stub-job-7"}')
     return [
         ("begin", ["icmr", suffix]),
-        ("run", [req, out, str(fx.scratch / f"{stem}.stderr"), *run]),
+        ("run", [req, out, str(fx.scratch / f"{stem}.stderr"), *run,
+                 "--outdir", str(fx.klt_dir / ".klt/sim")]),
         ("validate", [out, "--points", points]),
         ("complete", []),
         ("write", [out]),
@@ -524,7 +589,7 @@ class ReplicaGeometryGate(unittest.TestCase):
         located = [ln for ln in r.stderr.splitlines() if ln.startswith("replica_geometry.py: ")]
         self.assertEqual(len(located), len(needles), r.stderr)
         for line in located:
-            self.assertRegex(line, rf"\({re.escape(str(self.deck))}:\d+\)$")
+            self.assertRegex(line, rf"\({re.escape(str(self.deck.relative_to(self.fx.root)))}:\d+\)$")
         self.assertIn("run.sh: update the replica cards in tb_cmr.body.spice", r.stderr)
         self.assertIn("Nothing was submitted.", r.stderr)
         self.assertFalse(self.fx.helper_log.exists(), r.stderr)
@@ -543,6 +608,16 @@ class ReplicaGeometryGate(unittest.TestCase):
         for mode in ("nominal", "grid"):
             with self.subTest(mode=mode):
                 self.assertStopped(self.submit(mode), "XM2 m: DUT m=2, replica XMpairr m=1")
+
+    def test_params_marker_preserves_the_called_model_in_both_modes(self):
+        _rewrite(self.dut, (XM1, XM1.replace(" w=", " PARAMS: w=")),
+                 (XM2, XM2.replace(" w=", " params: w=")))
+        _rewrite(self.deck, (R_PAIR, R_PAIR.replace(" w=", " Params: w=")))
+        for mode in ("nominal", "grid"):
+            self.assertSubmitted(self.submit(mode), mode)
+        _rewrite(self.dut, ("sg13_lv_nmos params:", "sg13_lv_pmos params:"))
+        for mode in ("nominal", "grid"):
+            self.assertStopped(self.submit(mode), "XM2 model: DUT sg13_lv_pmos, replica XMpairr sg13_lv_nmos")
 
     def test_spaced_multiplicity_stops_both_modes(self):
         _rewrite(self.dut, (XM2, XM2.replace("m=1", "m = 2")))
@@ -571,6 +646,17 @@ class ReplicaGeometryGate(unittest.TestCase):
                 self.assertIn("Nothing was submitted.", r.stderr)
                 self.assertFalse(self.fx.helper_log.exists(), r.stderr)
                 self.assertEqual(self.fx.published(), [], r.stderr)
+
+    def test_request_cannot_reference_a_live_deck_outside_the_snapshot(self):
+        req = self.fx.klt_dir / "icmr.request.json"
+        data = json.loads(req.read_text())
+        data["netlist"] = str(self.deck)
+        req.write_text(json.dumps(data))
+        r = self.submit("grid")
+        self.assertEqual(r.returncode, 3, r.stderr)
+        self.assertIn("input must resolve inside the private snapshot", r.stderr)
+        self.assertFalse(self.fx.helper_log.exists())
+        self.assertEqual(self.fx.published(), [])
 
     def test_tail_replica_finger_count_alone_stops_the_grid(self):
         _rewrite(self.deck, (R_TAIL, R_TAIL.replace("ng=1", "ng=2")))
@@ -608,7 +694,7 @@ class ReplicaGeometryGate(unittest.TestCase):
         _rewrite(self.deck, (R_TAIL, "* " + R_TAIL))
         r = self.submit("grid")
         self.assertEqual(r.returncode, 3, r.stderr)
-        self.assertIn(f"replica_geometry.py: XM5r: no card in {self.deck}", r.stderr)
+        self.assertIn(f"replica_geometry.py: XM5r: no card in {self.deck.relative_to(self.fx.root)}", r.stderr)
         self.assertIn("could not be compared", r.stderr)
         self.assertIn("Nothing was submitted.", r.stderr)
         self.assertNotIn("update the replica cards", r.stderr)

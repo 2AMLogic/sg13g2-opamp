@@ -36,7 +36,10 @@ differs -- one stderr line per DUT device and parameter, with both values and
 the replica card's file:line, so the bench owner knows which card to update;
 2 a file or card could not be read, so nothing was checked. With --request
 the deck must also include the intended DUT exactly once, resolved relative
-to that deck.
+to that deck. With --copy-from REPO the runner reads the request, its named
+deck and the DUT into a private working directory at their repository-relative
+paths and checks those copies. With --sweep-template the local sweep must
+include its @@DUT_NETLIST@@ snapshot placeholder exactly once.
 
 `pair-cc-current` prints that criterion at the DUT's XM1, which is the local
 runner's own threshold: neither runner keeps a second hand-written copy of the
@@ -51,7 +54,9 @@ import json
 import math
 import os
 import re
+import shutil
 import sys
+from pathlib import Path
 from typing import Dict, Iterator, List, Optional, Sequence, Tuple
 
 SELF = os.path.basename(__file__)
@@ -106,6 +111,8 @@ class Card:
                 self.params[key.lower()] = value
             elif not self.params:
                 positional.append(token)
+        if positional and positional[-1].lower() == "params:":
+            positional.pop()
         self.model = positional[-1] if positional else ""
         self.where = where
 
@@ -300,11 +307,11 @@ def _request_netlist(request: str) -> str:
     netlist = data.get("netlist") if isinstance(data, dict) else None
     if not isinstance(netlist, str) or not netlist:
         raise GeometryError(f'{request}: no "netlist" to check')
-    return os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(request)), netlist))
+    return os.path.normpath(os.path.join(os.path.dirname(request), netlist))
 
 
-def _require_dut_include(deck: str, dut: str) -> None:
-    """The request's flat circuit body must include the intended DUT once."""
+def _dut_include(deck: str) -> Tuple[int, str]:
+    """Read the sole DUT include in a sweep template or klt circuit body."""
     includes = [(n, line) for n, line in _logical_lines(deck)
                 if line.split()[0].lower() in (".include", ".inc")]
     if len(includes) != 1:
@@ -313,10 +320,29 @@ def _require_dut_include(deck: str, dut: str) -> None:
     match = _INCLUDE.fullmatch(line)
     if not match:
         raise GeometryError(f"{deck}:{n}: cannot read DUT .include path")
-    target = next(value for value in match.groups() if value is not None)
+    return n, next(value for value in match.groups() if value is not None)
+
+
+def _require_dut_include(deck: str, dut: str) -> None:
+    n, target = _dut_include(deck)
     included = os.path.realpath(os.path.join(os.path.dirname(deck), target))
     if included != os.path.realpath(dut):
         raise GeometryError(f"{deck}:{n}: DUT .include resolves to {included}, expected {dut}")
+
+
+def _copy_input(source_root: str, path: str) -> None:
+    """Copy one checkout-relative input into the private tree (our cwd)."""
+    target = Path(path).resolve()
+    try:
+        relative = target.relative_to(Path.cwd())
+    except ValueError:
+        raise GeometryError(f"{path}: input must resolve inside the private snapshot") from None
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with (Path(source_root) / relative).open("rb") as src, target.open("xb") as dst:
+            shutil.copyfileobj(src, dst)
+    except OSError as e:
+        raise GeometryError(f"cannot snapshot {relative}: {e}") from None
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
@@ -327,6 +353,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     deck = c.add_mutually_exclusive_group(required=True)
     deck.add_argument("--replica", help="the deck carrying the replica cards")
     deck.add_argument("--request", help='a klt sim request; its "netlist" is checked')
+    c.add_argument("--copy-from", metavar="REPO",
+                   help="copy request inputs from REPO to the private working directory before checking them")
+    c.add_argument("--sweep-template", help="require the local sweep template to include @@DUT_NETLIST@@")
     c.add_argument("--servo-current", action="store_true",
                    help="also hold the deck's Bsv card to the criterion at the DUT pair")
     p = sub.add_parser("pair-cc-current", help="print the pair replica's constant-current criterion in A")
@@ -334,11 +363,22 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     args = parser.parse_args(argv)
     try:
         if args.command == "check":
-            replica = args.replica
+            dut, replica = args.dut, args.replica
+            if args.copy_from:
+                if not args.request:
+                    parser.error("--copy-from requires --request")
+                _copy_input(args.copy_from, args.request)
+                _copy_input(args.copy_from, dut)
             if args.request:
                 replica = _request_netlist(args.request)
-                _require_dut_include(replica, args.dut)
-            msgs = check(args.dut, replica, args.servo_current)
+                if args.copy_from:
+                    _copy_input(args.copy_from, replica)
+                _require_dut_include(replica, dut)
+            if args.sweep_template:
+                n, target = _dut_include(args.sweep_template)
+                if target != "@@DUT_NETLIST@@":
+                    raise GeometryError(f"{args.sweep_template}:{n}: DUT .include must name @@DUT_NETLIST@@")
+            msgs = check(dut, replica, args.servo_current)
         else:
             print(repr(pair_cc_current(read_cards(args.dut, [PAIR]))))
             return 0

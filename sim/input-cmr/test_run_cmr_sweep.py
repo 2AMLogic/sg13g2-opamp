@@ -88,6 +88,9 @@ sg13g2_preflight_record_paths() {
   if [[ -n "${STUB_REGENERATED_DUT:-}" ]]; then
     cp "${STUB_REGENERATED_DUT}" "${DUT_NETLIST_SRC}"
   fi
+  if [[ -n "${STUB_REGENERATED_SWEEP:-}" ]]; then
+    cp "${STUB_REGENERATED_SWEEP}" "${SCRIPT_DIR}/testbench/tb_cmr.spice.tmpl"
+  fi
   if [[ -n "${STUB_REGENERATED_REPLICA:-}" ]]; then
     cp "${STUB_REGENERATED_REPLICA}" "${SCRIPT_DIR}/testbench/tb_cmr_mech.spice.tmpl"
   fi
@@ -224,6 +227,37 @@ class LocalRunner(unittest.TestCase):
     def test_commented_multiplicity_stops_before_the_solver(self):
         _rewrite(self.dut, (XM2, XM2.replace("m=1", "m=2 ; was m=1")))
         self.assertStopped(self.run_sweep(), ("XM2 m: DUT m=2, replica XMpairr m=1", R_PAIR))
+
+    def test_params_marker_does_not_hide_a_model_change(self):
+        _rewrite(self.dut, (XM1, XM1.replace(" w=", " PARAMS: w=")),
+                 (XM2, XM2.replace("nmos w=", "pmos params: w=")))
+        _rewrite(self.template, (R_PAIR, R_PAIR.replace(" w=", " params: w=")))
+        self.assertStopped(self.run_sweep(),
+                           ("XM2 model: DUT sg13_lv_pmos, replica XMpairr sg13_lv_nmos", R_PAIR))
+
+    def test_sweep_template_must_include_the_snapshot(self):
+        sweep = self.template.with_name("tb_cmr.spice.tmpl")
+        sibling = self.dut.with_name("other.spice")
+        shutil.copyfile(self.dut, sibling)
+        _rewrite(sibling, (XM2, XM2.replace("m=1", "m=2")))
+        _rewrite(sweep, ('.include "@@DUT_NETLIST@@"', f'.include "{sibling}"'))
+
+        r = self.run_sweep()
+        self.assertEqual(r.returncode, 3, r.stderr)
+        self.assertIn("@@DUT_NETLIST@@", r.stderr)
+        self.assertEqual(self.solver_decks(), [])
+        self.assertEqual(self.reserved(), [])
+
+    def test_sweep_template_edit_during_reservation_uses_the_checked_include(self):
+        sweep = self.template.with_name("tb_cmr.spice.tmpl")
+        updated = self.root / "replacement.tmpl"
+        shutil.copyfile(sweep, updated)
+        _rewrite(updated, ('.include "@@DUT_NETLIST@@"', f'.include "{self.dut}"'))
+        self.assertReached(self.run_sweep(STUB_REGENERATED_SWEEP=str(updated)))
+        snapshot = self.root / f"sim/input-cmr/netlist-snapshots/{RECORD}/opamp_core.spice"
+        coarse = (self.root / self.solver_decks()[0]).read_text()
+        self.assertIn(f'.include "{snapshot}"', coarse)
+        self.assertEqual(sweep.read_bytes(), updated.read_bytes())
 
     def test_regeneration_during_reservation_uses_the_validated_dut(self):
         original = self.dut.read_bytes()

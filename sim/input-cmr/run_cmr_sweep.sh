@@ -120,22 +120,24 @@ OSDI_DIR="${SG13G2_OSDI_DIR}"
 # the pair replica's constant-current threshold below, so that follows the
 # geometry instead of a second hand-written copy.
 REPLICA_TMPL="${SCRIPT_DIR}/testbench/tb_cmr_mech.spice.tmpl"
-# Freeze both inputs before checking them. A concurrent netlist regeneration
-# or template edit must not change the cards the solver sees after admission.
+# Freeze the DUT and both templates before checking them so a concurrent
+# regeneration cannot change the cards or DUT include used by the solver.
 GEOMETRY_DIR="$(mktemp -d "${TMPDIR:-/tmp}/icmr-geometry.XXXXXX")" || exit 3
-trap 'rm -f -- "${GEOMETRY_DIR}/opamp_core.spice" "${GEOMETRY_DIR}/tb_cmr_mech.spice.tmpl"; rmdir "${GEOMETRY_DIR}"' EXIT
+trap 'rm -rf -- "${GEOMETRY_DIR}"' EXIT
 FROZEN_DUT="${GEOMETRY_DIR}/opamp_core.spice"
 FROZEN_REPLICA="${GEOMETRY_DIR}/tb_cmr_mech.spice.tmpl"
+FROZEN_SWEEP="${GEOMETRY_DIR}/tb_cmr.spice.tmpl"
+cp "${SCRIPT_DIR}/testbench/tb_cmr.spice.tmpl" "${FROZEN_SWEEP}" || exit 3
 cp "${DUT_NETLIST_SRC}" "${FROZEN_DUT}" || exit 3
 cp "${REPLICA_TMPL}" "${FROZEN_REPLICA}" || exit 3
 geometry_rc=0
 python3 -I "${SCRIPT_DIR}/replica_geometry.py" check \
-  --dut "${FROZEN_DUT}" --replica "${FROZEN_REPLICA}" || geometry_rc=$?
+  --dut "${FROZEN_DUT}" --replica "${FROZEN_REPLICA}" --sweep-template "${FROZEN_SWEEP}" || geometry_rc=$?
 if [[ "${geometry_rc}" -eq 1 ]]; then
   echo "run_cmr_sweep.sh: update the replica cards in testbench/tb_cmr_mech.spice.tmpl (${REPLICA_TMPL}; XMpairr, XM5r, XMbiasr) to the DUT's drawn geometry, then re-run. Nothing was simulated." >&2
   exit 3
 elif [[ "${geometry_rc}" -ne 0 ]]; then
-  echo "run_cmr_sweep.sh: the replica cards in ${REPLICA_TMPL} could not be compared with ${DUT_NETLIST_SRC} (replica_geometry.py exit ${geometry_rc}). Nothing was simulated." >&2
+  echo "run_cmr_sweep.sh: the DUT include in tb_cmr.spice.tmpl or the replica cards in ${REPLICA_TMPL} could not be compared with ${DUT_NETLIST_SRC} (replica_geometry.py exit ${geometry_rc}). Nothing was simulated." >&2
   exit 3
 fi
 
@@ -332,7 +334,7 @@ for corner in "${CORNERS[@]}"; do
       mech3_log="${CORNERS_OUT}/${point_id}_mech3.log"
 
       # --- pass 1: coarse full-span sweep --------------------------------
-      sg13g2_render_netlist "${EXPERIMENT_DIR}/testbench/tb_cmr.spice.tmpl" "${coarse_net}" \
+      sg13g2_render_netlist "${FROZEN_SWEEP}" "${coarse_net}" \
         "${corner}" "${temp}" "${vdd}" \
         -e "s|@@PASS_LABEL@@|coarse|g" \
         -e "s|@@VCM_V@@|${vcm}|g" \
@@ -459,7 +461,7 @@ PYEOF
       # --- pass 3: fine sweep at each bound -------------------------------
       finelo_start="$(python3 -c "print(${lo_prelim} - ${FINE_HALFSPAN})")"
       finelo_stop="$(python3 -c "print(${lo_prelim} + ${FINE_HALFSPAN})")"
-      sg13g2_render_netlist "${EXPERIMENT_DIR}/testbench/tb_cmr.spice.tmpl" "${finelo_net}" \
+      sg13g2_render_netlist "${FROZEN_SWEEP}" "${finelo_net}" \
         "${corner}" "${temp}" "${vdd}" \
         -e "s|@@PASS_LABEL@@|fine-lo|g" \
         -e "s|@@VCM_V@@|${vcm}|g" \
@@ -478,7 +480,7 @@ PYEOF
 
       finehi_start="$(python3 -c "print(${hi_prelim2} - ${FINE_HALFSPAN})")"
       finehi_stop="$(python3 -c "print(${hi_prelim2} + ${FINE_HALFSPAN})")"
-      sg13g2_render_netlist "${EXPERIMENT_DIR}/testbench/tb_cmr.spice.tmpl" "${finehi_net}" \
+      sg13g2_render_netlist "${FROZEN_SWEEP}" "${finehi_net}" \
         "${corner}" "${temp}" "${vdd}" \
         -e "s|@@PASS_LABEL@@|fine-hi|g" \
         -e "s|@@VCM_V@@|${vcm}|g" \
