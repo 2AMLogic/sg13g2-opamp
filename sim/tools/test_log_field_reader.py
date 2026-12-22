@@ -27,7 +27,12 @@ accounting. These controls pin that contract:
     and distinct CMRR vs PSRR logs: missing markers record SIM FAILED per
     point without aborting the sweep, every marker lands in its own CSV
     column, and the PSRR cross-check fails if CMRR and PSRR inputs are
-    equated or interchanged.
+    equated or interchanged;
+  * TruncatedSpectrumNoiseRegression -- the input-noise sweep replaying two
+    pinned committed points with every marker present (issue #703): a
+    spectrum the post-processor rejects records SIM FAILED for that point
+    only, and complete spectra reproduce the committed CSV header and rows
+    byte for byte.
 
 Everything runs offline against committed evidence and copies of it; no
 PDK download, ngspice run or OSDI build is needed.
@@ -665,6 +670,86 @@ class MissingMarkerNoiseRegression(SweepRegression):
         sanity = (corners / "sanity_checks.txt").read_text(encoding="utf-8")
         self.assertIn("sim_fail_count,1 (mos_tt_27C_1.08V)", sanity)
         self.assertIn("op_pass_count,1 of 2", sanity)
+
+
+# Input-noise replay solver: answers the units check, then replays the pinned
+# committed record's raw evidence for the rendered point -- its complete log
+# (every OP_*/NOISE_*/AC_* marker) on stdout and its in-band spectrum at the
+# netlist's first wrdata path. TRUNCATE_SPECTRUM_POINT names one point whose
+# spectrum loses its last swept row (80 of 81) while its log stays complete.
+STUB_NGSPICE_NOISE_REPLAY = "#!/usr/bin/env bash\n" + STUB_NGSPICE_HEADER + r"""
+if [[ "${netlist}" == *tb_noise_units_check* ]]; then
+  echo "UNITS_INOISE_SPECTRUM 4.0704e-09"
+  echo "UNITS_ONOISE_SPECTRUM 4.0704e-07"
+  echo "UNITS_INOISE_TOTAL 3.86146e-07"
+  exit 0
+fi
+point="$(basename "${netlist}" .spice)"
+noise_csv="$(awk '/^wrdata /{print $2; exit}' "${netlist}")"
+rows=81
+if [[ "${point}" == "${TRUNCATE_SPECTRUM_POINT:-}" ]]; then rows=80; fi
+head -n "${rows}" "${REPLAY_CORNERS}/${point}_noise.csv" > "${noise_csv}"
+cat "${REPLAY_CORNERS}/${point}.log"
+exit 0
+"""
+
+
+class TruncatedSpectrumNoiseRegression(SweepRegression):
+    """The real input-noise sweep replaying two pinned committed points
+    (issue #703). Every log marker is present at both voltages, so the only
+    per-point failure left is the post-processor rejecting a spectrum; the
+    committed records/<id>.csv -- written by the runner from this very
+    evidence -- is the byte-for-byte oracle for the header and both rows."""
+
+    RUNNER = "run_noise_sweep.sh"
+    SOLVER = STUB_NGSPICE_NOISE_REPLAY
+    POINTS = ("mos_tt_27C_1.08V", "mos_tt_27C_1.20V")
+
+    def stage_bench(self) -> Path:
+        return self.t.stage_noise_bench()
+
+    def run_sweep(self, **env) -> subprocess.CompletedProcess:
+        return super().run_sweep(REPLAY_CORNERS=str(pinned_corners("input-noise")), **env)
+
+    def committed_lines(self) -> list[bytes]:
+        """The pinned committed CSV's header line and the two replayed
+        points' rows in grid order, verbatim (line endings included)."""
+        lines = pinned_record_csv("input-noise").read_bytes().splitlines(keepends=True)
+        by_point = {line.split(b",", 1)[0].decode(): line for line in lines[1:]}
+        return [lines[0]] + [by_point[pid] for pid in self.POINTS]
+
+    def record_bytes(self) -> bytes:
+        return (self.bench / "records" / f"{RID}.csv").read_bytes()
+
+    def test_truncated_spectrum_recorded_and_later_corner_processed(self):
+        r = self.run_sweep(TRUNCATE_SPECTRUM_POINT="mos_tt_27C_1.08V")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("expected 81 swept points, got 80", r.stderr)
+        self.assertIn("SIM FAILED mos_tt_27C_1.08V -- noise post-processing rejected", r.stderr)
+        self.assertEqual(r.stderr.count("SIM FAILED"), 1)
+        self.assertIn("WARNING -- 1 rows written, expected 2 (1 sim failures)", r.stderr)
+        header, _row_1p08, row_1p20 = self.committed_lines()
+        self.assertEqual(self.record_bytes(), header + row_1p20)
+        corners = self.bench / "corners" / RID
+        sanity = (corners / "sanity_checks.txt").read_text(encoding="utf-8")
+        self.assertIn("sim_fail_count,1 (mos_tt_27C_1.08V)", sanity)
+        self.assertIn("op_pass_count,1 of 2", sanity)
+        md = (self.bench / "records" / f"{RID}.md").read_text(encoding="utf-8")
+        self.assertIn("1 simulation failure(s) (mos_tt_27C_1.08V)", " ".join(md.split()))
+
+    def test_complete_spectra_reproduce_the_committed_rows_byte_for_byte(self):
+        r = self.run_sweep()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("SIM FAILED", r.stderr)
+        self.assertNotIn("WARNING", r.stderr)
+        want = self.committed_lines()
+        # Sanity on the fixture itself: within each replayed row every cell
+        # is distinct, so byte equality also pins the column order.
+        for row in want[1:]:
+            cells = row.rstrip(b"\n").split(b",")
+            self.assertEqual(len(cells), 25)
+            self.assertEqual(len(set(cells)), len(cells))
+        self.assertEqual(self.record_bytes(), b"".join(want))
 
 
 # CMRR/PSRR stub solver over {1.08, 1.20, 1.32} V:
