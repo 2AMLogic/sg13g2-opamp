@@ -134,7 +134,7 @@ geometry_rc=0
 python3 -I "${SCRIPT_DIR}/replica_geometry.py" check \
   --dut "${FROZEN_DUT}" --replica "${FROZEN_REPLICA}" --sweep-template "${FROZEN_SWEEP}" || geometry_rc=$?
 if [[ "${geometry_rc}" -eq 1 ]]; then
-  echo "run_cmr_sweep.sh: update the replica cards in testbench/tb_cmr_mech.spice.tmpl (${REPLICA_TMPL}; XMpairr, XM5r, XMbiasr) to the DUT's drawn geometry, then re-run. Nothing was simulated." >&2
+  echo "run_cmr_sweep.sh: check the reported differences against ${DUT_NETLIST_SRC} and the replica probes in ${REPLICA_TMPL} before re-running. Nothing was simulated." >&2
   exit 3
 elif [[ "${geometry_rc}" -ne 0 ]]; then
   echo "run_cmr_sweep.sh: the DUT include in tb_cmr.spice.tmpl or the replica cards in ${REPLICA_TMPL} could not be compared with ${DUT_NETLIST_SRC} (replica_geometry.py exit ${geometry_rc}). Nothing was simulated." >&2

@@ -204,7 +204,7 @@ class LocalRunner(unittest.TestCase):
             self.assertRegex(r.stderr, rf"replica_geometry.py: {re.escape(needle)} "
                              rf"\({re.escape(str(self.tmpdir))}/icmr-geometry\.[^/]+/"
                              rf"tb_cmr_mech\.spice\.tmpl:{line}\)")
-        self.assertIn("run_cmr_sweep.sh: update the replica cards in testbench/tb_cmr_mech.spice.tmpl", r.stderr)
+        self.assertIn("run_cmr_sweep.sh: check the reported differences", r.stderr)
         self.assertIn(str(self.template), r.stderr)
         self.assertIn("Nothing was simulated.", r.stderr)
         self.assertEqual(self.solver_decks(), [], r.stderr)
@@ -214,6 +214,25 @@ class LocalRunner(unittest.TestCase):
         r = self.run_sweep()
         self.assertReached(r)
         self.assertEqual(self.threshold(r), COMMITTED_CC)
+
+    def test_changed_dut_terminal_stops_before_reservation_or_solver(self):
+        for card, old, new in (
+            (XM2, "tail vss", "tail tail"),       # bulk tied to source
+            (XM1, "d1 inn", "d2 inn"),            # drain on the other leg
+            (XM5, "ibias vss", "ibias tail"),     # source off the rail
+            (XMBIAS, "ibias ibias", "ibias inp"),  # gate off the bias node
+        ):
+            with self.subTest(device=card.split()[0]):
+                changed = card.replace(old, new)
+                _rewrite(self.dut, (card, changed))
+                r = self.run_sweep()
+                _rewrite(self.dut, (changed, card))
+                self.assertEqual(r.returncode, 3, r.stderr)
+                self.assertIn(f"{card.split()[0]} terminals", r.stderr)
+                self.assertIn(" ".join(changed.split()[1:5]), r.stderr)
+                self.assertIn(" ".join(card.split()[1:5]), r.stderr)
+                self.assertEqual(self.solver_decks(), [])
+                self.assertEqual(self.reserved(), [])
 
     def test_dut_multiplicity_alone_stops_before_the_solver(self):
         # The issue's probe: XM2 m=1 -> m=2, the probes left as shipped.
@@ -300,7 +319,7 @@ class LocalRunner(unittest.TestCase):
 
     def test_a_card_the_guard_cannot_find_stops_before_the_solver(self):
         # Not a match, and not a geometry difference either: stopped with
-        # the reason, without the "update the cards" instruction.
+        # the reason, without the geometry mismatch message.
         _rewrite(self.template, (R_TAIL, "* " + R_TAIL))
         r = self.run_sweep()
         self.assertEqual(r.returncode, 3, r.stderr)
@@ -308,7 +327,7 @@ class LocalRunner(unittest.TestCase):
                          r"/icmr-geometry\.[^/]+/tb_cmr_mech\.spice\.tmpl")
         self.assertIn(str(self.template), r.stderr)
         self.assertIn("could not be compared", r.stderr)
-        self.assertNotIn("update the replica cards", r.stderr)
+        self.assertNotIn("check the reported differences", r.stderr)
         self.assertEqual(self.solver_decks(), [], r.stderr)
         self.assertEqual(self.reserved(), [], r.stderr)
 

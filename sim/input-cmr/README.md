@@ -173,10 +173,12 @@ the schematic. So each runner, before it simulates or submits, has
 each stands in for — model, `w`, `l`, `ng` and `m` — and stops, naming
 the DUT device and the differing parameter (issue #691). The same
 reading fixes the pair probe's constant-current threshold: the local
-runner freezes the DUT and both templates before admission. Its coarse and
-fine sweeps include the checked DUT snapshot, which also sets the probe
-threshold. Both klt modes check and run private copies of the request, its
-named deck and the DUT at their original repository-relative paths. The
+runner freezes the DUT and both templates before admission. It also checks
+the drain, gate, source and bulk connections of XM1, XM2, XM5 and XMbias
+against the nodes its voltage probes assume. Its coarse and fine sweeps
+include the checked DUT snapshot, which also sets the probe threshold. Both
+klt modes check and run private copies of the request, its named deck and
+the DUT at their original repository-relative paths. The
 deck must include the intended DUT exactly once and its `Bsv` literal must
 match the geometry-derived criterion.
 

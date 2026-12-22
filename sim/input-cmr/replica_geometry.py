@@ -39,7 +39,8 @@ the deck must also include the intended DUT exactly once, resolved relative
 to that deck. With --copy-from REPO the runner reads the request, its named
 deck and the DUT into a private working directory at their repository-relative
 paths and checks those copies. With --sweep-template the local sweep must
-include its @@DUT_NETLIST@@ snapshot placeholder exactly once.
+include its @@DUT_NETLIST@@ snapshot placeholder exactly once. The DUT
+terminals must match the connections assumed by the local voltage probes.
 
 `pair-cc-current` prints that criterion at the DUT's XM1, which is the local
 runner's own threshold: neither runner keeps a second hand-written copy of the
@@ -67,6 +68,13 @@ REPLICAS: Tuple[Tuple[str, Tuple[str, ...]], ...] = (
     ("XM5r", ("XM5",)),
     ("XMbiasr", ("XMbias",)),
 )
+# Drain, gate, source and bulk nodes assumed by the local sweep's probes.
+LOCAL_DUT_TERMINALS = {
+    "XM1": "d1 inn tail vss",
+    "XM2": "d2 inp tail vss",
+    "XM5": "tail ibias vss vss",
+    "XMbias": "ibias ibias vss vss",
+}
 PARAMS = ("w", "l", "ng", "m")
 # What the simulator assumes for a card that omits them: the model's own
 # sg13_lv_nmos defaults. Its defaults for w and l are placeholder values
@@ -94,7 +102,7 @@ class GeometryError(Exception):
 
 
 class Card:
-    """One instance card: its name and model as written, its parameters
+    """One instance card: its name, terminals and model as written, its parameters
     (lower-cased key -> value as written), the card's text and its
     file:line."""
 
@@ -113,6 +121,7 @@ class Card:
                 positional.append(token)
         if positional and positional[-1].lower() == "params:":
             positional.pop()
+        self.terminals = " ".join(positional[:-1])
         self.model = positional[-1] if positional else ""
         self.where = where
 
@@ -281,17 +290,25 @@ def servo_messages(dut: Dict[str, Card], deck: str) -> List[str]:
             f"({geometry}) is {expected!r} A ({card.where})"]
 
 
-def check(dut_path: str, replica_path: str, servo: bool = False) -> List[str]:
-    """[] when the replica deck carries the DUT's geometry (and, with
-    `servo`, its servo card the criterion at the DUT pair); else the
-    differing parameters. Raises GeometryError when nothing could be
-    checked. With the pair geometry in dispute the criterion has no single
-    value, so the servo is judged only once the cards agree."""
+def check(dut_path: str, replica_path: str, servo: bool = False, *,
+          sweep_template: Optional[str] = None) -> List[str]:
+    """Return differences between the DUT and its replicas. A local sweep
+    template also requires the expected DUT include and terminal connections.
+    Check the servo criterion only when the device cards agree."""
     dut = read_cards(dut_path, [d for _, dnames in REPLICAS for d in dnames])
     replica = read_cards(replica_path, [r for r, _ in REPLICAS])
     for card in (*dut.values(), *replica.values()):
         _require_model(card)
     msgs = compare(dut, replica)
+    if sweep_template is not None:
+        n, target = _dut_include(sweep_template)
+        if target != "@@DUT_NETLIST@@":
+            raise GeometryError(f"{sweep_template}:{n}: DUT .include must name @@DUT_NETLIST@@")
+        for name, expected in LOCAL_DUT_TERMINALS.items():
+            card = dut[name.upper()]
+            if card.terminals.lower() != expected:
+                msgs.append(f"{card.name} terminals (drain gate source bulk): DUT [{card.terminals}], "
+                            f"local probes expect [{expected}] ({card.where})")
     if servo and not msgs:
         msgs += servo_messages(dut, replica_path)
     return msgs
@@ -355,7 +372,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     deck.add_argument("--request", help='a klt sim request; its "netlist" is checked')
     c.add_argument("--copy-from", metavar="REPO",
                    help="copy request inputs from REPO to the private working directory before checking them")
-    c.add_argument("--sweep-template", help="require the local sweep template to include @@DUT_NETLIST@@")
+    c.add_argument("--sweep-template", help="check the local sweep's DUT include and probe connections")
     c.add_argument("--servo-current", action="store_true",
                    help="also hold the deck's Bsv card to the criterion at the DUT pair")
     p = sub.add_parser("pair-cc-current", help="print the pair replica's constant-current criterion in A")
@@ -374,11 +391,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 if args.copy_from:
                     _copy_input(args.copy_from, replica)
                 _require_dut_include(replica, dut)
-            if args.sweep_template:
-                n, target = _dut_include(args.sweep_template)
-                if target != "@@DUT_NETLIST@@":
-                    raise GeometryError(f"{args.sweep_template}:{n}: DUT .include must name @@DUT_NETLIST@@")
-            msgs = check(dut, replica, args.servo_current)
+            msgs = check(dut, replica, args.servo_current, sweep_template=args.sweep_template)
         else:
             print(repr(pair_cc_current(read_cards(args.dut, [PAIR]))))
             return 0
