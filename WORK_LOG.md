@@ -11,6 +11,11 @@
 
 ### 2026-12-22
 
+- **PR #701**: chore(loom): resync installed Loom to v0.20.165
+- **PR #702**: refactor: register each population pin with its validator and audit
+- **PR #696**: feat: guard the ICMR replica geometry against the DUT on both runners
+- **Issue #699** (closed): Register each characterization pin and its required audit together
+- **Issue #691** (closed): Check ICMR replica geometry against the DUT before running either bench
 - **PR #697**: chore(loom): resync installed Loom to v0.20.164
 
 ### 2026-12-21
