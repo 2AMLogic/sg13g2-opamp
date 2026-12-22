@@ -9,6 +9,12 @@
 
 ## Entries
 
+### 2026-12-21
+
+- **PR #694**: docs: correct the README’s mismatch-inclusive CMRR bound
+- **PR #690**: docs: refresh the roadmap to 2026-12-21
+- **Issue #692** (closed): Correct the README status of the ratified mismatch-inclusive CMRR bound
+
 ### 2026-12-20
 
 - **Issue #503** (closed): Reproduce the output-swing audit from batch DC sweeps
