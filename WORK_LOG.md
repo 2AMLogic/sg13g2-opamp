@@ -9,6 +9,10 @@
 
 ## Entries
 
+### 2026-12-23
+
+- **PR #700**: Bump Repo Skills 0.29.20 -> 0.29.29
+
 ### 2026-12-22
 
 - **PR #705**: fix(sim): record a rejected noise spectrum as one failed point
@@ -405,13 +409,4 @@
 
 - **PR #223**: feat: manifest-forward artifact store writer and CI check for new sim evidence
 - **Issue #222** (closed): Adopt the common artifact store for sim evidence (manifests in git, bytes via klt artifact)
-
-### 2026-10-23
-
-- **PR #299**: chore: untrack pnpm workspace state and ignore node_modules
-- **Issue #298** (closed): chore: untrack node_modules/.pnpm-workspace-state-v1.json and ignore node_modules/
-- **PR #297**: feat: store new run output as artifact-store manifests instead of bytes in git
-- **Issue #296** (closed): Adopt the common artifact store for sim evidence (manifests in git, bytes via klt artifact)
-- **PR #295**: ci: share one fail-closed offline test runner and wire it into pnpm test
-- **Issue #294** (closed): Replace exit-0 package.json test stubs and duplicated CI test enumeration with one offline test runner
 

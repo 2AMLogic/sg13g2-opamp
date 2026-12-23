@@ -2,6 +2,15 @@
 
 Sections moved byte-for-byte from [WORK_LOG.md](../WORK_LOG.md) by `loom-daemon work-docs archive`.
 
+### 2026-10-23
+
+- **PR #299**: chore: untrack pnpm workspace state and ignore node_modules
+- **Issue #298** (closed): chore: untrack node_modules/.pnpm-workspace-state-v1.json and ignore node_modules/
+- **PR #297**: feat: store new run output as artifact-store manifests instead of bytes in git
+- **Issue #296** (closed): Adopt the common artifact store for sim evidence (manifests in git, bytes via klt artifact)
+- **PR #295**: ci: share one fail-closed offline test runner and wire it into pnpm test
+- **Issue #294** (closed): Replace exit-0 package.json test stubs and duplicated CI test enumeration with one offline test runner
+
 ### 2026-10-20
 
 - **PR #293**: docs: request fresh two-key ratification of the unchanged DR-0002 requirements
