@@ -387,8 +387,9 @@ spec and the 100 Hz to 1 MHz band are untouched.
 | File | What it is |
 |---|---|
 | [`klt/tb_noise.body.spice`](klt/tb_noise.body.spice) | The test circuit as a `klt sim` circuit body: flat DUT include, `Vfb` (0 V, `inn` to `out`) unity-gain follower, `Vinp` with `ac 1`, `CL = 2 pF`, 10 µA `ibias`; exactly one `.include` of `design/netlist/opamp_core.spice`, no `.control` block. No re-expression was needed (`Vinp` is a plain DC source `klt` can `alter`). |
-| [`klt/noise.request.json`](klt/noise.request.json) | The request: `noise v(out) Vinp dec 20 100 1meg` over the 45-point grid; the ratified bound on the integrated figure, plus tool-graded band integrity checks and unlimited spot densities for the join. |
-| [`klt/run.sh`](klt/run.sh) | Sources `sim/preflight.sh`, runs the request, gates the envelope, writes it unmodified to `klt/records/<UTC>-<sha>.sim.json`, then the comparison `.compare.json`. |
+| [`klt/noise.request.json`](klt/noise.request.json) | The request: `noise v(out) Vinp dec 20 100 1meg` over the 45-point grid; the ratified bound on the integrated figure, plus tool-graded band integrity checks and unlimited spot densities for the join. `waveforms` and `keep_artifacts` are on, so every corner's ngspice log and 81-point spectrum come home from the batch backend (issue #502, "The spectrum-audit evidence" below). |
+| [`klt/run.sh`](klt/run.sh) | Settles the backend before preflight (issue #428), runs the request, gates the envelope, stages the retained evidence and the batch record through `klt/evidence.py` (a run that cannot be audited publishes nothing), then writes the envelope unmodified to `klt/records/<UTC>-<sha>.sim.json`, the evidence under `klt/records/<UTC>-<sha>/`, the record to `records/<UTC>-<sha>.{csv,md}`, and the comparison `.compare.json`. |
+| [`klt/evidence.py`](klt/evidence.py) | The batch record writer: retains each corner's log and spectrum from the run's artifacts, binds them to the envelope corner, derives every cell through `noise_post.py` and writes the record's selection entry (`klt/records/<id>.record.json`); tests in [`klt/test_evidence.py`](klt/test_evidence.py). |
 | [`klt/compare.py`](klt/compare.py) | The validation gate and the comparison against this bench's harness record; tests in [`klt/test_compare.py`](klt/test_compare.py). |
 
 ### How the two paths relate, and which one is the record of evidence
@@ -487,9 +488,12 @@ at `mos_fs_125C_1.08V`, which sits 4.5×10⁻⁴ above the bound.
 `klt sim` runs one analysis per corner. The harness's DC operating-point
 sanity check (`op_pass`) and its closed-loop-gain guard at both band edges
 (`clgain_100hz`, `clgain_1mhz`) need an `op` / `ac` analysis in the same
-corner; the wide reference-only sweep and the flicker/thermal fit are also not
-in the request. `compare.py` does not compare them and lists them under
-`not_compared`. The harness record keeps carrying them. The noise units check
+corner; the wide reference-only sweep is also not in the request.
+`compare.py` does not compare them and lists them under `not_compared`. The
+harness record keeps carrying them. Since issue #502 the flicker/thermal fit
+and the cross-check ratio are no longer harness-only: they are derived
+offline, by the same `noise_post.py`, from the spectrum each batch corner
+brings home (next sections). The noise units check
 (`tb_noise_units_check.spice`) is likewise a harness-side step; the first
 real envelope must be checked against the harness' units (V/√Hz, RMS V)
 through the join itself.
@@ -516,14 +520,86 @@ runner relaying klt's nonzero exit for the failing limit verdict (envelope
 `status: fail`), not an infrastructure failure: 45 corners simulated, 0
 errored, 0 inconclusive.
 
+### The spectrum-audit evidence (issue #502)
+
+signoff/characterization's `noise_raw_audit` does not read the six numbers
+the envelope reports per corner; it re-derives every cell of the record from a
+per-corner ngspice log and the full 81-point spectrum (issue #213). The local
+harness keeps both under `corners/<id>/`, and a dispatch worker may not
+re-run it. The request now keeps waveforms and artifacts, so the batch
+backend brings the same two things home, and `klt/run.sh` publishes them:
+
+| Under `klt/records/<id>/` | What it is |
+|---|---|
+| `<point_id>.log` | The corner's ngspice log, byte for byte. Its integrated figure is the `expr` line `inoise_int_vrms = <value>` (`noise_post.parse_klt_log_total`), not the harness deck's `NOISE_INOISE_TOTAL` echo. |
+| `<point_id>_noise.csv` | The corner's `Noise Spectral Density Curves` plot (`artifacts.waveform_spectrum`, klayout-tools#7866) in the harness's 4-column `wrdata` shape (freq, inoise, freq, onoise), each value its exact double. `noise_post.parse_spectrum` reads it unchanged: the same band and 81-point `dec 20` grid checks apply. |
+
+`klt/evidence.py` stages a pair only after binding it to its envelope corner
+-- the log's integrated token must be the number the envelope reports
+(exact), each spot density the envelope's within 1e-12 relative
+(`noise_post.klt_disagreements`) -- and derives the batch record
+`records/<id>.{csv,md}` and its selection entry
+`klt/records/<id>.record.json` from the staged bytes: `vni_int_vrms` is the
+log token verbatim and every other cell `noise_post.derive` serialized %.6g,
+exactly as `run_noise_sweep.sh` writes the harness CSV. A corner without its
+log or spectrum (a runner image that predates the spectrum export omits it
+silently), a pair that is not the envelope corner's, or a DUT that changed
+during the run refuses the whole run (exit 4; nothing is published).
+
+The selection entry pins every retained file by sha256 beside the envelope,
+request and bench body it was taken from (`noise_raw.batch`).
+signoff/characterization admits that block and audits it through the
+unchanged `noise_raw_audit`: it re-checks the envelope (a complete batch run
+over the 45 points; simulated DUT = the selected snapshot; the pinned bench
+body; an identified simulator under the `sim/pdk.json` floor policy; a
+request that still declares the documented band, measurements and bound),
+re-applies the log-to-spectrum binding, then re-derives each cell. klt 0.10
+appends an `info` record (`dc_homotopy_recovery`: a DC operating point was
+reached through a completed stepping method, the path the harness logs show
+as well) to corners that needed it; that is narration and is admitted for
+this evidence, while `error` and `warning` records still refuse the corner.
+
+Committed run (2026-12-23): `20261223-213419-134b173c`, job
+`klt-sim-4cebf120d3e5` on the Spot fleet (runner klt 0.10.0, ngspice-47,
+capacity wait 77 s over 2 submit attempts; client klt 0.10.11). 44 of 45
+corners meet the bound and `mos_fs_125C_1.08V` misses it at 108.949 uVrms,
+as before. Against the harness record (macOS/aarch64 ngspice-46):
+
+- `vni_int_vrms` reproduces the harness cell at its six significant digits at
+  all 45 points (largest relative difference 4.7x10^-6, the CSV's own
+  printing resolution).
+- 443 of the 45 x 10 derived cells are identical at six digits. The other 7
+  differ in the sixth digit only: five `vni_int_crosscheck_ratio` cells,
+  because the harness derived them from a six-digit logged total, and two
+  spot densities (`vni_10khz_v_rthz` at `mos_sf_125C_1.32V`,
+  `vni_100khz_v_rthz` at `mos_fs_27C_1.08V`) that straddle a rounding
+  boundary. The largest relative difference over all 45 x 11 cells is
+  1.0x10^-5, inside the 2x10^-5 comparison tolerance above.
+- The envelope's own measurements are within tolerance of the harness record
+  at every point (`compare.json`: status agree, no out-of-tolerance point).
+
+The harness record stays the selected evidence (the batch record declares no
+`valid_when`: it has no `op_pass`, see "Not reproduced from the harness"),
+and the harness `noise_raw` pins stay loadable as the regression control. To
+move the `input_noise` row onto the batch record, paste the `record` object
+of `klt/records/<id>.record.json` under `records` in
+`signoff/characterization/selection.json` and repoint the item 9 inventory
+line at the new CSV -- once an operating-point source is selected with it
+(issue #497).
+
 ### Tests
 
-`python3 -m pytest sim/input-noise/klt/test_compare.py` (37 tests, offline).
+`python3 -m unittest discover -s sim/input-noise/klt -p 'test_*.py'` (57
+tests, offline): `test_compare.py` (37) and `test_evidence.py` (20).
 The synthetic envelopes are **built from the harness CSV** and are comparator
 tests with negative controls (perturbed value, missing/duplicate/extra
 point, null/NaN, mis-biased Vcm, wrong band/point count/spot frequency,
-errored/inconclusive/skipped coverage, bound flips). They are not evidence
-about the circuit.
+errored/inconclusive/skipped coverage, bound flips); the evidence tests
+drive the record writer from a synthetic 45-corner run built the same way
+and refuse each perturbation (missing log or spectrum, edited log token or
+spot density, off-band or short spectrum, missing / duplicate / undecided
+corner, a DUT or bench body that is not the one the envelope simulated). They
+are not evidence about the circuit.
 
 ### Status (2026-10-10): what is and is not done
 
@@ -541,5 +617,13 @@ about the circuit.
   comparison above. No local grid was run. `sim/preflight.sh` passed on the
   submitting host (ngspice-46 with OSDI).
 - Bound result: 1 of 45 corners misses the ratified bound (see above).
+- Delivered (2026-12-23, issue #502): the request keeps waveforms and
+  artifacts; `klt/run.sh` retains every corner's log and 81-point spectrum
+  under `klt/records/<id>/`, writes the batch record
+  `records/20261223-213419-134b173c.{csv,md}` and its selection entry, and
+  signoff/characterization audits that evidence through the unchanged
+  `noise_raw_audit` ("The spectrum-audit evidence" above). No local grid was
+  run; the run took the batch identity path (issue #428), so the submitting
+  host needed neither built OSDI models nor ngspice.
 - The signoff manifest is unchanged; item 5 stays uncited until all ten
   ratified rows have envelopes.

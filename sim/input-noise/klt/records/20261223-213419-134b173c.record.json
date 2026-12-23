@@ -1,0 +1,505 @@
+{
+  "schema": "sg13g2-opamp/input-noise/klt-noise-record/1",
+  "record_id": "20261223-213419-134b173c",
+  "_comment": [
+    "The selection entry of batch noise record 20261223-213419-134b173c (issue #502), written by sim/input-noise/klt/run.sh from the run's own artifacts: paste `record` under `records` in signoff/characterization/selection.json to select it. Its `noise_raw.batch` block names the envelope, request and bench body the retained per-corner log and spectrum were taken from; signoff/characterization re-derives every cell from those bytes (noise_raw_audit).",
+    "The entry declares no `valid_when`: this record carries no op_pass column (klt sim runs one analysis per corner; the harness's operating-point sanity and closed-loop-gain guards are not reproduced). Selecting it for the input_noise row needs an operating-point source another selected record owns (issue #497)."
+  ],
+  "provenance": {
+    "simulator": "ngspice-47",
+    "job_id": "klt-sim-4cebf120d3e5",
+    "runner_klt_version": "0.10.0",
+    "dut_sha256": "sha256:4cddebec6a043f682bb74a463ac3e72112f33ad341d19575a0606f276e18db37",
+    "request_sha256": "sha256:fb894bb73606070baaee580cbcb03011d3ad9ed22cf46b0c3a77759dcad88df8",
+    "bench_body_sha256": "sha256:20789691be7a11a265ad2ab47df5b2eb06de7fb2ac82a2ddff841857c9771837",
+    "envelope_sha256": "sha256:bd85e15bf3c38ecd6211621facc8f65a6bec4c14ccfca31b9ac918d9dd406dca"
+  },
+  "record": {
+    "csv": "sim/input-noise/records/20261223-213419-134b173c.csv",
+    "csv_sha256": "sha256:4046f38e5c6f39719afae52c61e6ae36bbd4b0320f877131bf8ef1aef742c36b",
+    "md": "sim/input-noise/records/20261223-213419-134b173c.md",
+    "md_sha256": "sha256:fab3c2ffb29ab2bbde61e4ade04e5925b4d1d23b8df39e5ff9c2a30ab3e5d4d4",
+    "netlist_snapshot": "sim/input-noise/netlist-snapshots/20261223-213419-134b173c/opamp_core.spice",
+    "grid": "pvt45",
+    "valid_when": [],
+    "definition_checks": [
+      "noise_raw_audit"
+    ],
+    "noise_raw": {
+      "band": {
+        "lo_hz": "100",
+        "hi_hz": "1e+06",
+        "points": 81,
+        "points_per_decade": 20
+      },
+      "batch": {
+        "files": {
+          "envelope": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c.sim.json",
+            "sha256": "sha256:bd85e15bf3c38ecd6211621facc8f65a6bec4c14ccfca31b9ac918d9dd406dca"
+          },
+          "request": {
+            "path": "sim/input-noise/klt/noise.request.json",
+            "sha256": "sha256:fb894bb73606070baaee580cbcb03011d3ad9ed22cf46b0c3a77759dcad88df8"
+          },
+          "bench_body": {
+            "path": "sim/input-noise/klt/tb_noise.body.spice",
+            "sha256": "sha256:20789691be7a11a265ad2ab47df5b2eb06de7fb2ac82a2ddff841857c9771837"
+          }
+        }
+      },
+      "files": {
+        "mos_tt_-40C_1.08V": {
+          "log": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_tt_-40C_1.08V.log",
+            "sha256": "sha256:878148f83f11beebd622b15329a3ddf22d971987e31dcaed33885374df593f36"
+          },
+          "spectrum": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_tt_-40C_1.08V_noise.csv",
+            "sha256": "sha256:f368069aec5fc1d80d835633ef7d162e2a7491d0677be76c4cbbe7b71b06f015"
+          }
+        },
+        "mos_tt_-40C_1.20V": {
+          "log": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_tt_-40C_1.20V.log",
+            "sha256": "sha256:672d478822791f9f15d7318d22e7a240a628477ab1c1d4a51a179f6f766f0096"
+          },
+          "spectrum": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_tt_-40C_1.20V_noise.csv",
+            "sha256": "sha256:a21f2009b33b6678f96156a0e754c15da2ee2b2189bca082020f762facbcebe5"
+          }
+        },
+        "mos_tt_-40C_1.32V": {
+          "log": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_tt_-40C_1.32V.log",
+            "sha256": "sha256:d1a5a7f7d06c814a82abd32f7f43c47bbce90e513bda4a5a650a16f086da4a53"
+          },
+          "spectrum": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_tt_-40C_1.32V_noise.csv",
+            "sha256": "sha256:61c2667610f8cc680c99e03e505b5ac75e6bea73949dbda67e005fc95262d204"
+          }
+        },
+        "mos_tt_27C_1.08V": {
+          "log": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_tt_27C_1.08V.log",
+            "sha256": "sha256:07ae3a3a3ea75caa83b2944ff7d87729b7aa93654221cbf128827f869bdffa43"
+          },
+          "spectrum": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_tt_27C_1.08V_noise.csv",
+            "sha256": "sha256:38dcb5c05422715435b9d77b847c2d9bb102aabbe2f3289edaab05da74ee7b4b"
+          }
+        },
+        "mos_tt_27C_1.20V": {
+          "log": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_tt_27C_1.20V.log",
+            "sha256": "sha256:1f1d219d0bcf3b968a714f4489d2e4561a073f1cdf1d2a50017c8705876ddcfc"
+          },
+          "spectrum": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_tt_27C_1.20V_noise.csv",
+            "sha256": "sha256:28e27be77ed6744d82a78e935adcc0c57a9de3ff07ed906b85f52bb25f006d5f"
+          }
+        },
+        "mos_tt_27C_1.32V": {
+          "log": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_tt_27C_1.32V.log",
+            "sha256": "sha256:4eaa4c1d685eff9279f75c0c9cca28ceb4963cf7c2b02796d1414b2770cec7d6"
+          },
+          "spectrum": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_tt_27C_1.32V_noise.csv",
+            "sha256": "sha256:ad14da105459fab646d53be4840d695b0d17bbe9a2064af3ec21125facbbb0bc"
+          }
+        },
+        "mos_tt_125C_1.08V": {
+          "log": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_tt_125C_1.08V.log",
+            "sha256": "sha256:1490e292620cc4ff8480f74f62b42f58e50aa9d76de59f4a62aa4bdc85fe9bc7"
+          },
+          "spectrum": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_tt_125C_1.08V_noise.csv",
+            "sha256": "sha256:43b0638b85c2cb29a74b3001017c55875f11d1017406cdad71bbdb4db144c704"
+          }
+        },
+        "mos_tt_125C_1.20V": {
+          "log": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_tt_125C_1.20V.log",
+            "sha256": "sha256:8712d6d986bdfccc0bef2f4433b6bdbdd6c832f30c19a67831b74a3e3500f5f6"
+          },
+          "spectrum": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_tt_125C_1.20V_noise.csv",
+            "sha256": "sha256:d8c13e4a483ba963063e9b5c3fd924fa66d5b6757079c6d82ca22008e1b95d31"
+          }
+        },
+        "mos_tt_125C_1.32V": {
+          "log": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_tt_125C_1.32V.log",
+            "sha256": "sha256:b7591de8090edd748d128cc44af447badc021ac14e6667c3942671d93f48746f"
+          },
+          "spectrum": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_tt_125C_1.32V_noise.csv",
+            "sha256": "sha256:8c95b97d6e03da3313d4d2c30d9bb08ea2e59618767ee08f6219c83e1e06a26e"
+          }
+        },
+        "mos_ss_-40C_1.08V": {
+          "log": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_ss_-40C_1.08V.log",
+            "sha256": "sha256:ffe5c079efca1d8f02138f98eba1450164e59927af0ec3f9815032f313aeed84"
+          },
+          "spectrum": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_ss_-40C_1.08V_noise.csv",
+            "sha256": "sha256:e63dc3f9d16f2a92b91468c49a00099e31cdfa3542982467fefbbe11e96547e1"
+          }
+        },
+        "mos_ss_-40C_1.20V": {
+          "log": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_ss_-40C_1.20V.log",
+            "sha256": "sha256:00b8805ddb00883b8267aac80cb299792214fc2193e0e29ba3d0ecb35c481cd1"
+          },
+          "spectrum": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_ss_-40C_1.20V_noise.csv",
+            "sha256": "sha256:466cf894824d46e3db2c2cf233e71c063860fc0385ed923482ca04a54849ae58"
+          }
+        },
+        "mos_ss_-40C_1.32V": {
+          "log": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_ss_-40C_1.32V.log",
+            "sha256": "sha256:87461d45e31d88cfb5ed83cfb65c010da6b17621049a91623b403e137ca17394"
+          },
+          "spectrum": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_ss_-40C_1.32V_noise.csv",
+            "sha256": "sha256:a93563b4772fec4d409ea5ab28beefe1acaf3bc7eba2464646bb8e20ca513e3c"
+          }
+        },
+        "mos_ss_27C_1.08V": {
+          "log": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_ss_27C_1.08V.log",
+            "sha256": "sha256:350e000efa91325f9af2a209b3c592f97b7b5e41ee37c145310e17ed143b326e"
+          },
+          "spectrum": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_ss_27C_1.08V_noise.csv",
+            "sha256": "sha256:d10abb9aaf41f3b6c30081b6f44ccd994c1a76262fc6e7155475473f68c3354b"
+          }
+        },
+        "mos_ss_27C_1.20V": {
+          "log": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_ss_27C_1.20V.log",
+            "sha256": "sha256:627c42192983779479e86a0da2802418c02b0ed705ee16217e3542e8cb89410a"
+          },
+          "spectrum": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_ss_27C_1.20V_noise.csv",
+            "sha256": "sha256:ce65dfe63247c9c9d3a2b08658eef7478bba9b19fd1a4043c1eba3a75f5a110a"
+          }
+        },
+        "mos_ss_27C_1.32V": {
+          "log": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_ss_27C_1.32V.log",
+            "sha256": "sha256:d91119873ec4bf9ac509dd54558bdbe25ca66ba442cb313fdd95137ceef7d4fa"
+          },
+          "spectrum": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_ss_27C_1.32V_noise.csv",
+            "sha256": "sha256:9f34acd14127243447a196a76e99a49be88a8564b93a34d23ebebe2acb448f83"
+          }
+        },
+        "mos_ss_125C_1.08V": {
+          "log": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_ss_125C_1.08V.log",
+            "sha256": "sha256:444522af63f53990ef0470b63376030b0d9142ed98cdb02665261615bbca1841"
+          },
+          "spectrum": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_ss_125C_1.08V_noise.csv",
+            "sha256": "sha256:fe853a2f10a10585d79f399bbc70bb0be44859052a5dd64a70439e2d89024c16"
+          }
+        },
+        "mos_ss_125C_1.20V": {
+          "log": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_ss_125C_1.20V.log",
+            "sha256": "sha256:85ef1af917da40df1f6b2aec21d42d308b7d8f73f8e880070045a61973f7610a"
+          },
+          "spectrum": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_ss_125C_1.20V_noise.csv",
+            "sha256": "sha256:8aad0b3061d4853428dfb353b524cad91ca7e8860ff882c3048543ae2bb1c00c"
+          }
+        },
+        "mos_ss_125C_1.32V": {
+          "log": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_ss_125C_1.32V.log",
+            "sha256": "sha256:5cb89273586d7639332e270d12380fb88fa149dc5b7a9fab107880ef952a008b"
+          },
+          "spectrum": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_ss_125C_1.32V_noise.csv",
+            "sha256": "sha256:796640c9abf8f2b8032158abd46e66c9df620f21f319133d4e802ee64061df20"
+          }
+        },
+        "mos_ff_-40C_1.08V": {
+          "log": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_ff_-40C_1.08V.log",
+            "sha256": "sha256:b869d68a21b1cf88cbd3e0bce83ce48eaac14c1a80d72751442c6db5d7242052"
+          },
+          "spectrum": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_ff_-40C_1.08V_noise.csv",
+            "sha256": "sha256:26c6dba5aee5de93d6310004abcbfa9c503fed73600639557b36aa76aac3c6b7"
+          }
+        },
+        "mos_ff_-40C_1.20V": {
+          "log": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_ff_-40C_1.20V.log",
+            "sha256": "sha256:d84a685b463d8c6867d63e64c207efb457ac0783b6dc334fb6f261be3742f499"
+          },
+          "spectrum": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_ff_-40C_1.20V_noise.csv",
+            "sha256": "sha256:f41727cb89bc94d5b45f04e8efe9bdb49c97c3e7fd77bba4304bfc3edb77227a"
+          }
+        },
+        "mos_ff_-40C_1.32V": {
+          "log": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_ff_-40C_1.32V.log",
+            "sha256": "sha256:d66a2191acfe36bb6314ea2fd195094b2779d5333e9a332491b748cc50d498da"
+          },
+          "spectrum": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_ff_-40C_1.32V_noise.csv",
+            "sha256": "sha256:716d9a9f017c5585341725e87fb158c0ae38190f03e54d4541754c96ba75dbdd"
+          }
+        },
+        "mos_ff_27C_1.08V": {
+          "log": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_ff_27C_1.08V.log",
+            "sha256": "sha256:7a1c114e871a541bd8063e22659945d27d2faa0bb0db0562b82c4bc70c937385"
+          },
+          "spectrum": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_ff_27C_1.08V_noise.csv",
+            "sha256": "sha256:d19fae7b816bc06cfc7981db81a149c960c41f6959bc67997388b592f49c1078"
+          }
+        },
+        "mos_ff_27C_1.20V": {
+          "log": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_ff_27C_1.20V.log",
+            "sha256": "sha256:4fb6666d4423ffb16ba538ee1d1c6f7255c85b033b479ca8dffafc3c4d70fad2"
+          },
+          "spectrum": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_ff_27C_1.20V_noise.csv",
+            "sha256": "sha256:30008324a948b29cb8d32783deede808327182f586ad5678b85bbe8fe464795e"
+          }
+        },
+        "mos_ff_27C_1.32V": {
+          "log": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_ff_27C_1.32V.log",
+            "sha256": "sha256:e693346b4d2c5c8031ae5ce7511a29b09f0d2de9d1987307d57bc68c17662937"
+          },
+          "spectrum": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_ff_27C_1.32V_noise.csv",
+            "sha256": "sha256:2f4ed5e9b4a6e5a84df58287263f8d7ab71072cbe135c623db5770e72a114169"
+          }
+        },
+        "mos_ff_125C_1.08V": {
+          "log": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_ff_125C_1.08V.log",
+            "sha256": "sha256:292eeed929a19b0351b621574d8a8c99f5bfb8bfb086b743a68d412eb69f2af9"
+          },
+          "spectrum": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_ff_125C_1.08V_noise.csv",
+            "sha256": "sha256:0ab03417d3a41e330fc40379c6d8106cb9caed77847091d489e04563cb25297f"
+          }
+        },
+        "mos_ff_125C_1.20V": {
+          "log": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_ff_125C_1.20V.log",
+            "sha256": "sha256:81074a7451c1311e3695e560049df6775fe1f21b1d5f2af2916142f88aba1bdd"
+          },
+          "spectrum": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_ff_125C_1.20V_noise.csv",
+            "sha256": "sha256:8f4dd842572894a3e921a786bfa2e42dd5690e9d8011e06b2afc9e433caf9a2e"
+          }
+        },
+        "mos_ff_125C_1.32V": {
+          "log": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_ff_125C_1.32V.log",
+            "sha256": "sha256:6f26f7a2e83b2ba32b56079793cf670c429a066783cb9d8a29d2a5dff766f15d"
+          },
+          "spectrum": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_ff_125C_1.32V_noise.csv",
+            "sha256": "sha256:b3c17ac183fa02d3de1302fcbb726b449c7695b3a7f62a02985462c9b33d1c05"
+          }
+        },
+        "mos_sf_-40C_1.08V": {
+          "log": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_sf_-40C_1.08V.log",
+            "sha256": "sha256:b702db53460fe848b388b1318e70461e8b47f9c1c4d82a29206ac35fc32510a0"
+          },
+          "spectrum": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_sf_-40C_1.08V_noise.csv",
+            "sha256": "sha256:8e947947566a83332f1ba0f2ebb24ba200fe27f9c0b8a368aca9922baa1df9c1"
+          }
+        },
+        "mos_sf_-40C_1.20V": {
+          "log": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_sf_-40C_1.20V.log",
+            "sha256": "sha256:e2a09b83b3c945f5508a76474a28c08d0be66ca71b241f7ca6b392f8514f9921"
+          },
+          "spectrum": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_sf_-40C_1.20V_noise.csv",
+            "sha256": "sha256:103ee67f2f990654d8e1d48654ef26208b3d75e65a0393aeaffa0401bc8ab529"
+          }
+        },
+        "mos_sf_-40C_1.32V": {
+          "log": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_sf_-40C_1.32V.log",
+            "sha256": "sha256:cbb78280c117697376bea23125a11ceb5fce61627c36bb50972a6d58856efe2c"
+          },
+          "spectrum": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_sf_-40C_1.32V_noise.csv",
+            "sha256": "sha256:b110b4245abfc2b6ede1522155ccffadcc69527842354c70d644eb42151c72c7"
+          }
+        },
+        "mos_sf_27C_1.08V": {
+          "log": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_sf_27C_1.08V.log",
+            "sha256": "sha256:94fffac3710f89538ffba4b674ef97373f7c5e75668eb924f2851f7934896b93"
+          },
+          "spectrum": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_sf_27C_1.08V_noise.csv",
+            "sha256": "sha256:44a16359f574fe8823bcd2385f760e878f90ef4cd762a6e3f5a8ba377146d372"
+          }
+        },
+        "mos_sf_27C_1.20V": {
+          "log": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_sf_27C_1.20V.log",
+            "sha256": "sha256:d2bc249f0c4d22250151ea6b076ca7b29e5ad8792483db95305001e3f25a7b3e"
+          },
+          "spectrum": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_sf_27C_1.20V_noise.csv",
+            "sha256": "sha256:e36722ac616825e9fe323d22ab108a72a175819e5b3726f1451a39dbfc4f38c6"
+          }
+        },
+        "mos_sf_27C_1.32V": {
+          "log": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_sf_27C_1.32V.log",
+            "sha256": "sha256:3fe89cafef62391cb1d240b363a7b18d33618b67ea5664f600bf9f52e76bc9d7"
+          },
+          "spectrum": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_sf_27C_1.32V_noise.csv",
+            "sha256": "sha256:07b1d0df7c5a71c8abb59e5c0133bf4de22673503daaf5d8828391137b112b73"
+          }
+        },
+        "mos_sf_125C_1.08V": {
+          "log": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_sf_125C_1.08V.log",
+            "sha256": "sha256:00054d6105f489864b044d6c1d391b6f25fcf49bf8b31696d2fc1352d575c8cf"
+          },
+          "spectrum": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_sf_125C_1.08V_noise.csv",
+            "sha256": "sha256:584b505de0cf3927eca6753a9b5e7faa76855a519536aef32ca3e32010bed2c7"
+          }
+        },
+        "mos_sf_125C_1.20V": {
+          "log": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_sf_125C_1.20V.log",
+            "sha256": "sha256:5eeca911ebcaf3821eb0352a70d89d3bd7d438f58b6a45b44ae51d8b684c6bad"
+          },
+          "spectrum": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_sf_125C_1.20V_noise.csv",
+            "sha256": "sha256:7cdaf6805a40fa4c62543a8b4de57463cdfad842acfcd69525a36302ad54af9f"
+          }
+        },
+        "mos_sf_125C_1.32V": {
+          "log": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_sf_125C_1.32V.log",
+            "sha256": "sha256:94d3db8e4c8c6a13906b36da08b836c2a2cc35762c285198f8938f989dcc292f"
+          },
+          "spectrum": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_sf_125C_1.32V_noise.csv",
+            "sha256": "sha256:c63f93493edc6ede18eb31c5f139942120369b6a188f884c10c18ef7840853ab"
+          }
+        },
+        "mos_fs_-40C_1.08V": {
+          "log": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_fs_-40C_1.08V.log",
+            "sha256": "sha256:3a6cddac3c5ea1406c086d10e0150c6bae0d1782d6a60a733e96ea1e9b2869f7"
+          },
+          "spectrum": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_fs_-40C_1.08V_noise.csv",
+            "sha256": "sha256:e44a723b8bfdd05364cc19e518398a357136be3f11130862446ad61bd9e5cbf1"
+          }
+        },
+        "mos_fs_-40C_1.20V": {
+          "log": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_fs_-40C_1.20V.log",
+            "sha256": "sha256:ab39ae135837a79b4e70a579618c60321cc843b60c74001d9029c358bc0a908a"
+          },
+          "spectrum": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_fs_-40C_1.20V_noise.csv",
+            "sha256": "sha256:b406a4d77d47e29920298a955379f9e2558d514ab3d848f93c989f20379f3981"
+          }
+        },
+        "mos_fs_-40C_1.32V": {
+          "log": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_fs_-40C_1.32V.log",
+            "sha256": "sha256:ffa4a704b958e5649c05eade334fdab2f09d4221873a513ca9872df658525aab"
+          },
+          "spectrum": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_fs_-40C_1.32V_noise.csv",
+            "sha256": "sha256:17de9e9a21dd555f63ec1dd72e442626f846838224a03e49469d83107081289c"
+          }
+        },
+        "mos_fs_27C_1.08V": {
+          "log": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_fs_27C_1.08V.log",
+            "sha256": "sha256:5141b11f4899bf2347ffb5c95feb0fb3031cead18ab27eced64609faebbc446f"
+          },
+          "spectrum": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_fs_27C_1.08V_noise.csv",
+            "sha256": "sha256:34f570483e483864e0037e4489740c280311148e5a1a05f3c0f41d4eb9465295"
+          }
+        },
+        "mos_fs_27C_1.20V": {
+          "log": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_fs_27C_1.20V.log",
+            "sha256": "sha256:5e21e61acca4bbf304990e985d5a18731cb5002accc242beac79b040b4577d59"
+          },
+          "spectrum": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_fs_27C_1.20V_noise.csv",
+            "sha256": "sha256:9a296547425bdbda34f4ecd5fac5c12f142975c34e33647553d2f6e1babd43bc"
+          }
+        },
+        "mos_fs_27C_1.32V": {
+          "log": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_fs_27C_1.32V.log",
+            "sha256": "sha256:ab040ec03aa3558a21190fd361969c339613cfb6113f1e95292d33407fb2dd31"
+          },
+          "spectrum": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_fs_27C_1.32V_noise.csv",
+            "sha256": "sha256:ce5bc53240c9518d7d917e284ee733de2e05cfdda6a4af5e37c3b9a3422c1852"
+          }
+        },
+        "mos_fs_125C_1.08V": {
+          "log": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_fs_125C_1.08V.log",
+            "sha256": "sha256:6db1e97ee3106159d3669c6b88055ff2f2127ea7d891f722734bcfd825ee9efc"
+          },
+          "spectrum": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_fs_125C_1.08V_noise.csv",
+            "sha256": "sha256:493299c403c71970f04a0ecefaa165bef72def62c6ed3249b3c55d532fdc20c0"
+          }
+        },
+        "mos_fs_125C_1.20V": {
+          "log": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_fs_125C_1.20V.log",
+            "sha256": "sha256:b850135d058378aecc18248b6dbecbc5a3e2a158cc436d3dc862a90d8aa73ceb"
+          },
+          "spectrum": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_fs_125C_1.20V_noise.csv",
+            "sha256": "sha256:e61f23b18e07f45d467ea595dcc67ea1febb26437520992134e35ef609805491"
+          }
+        },
+        "mos_fs_125C_1.32V": {
+          "log": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_fs_125C_1.32V.log",
+            "sha256": "sha256:536a5c068d95b10a57503a9856919f3c8152c7dd30b1b07f285110eec9d62254"
+          },
+          "spectrum": {
+            "path": "sim/input-noise/klt/records/20261223-213419-134b173c/mos_fs_125C_1.32V_noise.csv",
+            "sha256": "sha256:d3cf265304dc9e27111136ea25aa5da69405204d1c096e06e3cf3d9b699e1b0a"
+          }
+        }
+      }
+    }
+  }
+}
