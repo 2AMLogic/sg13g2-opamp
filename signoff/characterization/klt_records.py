@@ -326,7 +326,9 @@ def _load_klt_population(repo: Path, key: str, kr: dict, expected: list, snapsho
                          md_text: str, records: dict, errors: list) -> dict | None:
     """Pin-check and strictly cross-check the open-loop `klt sim` evidence and
     return the per-point raw values (KLT_AUDIT_RULE). None when anything is
-    wrong; problems name the artifact and point."""
+    wrong; problems name the artifact and point. klt's `info` diagnostics are
+    narration (`klt_envelope.blocking_diagnostics`); `error` and `warning`
+    records make the corner undecided."""
     expected_ids = [pid for pid, _ in expected]
     docs = _load_pinned_klt_artifacts(
         repo, key, kr["files"], KLT_RAW_KINDS, ("bench_body",), "raw klt artifact", errors
@@ -342,7 +344,7 @@ def _load_klt_population(repo: Path, key: str, kr: dict, expected: list, snapsho
     for kind in ("ac", "op"):
         env = docs[kind]
         label = f"{kind} envelope {kr['files'][kind]['path']}"
-        corners = _check_klt_envelope_shell(env, label, expected_ids, problems)
+        corners = _check_klt_envelope_shell(env, label, expected_ids, problems, info_ok=True)
         if corners is not None:
             envs[kind] = {"env": env, "corners": corners, "label": label}
     if problems:
@@ -486,10 +488,11 @@ def _load_slew_klt_population(repo: Path, key: str, sk: dict, expected: list, sn
                               md_text: str, errors: list) -> dict | None:
     """Pin-check and strictly cross-check the batch slew `klt sim` envelope
     (issue #501) and return the per-point raw values (SLEW_KLT_AUDIT_RULE).
-    A corner that merely misses a limit is a clean (failing) corner; an
-    errored/inconclusive/missing/duplicate/outside corner, a missing or
-    non-finite measurement, a stale DUT or bench hash, or an inconsistent
-    simulator version is an error naming the artifact, corner and field."""
+    A corner that merely misses a limit is a clean (failing) corner, and klt's
+    `info` diagnostics are narration; an errored/inconclusive/missing/duplicate/
+    outside corner, a `warning` diagnostic, a missing or non-finite
+    measurement, a stale DUT or bench hash, or an inconsistent simulator
+    version is an error naming the artifact, corner and field."""
     expected_ids = [pid for pid, _ in expected]
     docs = _load_pinned_klt_artifacts(
         repo, key, sk["files"], SLEW_KLT_KINDS, ("bench_body",), "batch slew artifact", errors
@@ -499,7 +502,7 @@ def _load_slew_klt_population(repo: Path, key: str, sk: dict, expected: list, sn
     env, req = docs["envelope"], docs["request"]
     label = f"envelope {sk['files']['envelope']['path']}"
     problems: list[str] = []
-    corners = _check_klt_envelope_shell(env, label, expected_ids, problems)
+    corners = _check_klt_envelope_shell(env, label, expected_ids, problems, info_ok=True)
     if not isinstance(req, dict):
         problems.append("slew request: not an object")
     if corners is None or not isinstance(req, dict):
@@ -538,7 +541,7 @@ def _load_slew_klt_population(repo: Path, key: str, sk: dict, expected: list, sn
     points: dict = {}
     for pid in expected_ids:
         corner = corners.get(pid)
-        if corner is None or corner.get("status") not in ("pass", "fail") or corner.get("diagnostics"):
+        if corner is None or corner.get("status") not in ("pass", "fail") or klt_envelope.blocking_diagnostics(corner):
             continue
         got = _klt_values(corner, SLEW_KLT_MEASUREMENTS)
         bad = [n for n in SLEW_KLT_MEASUREMENTS
@@ -804,11 +807,13 @@ def _load_cmrr_psrr_klt_population(repo: Path, key: str, ck: dict, expected: lis
                                    md_text: str, records: dict, errors: list) -> dict | None:
     """Pin-check and strictly cross-check the CMRR and PSRR direct-deck `klt sim`
     envelopes (issue #514) and return the per-point raw values
-    (CMRR_PSRR_KLT_AUDIT_RULE). Every defect is an error naming the artifact,
-    corner and field: a missing/duplicate/outside/undecided corner, a missing or
-    non-finite measurement, a stale DUT or bench hash, an edited request
-    definition or limit, two envelopes that are not the same run conditions, or
-    an inconsistent simulator version. The harness record named as `control`
+    (CMRR_PSRR_KLT_AUDIT_RULE). klt's `info` diagnostics are narration
+    (`klt_envelope.blocking_diagnostics`). Every defect is an error naming the
+    artifact, corner and field: a missing/duplicate/outside/undecided corner,
+    a corner carrying a `warning` diagnostic, a missing or non-finite
+    measurement, a stale DUT or bench hash, an edited request definition or
+    limit, two envelopes that are not the same run conditions, or an
+    inconsistent simulator version. The harness record named as `control`
     contributes its Acm0 column only."""
     n_err = len(errors)
     expected_ids = [pid for pid, _ in expected]
@@ -851,7 +856,7 @@ def _load_cmrr_psrr_klt_population(repo: Path, key: str, ck: dict, expected: lis
             problems.append(f"{label}: no corners[] array")
             continue
         try:
-            klt_envelope.check_nominal_pvt_summary(env, len(expected_ids))
+            klt_envelope.check_nominal_pvt_summary(env, len(expected_ids), info_ok=True)
         except klt_envelope.InputError as exc:
             problems.append(f"{label}: {exc}")
         try:
@@ -929,8 +934,9 @@ def _load_cmrr_psrr_klt_population(repo: Path, key: str, ck: dict, expected: lis
             corner = corners.get(pid)
             if corner is None:
                 continue
-            if corner.get("status") not in ("pass", "fail") or corner.get("diagnostics"):
-                problems.append(f"{label}: point {pid} is not a decided corner (status {corner.get('status')!r}, {len(corner.get('diagnostics') or [])} diagnostic(s))")
+            blocking = klt_envelope.blocking_diagnostics(corner)
+            if corner.get("status") not in ("pass", "fail") or blocking:
+                problems.append(f"{label}: point {pid} is not a decided corner (status {corner.get('status')!r}, {len(blocking)} diagnostic(s))")
                 continue
             measures = _direct_measurements(corner.get("measurements"), spec["names"], f"{label}: point {pid}", problems)
             for name, m in measures.items():
@@ -1014,7 +1020,9 @@ def _load_offset_klt_population(repo: Path, key: str, kr: dict, expected: list, 
     """Pin-check and strictly cross-check the input-offset `klt sim` evidence
     (both envelopes, both requests, both bodies, the Av0 join) and return the
     per-point raw values the definition check re-derives every cell from.
-    None when anything is wrong; problems name the artifact and point."""
+    None when anything is wrong; problems name the artifact and point. klt's
+    `info` diagnostics are narration (`klt_envelope.blocking_diagnostics`);
+    `error` and `warning` records make the corner undecided."""
     expected_ids = [pid for pid, _ in expected]
     docs = _load_pinned_klt_artifacts(
         repo, key, kr["files"], OFFSET_KLT_RAW_KINDS, ("null_body", "cl_body"), "raw offset-klt artifact", errors
@@ -1028,7 +1036,7 @@ def _load_offset_klt_population(repo: Path, key: str, kr: dict, expected: list, 
     for kind in ("null", "cl"):
         doc = docs[kind]
         label = f"{kind} envelope {kr['files'][kind]['path']}"
-        corners = _check_klt_envelope_shell(doc, label, expected_ids, problems)
+        corners = _check_klt_envelope_shell(doc, label, expected_ids, problems, info_ok=True)
         if corners is not None:
             envs[kind] = {"env": doc, "corners": corners, "label": label}
     if problems:

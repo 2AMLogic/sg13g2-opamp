@@ -16,6 +16,23 @@ from stimulus_fixtures import disabled_bench_cards, halve_stimulus  # noqa: E402
 CMRR = HERE / "records/20261125-011804-02d78dd.cmrr.sim.json"
 PSRR = HERE / "records/20261125-011604-02d78dd.direct.sim.json"
 
+INFO = {"severity": "info", "code": "dc_homotopy_recovery", "recovered_via": "dynamic_gmin_stepping",
+        "message": "DC operating point recovered via dynamic gmin stepping"}
+WARNING = {"severity": "warning", "code": "inconclusive", "message": "graded inconclusive"}
+ERROR = {"severity": "error", "code": "singular_matrix", "message": "singular matrix"}
+NO_SEVERITY = {"code": "nonconvergence", "message": "a record that declares no severity is not narration"}
+
+
+def diagnose(env, *records):
+    """Append diagnostic records to a corner and roll them up as klt reports them."""
+    env["corners"][0]["diagnostics"].extend(records)
+    counts = env["diagnostic_counts"]
+    counts["corners_with_diagnostics"] = sum(1 for c in env["corners"] if c["diagnostics"])
+    for record in records:
+        counts["by_code"][record["code"]] = counts["by_code"].get(record["code"], 0) + 1
+        if "severity" in record:
+            counts["by_severity"][record["severity"]] = counts["by_severity"].get(record["severity"], 0) + 1
+
 
 class BatchRecordWriter(unittest.TestCase):
     def setUp(self):
@@ -356,6 +373,27 @@ esac
                     doc = json.loads(path.read_text())
                     mutate(doc)
                     self.assert_refused(doc, path, field)
+
+    def test_info_diagnostics_publish_the_unchanged_record_and_blocking_ones_nothing(self):
+        """klt 0.10's `info` narration is admitted by both gate paths; a `warning`, an `error` and a
+        severity-less record each refuse the envelope (#709)."""
+        committed = (HERE.parent / "records/20261125-103814-7fb5ff0.csv").read_bytes()
+        for deck, path in (("cmrr", CMRR), ("psrr", PSRR)):
+            with self.subTest(narrated=deck):
+                self.restore_inputs()
+                doc = json.loads(path.read_text())
+                diagnose(doc, INFO)
+                (self.inputs / path.name).write_text(json.dumps(doc))
+                result = self.publish(RECORD_ID=f"narrated-{deck}")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual((self.out / f"narrated-{deck}.csv").read_bytes(), committed)
+        corner_id = json.loads(CMRR.read_text())["corners"][0]["corner_id"]
+        for path in (CMRR, PSRR):
+            for record in (WARNING, ERROR, NO_SEVERITY):
+                with self.subTest(path=path.name, code=record["code"]):
+                    doc = json.loads(path.read_text())
+                    diagnose(doc, INFO, record)
+                    self.assert_refused(doc, path, f"corners carry blocking diagnostics (1 corner(s), e.g. {corner_id})")
 
     def test_extra_supply_axis_publishes_neither_file(self):
         for path in (CMRR, PSRR):

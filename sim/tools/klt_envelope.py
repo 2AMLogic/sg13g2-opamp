@@ -113,8 +113,9 @@ def blocking_diagnostics(corner: dict) -> list:
 
     klt emits `info` records after grading, as narration that never changes a
     status (`dc_homotopy_recovery`: the DC operating point was reached through
-    a completed stepping method -- the same path the harness logs show). A
-    reader that must refuse diagnostic-bearing corners refuses THESE."""
+    a completed stepping method -- the same path the harness logs show). Every
+    reader of a batch population admits a corner carrying only those and
+    refuses a corner carrying THESE (issue #709)."""
     diagnostics = corner.get("diagnostics") or []
     return [d for d in diagnostics if not (isinstance(d, dict) and d.get("severity") == "info")]
 
@@ -452,8 +453,12 @@ def exact_pvt_key(corner: dict) -> Key:
     return process, int(temp), float(vdd)
 
 
-def check_nominal_pvt_summary(env: dict, expected_count: int) -> None:
-    """Require a nominal run with decided counts covering the full population."""
+def check_nominal_pvt_summary(env: dict, expected_count: int, *, info_ok: bool = False) -> None:
+    """Require a nominal run with decided counts covering the full population.
+
+    `info_ok`: klt's `info` records are narration (`blocking_diagnostics`), so
+    the aggregate diagnostic count, which includes them, is not held to zero;
+    a corner carrying a blocking diagnostic is refused instead."""
     if (env.get("environment") or {}).get("monte_carlo") is not None:
         raise InputError("environment.monte_carlo identifies a sampled run")
     measurements = env.get("measurements", [])
@@ -473,7 +478,13 @@ def check_nominal_pvt_summary(env: dict, expected_count: int) -> None:
             or env.get("errored") != 0 or env.get("inconclusive") != 0):
         raise InputError(f"need all {expected_count} corners decided: {passed} passed, {failed} failed in corners[]")
     diagnostics = env.get("diagnostic_counts")
-    if not isinstance(diagnostics, dict) or diagnostics.get("corners_with_diagnostics") != 0:
+    if not isinstance(diagnostics, dict):
+        raise InputError("corners carry diagnostics")
+    if info_ok:
+        blocking = [str(c.get("corner_id")) for c in corners if isinstance(c, dict) and blocking_diagnostics(c)]
+        if blocking:
+            raise InputError(f"corners carry blocking diagnostics ({len(blocking)} corner(s), e.g. {blocking[0]})")
+    elif diagnostics.get("corners_with_diagnostics") != 0:
         raise InputError("corners carry diagnostics")
 
 

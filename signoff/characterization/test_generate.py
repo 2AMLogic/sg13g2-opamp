@@ -1583,6 +1583,43 @@ class KltFlatPinControlMixin:
             lambda d: self.corner(d).update(status="error"), f"point {self.POINT} is not a decided corner"
         )
 
+    INFO_DIAGNOSTIC = {
+        "severity": "info", "code": "dc_homotopy_recovery", "recovered_via": "dynamic_gmin_stepping",
+        "message": "DC operating point recovered via dynamic gmin stepping",
+    }
+
+    def _diagnose(self, kind: str, *records: dict) -> None:
+        """Put diagnostic records on this suite's corner of `kind`'s envelope, rolled up as klt reports them."""
+        def mutate(doc):
+            self.corner(doc)["diagnostics"].extend(records)
+            counts = doc["diagnostic_counts"]
+            counts["corners_with_diagnostics"] = sum(1 for c in doc["corners"] if c["diagnostics"])
+            for record in records:
+                counts["by_code"][record["code"]] = counts["by_code"].get(record["code"], 0) + 1
+                if "severity" in record:
+                    counts["by_severity"][record["severity"]] = counts["by_severity"].get(record["severity"], 0) + 1
+
+        self.edit_json(kind, mutate)
+
+    def test_info_diagnostics_are_narration_and_blocking_diagnostics_are_not(self):
+        """Issue #709: an `info` record admits its corner on every path, the nonzero aggregate count included;
+        a `warning`, an `error` and a record with no severity each refuse it."""
+        for kind in self.ENVELOPE_KINDS:
+            with self._artifact_subtest(kind):
+                self._diagnose(kind, self.INFO_DIAGNOSTIC)
+                content = self.fx.build()
+                self.assertEqual(self.errors(content), [])
+                self.assertEqual(content["sources"][self.RECORD][self.RAW_KEY]["status"], "verified")
+        for record in (
+            {"severity": "warning", "code": "inconclusive", "message": "graded inconclusive"},
+            {"severity": "error", "code": "singular_matrix", "message": "singular matrix"},
+            {"code": "nonconvergence", "message": "a record that declares no severity is not narration"},
+        ):
+            for kind in self.ENVELOPE_KINDS:
+                with self._artifact_subtest(kind):
+                    self._diagnose(kind, record)
+                    self.assert_error(f"point {self.POINT} is not a decided corner", "1 diagnostic(s)")
+
     def test_simulated_dut_must_be_the_selected_snapshot(self):
         def stale_dut(doc):
             closure = doc["environment"]["netlist_closure"]

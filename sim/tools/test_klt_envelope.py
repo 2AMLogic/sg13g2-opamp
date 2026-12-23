@@ -275,6 +275,78 @@ class TestIndexEnvelope(unittest.TestCase):
                    measurement_check=check)
 
 
+class TestNominalPvtSummaryDiagnostics(unittest.TestCase):
+    """Issue #709: `info_ok` admits klt's `info` narration -- the aggregate count it raises included
+    -- and still refuses a corner carrying `blocking_diagnostics`; without it any diagnostic-bearing
+    corner count is refused, as before."""
+    INFO = {"severity": "info", "code": "dc_homotopy_recovery", "message": "DC operating point recovered"}
+    BLOCKING = (
+        {"severity": "warning", "code": "inconclusive", "message": "graded inconclusive"},
+        {"severity": "error", "code": "singular_matrix", "message": "singular matrix"},
+        {"code": "nonconvergence", "message": "a record that declares no severity"},
+    )
+
+    @staticmethod
+    def envelope(diagnostics=()):
+        env = _envelope()
+        env.update(passed=45, failed=0, errored=0, inconclusive=0,
+                   diagnostic_counts={"by_code": {}, "by_severity": {}, "corners_with_diagnostics": 0})
+        for corner in env["corners"]:
+            corner["diagnostics"] = [dict(d) for d in diagnostics]
+        return env
+
+    @staticmethod
+    def roll_up(env):
+        counts = env["diagnostic_counts"]
+        counts["corners_with_diagnostics"] = sum(1 for c in env["corners"] if c["diagnostics"])
+        for c in env["corners"]:
+            for d in c["diagnostics"]:
+                counts["by_code"][d["code"]] = counts["by_code"].get(d["code"], 0) + 1
+                if "severity" in d:
+                    counts["by_severity"][d["severity"]] = counts["by_severity"].get(d["severity"], 0) + 1
+        return env
+
+    def check(self, env, **kw):
+        E.check_nominal_pvt_summary(env, len(E.expected_keys()), **kw)
+
+    def refused(self, env, msg, **kw):
+        with self.assertRaises(E.InputError) as cm:
+            self.check(env, **kw)
+        self.assertEqual(str(cm.exception), msg)
+
+    def test_without_info_ok_any_diagnostic_count_is_refused(self):
+        self.refused(self.roll_up(self.envelope([self.INFO])), "corners carry diagnostics")
+        self.check(self.envelope())
+
+    def test_info_ok_admits_info_narration(self):
+        self.check(self.roll_up(self.envelope([self.INFO])), info_ok=True)
+
+    def test_info_ok_refuses_a_blocking_diagnostic_naming_the_corner(self):
+        for record in self.BLOCKING:
+            with self.subTest(code=record["code"]):
+                env = self.envelope([self.INFO])
+                _corner(env)["diagnostics"].append(dict(record))
+                self.refused(env, f"corners carry blocking diagnostics (1 corner(s), e.g. {_corner(env)['corner_id']})",
+                             info_ok=True)
+        env = self.envelope()
+        for corner in env["corners"]:
+            corner["diagnostics"] = [dict(self.BLOCKING[0])]
+        self.roll_up(env)
+        self.refused(env, f"corners carry blocking diagnostics (45 corner(s), e.g. {env['corners'][0]['corner_id']})",
+                     info_ok=True)
+
+    def test_a_missing_counts_block_is_refused_in_both_modes(self):
+        for info_ok in (False, True):
+            for counts in ("absent", []):
+                with self.subTest(info_ok=info_ok, counts=counts):
+                    env = self.envelope()
+                    if counts == "absent":
+                        del env["diagnostic_counts"]
+                    else:
+                        env["diagnostic_counts"] = counts
+                    self.refused(env, "corners carry diagnostics", info_ok=info_ok)
+
+
 class TestReadEnvelope(unittest.TestCase):
     def test_read_and_unreadable(self):
         with tempfile.TemporaryDirectory() as d:

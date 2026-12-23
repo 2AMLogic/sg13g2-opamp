@@ -309,10 +309,24 @@ byte for byte):
 
 klt 0.10 appends `info`-severity records to a corner (`dc_homotopy_recovery`:
 a DC operating point was reached through a completed stepping method, the path
-the harness logs show as well). For this evidence they are narration and are
-admitted; `error` and `warning` records still make the corner undecided
-(`klt_envelope.blocking_diagnostics`). The other batch populations keep
-refusing any diagnostic.
+the harness logs show as well). **Policy for every batch population (issue
+#709), stated once here:** an `info` record is narration. klt emits it after
+grading and it never changes a corner's status, so no audit refuses a corner
+for carrying one -- not `noise_raw.batch` here, not the open-loop AC/OP
+(`klt_raw`), slew (`slew_klt`), input-offset (`offset_klt_raw`) or CMRR/PSRR
+(`cmrr_psrr_klt`) envelopes, and not the bench summarizers that mint those
+records (`sim/open-loop-ac/summarize_klt.py`,
+`sim/cmrr-psrr/klt/summarize_batch.py`). One rule decides it everywhere,
+`klt_envelope.blocking_diagnostics`: an `error` or `warning` record, and any
+record that does not declare `severity: info`, still makes the corner
+undecided and refuses the envelope. The aggregate
+`diagnostic_counts.corners_with_diagnostics` counts `info` records too, so it
+is not held to zero; each corner's own records are read instead. No
+population is kept strict. Nothing else moves: no band, grid, bound or audit
+tolerance, and the committed envelopes of the other four populations carry no
+diagnostic at all. `test_generate.py` holds the control per population and
+the two summarizers' tests hold the same one: an `info` record is admitted, a
+`warning`, an `error` and a severity-less record are refused.
 
 The harness evidence stays selected. The committed batch record
 `sim/input-noise/records/20261223-213419-134b173c.{csv,md}` (fleet ngspice-47)
@@ -429,8 +443,10 @@ Every cell is compared at the bench writer's printf %.9g serialization by the
 SAME module the bench mints the record with
 (`sim/input-offset/klt/offset_post.py`). Unlike the open-loop family, a
 corner whose LIMIT check failed is admissible evidence (a ratified-bound miss
-is a result the row grades); only errored/inconclusive or
-diagnostic-carrying corners are refused. The simulator version is the
+is a result the row grades); only errored or inconclusive corners, or ones
+carrying a blocking diagnostic, are refused (`info` records are narration:
+the [batch diagnostic policy](#input-noise-from-batch-evidence-issue-502)).
+The simulator version is the
 envelopes' own engine identity held to `sim/pdk.json`'s toolchain floor
 (`ngspice_min_major`, the fleet policy of `sim/tools/env_identity.py`), not
 the legacy exact-string pin -- the batch fleet runs newer ngspice than the
