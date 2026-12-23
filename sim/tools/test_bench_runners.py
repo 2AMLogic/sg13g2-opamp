@@ -238,8 +238,11 @@ def expected_requests(fx, key, backend=None):
     klt, scratch = fx.klt_dir, fx.scratch
     if key in ("input-noise", "slew-rate", "cmrr-psrr"):
         stem = {"input-noise": "noise", "slew-rate": "slew", "cmrr-psrr": "psrr"}[key]
+        # input-noise keeps the per-corner artifacts the run's evidence step
+        # stages (issue #502), in the run's private scratch.
+        outdir = ["--outdir", f"{scratch}/artifacts"] if key == "input-noise" else []
         return [[f"{klt}/{stem}.request.json", f"{scratch}/{stem}.sim.json",
-                 f"{scratch}/{stem}.stderr", *override]]
+                 f"{scratch}/{stem}.stderr", *outdir, *override]]
     if key == "open-loop-ac":
         return [[f"{klt}/openloop_{k}.request.json", f"{scratch}/{k}.sim.json",
                  f"{scratch}/{k}.stderr", *override] for k in ("ac", "op")]

@@ -107,6 +107,18 @@ def finite(x) -> bool:
     return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
 
 
+def blocking_diagnostics(corner: dict) -> list:
+    """The diagnostics that make a corner's evidence unusable: every record of
+    `error` or `warning` severity, and any record that does not say `info`.
+
+    klt emits `info` records after grading, as narration that never changes a
+    status (`dc_homotopy_recovery`: the DC operating point was reached through
+    a completed stepping method -- the same path the harness logs show). A
+    reader that must refuse diagnostic-bearing corners refuses THESE."""
+    diagnostics = corner.get("diagnostics") or []
+    return [d for d in diagnostics if not (isinstance(d, dict) and d.get("severity") == "info")]
+
+
 def _numeric(value) -> bool:
     """True when float(value) succeeds: a number or a numeric string."""
     try:
