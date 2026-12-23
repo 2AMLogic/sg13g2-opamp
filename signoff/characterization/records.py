@@ -27,6 +27,7 @@ from defchecks import DEFINITION_CHECKS
 from klt_records import (
     _load_cmrr_psrr_klt_population,
     _load_klt_population,
+    _load_noise_klt_provenance,
     _load_offset_klt_population,
     _load_slew_klt_population,
 )
@@ -305,7 +306,13 @@ def _read_record(repo: Path, key: str, spec: dict, grid: dict, env: dict, record
     md_text = (repo / spec["md"]).read_text(encoding="utf-8")
     state["stated_cl"] = source_cl_statements(md_text)
     versions = sorted(set(NGSPICE_RE.findall(md_text)))
-    if len(versions) != 1 and not (not versions and (spec.get("klt_raw") is not None or spec.get("slew_klt") is not None or spec.get("cmrr_psrr_klt") is not None or spec.get("offset_klt_raw") is not None)):
+    # A versionless summary is allowed exactly when a batch envelope is pinned
+    # to carry the simulator version (3d, 3e, 3e'', 3g, 3h).
+    batch_evidence = (spec.get("noise_raw") or {}).get("batch") is not None or any(
+        spec.get(population) is not None
+        for population in ("klt_raw", "slew_klt", "cmrr_psrr_klt", "offset_klt_raw")
+    )
+    if len(versions) != 1 and not (not versions and batch_evidence):
         errors.append(
             f"record {key}: {spec['md']} names {len(versions)} ngspice versions "
             f"({', '.join('ngspice-' + v for v in versions) or 'none'}) -- the "
@@ -459,17 +466,38 @@ def _read_record(repo: Path, key: str, spec: dict, grid: dict, env: dict, record
             src["samples"]["draws"] = sum(e["n"] for e in sample_pop["points"].values())
 
     # 3d. raw noise artifacts (issue #213): one pinned log and one pinned
-    # in-band spectrum per grid point, strictly parsed.
+    # in-band spectrum per grid point, strictly parsed. A batch-derived
+    # population (issue #502) is additionally bound to the envelope, request
+    # and bench body it names, and the envelope carries the simulator version.
     noise_pop: dict | None = None
+    noise_klt: dict | None = None
     nr = spec.get("noise_raw")
     if nr is not None:
-        noise_pop = _load_noise_population(repo, key, nr, expected, errors)
+        if nr.get("batch") is not None:
+            noise_klt = _load_noise_klt_provenance(
+                repo, key, nr["batch"], expected, spec["netlist_snapshot"], md_text, errors
+            )
+            if noise_klt is not None:
+                noise_pop = _load_noise_population(repo, key, nr, expected, errors, batch=noise_klt)
+        else:
+            noise_pop = _load_noise_population(repo, key, nr, expected, errors)
         src["noise_raw"] = {
             "status": "verified" if noise_pop is not None else "error",
             "points": len(nr["files"]),
             "pins_sha256": sha256_bytes(canonical_json(nr["files"]).encode("utf-8")),
             "band": nr["band"],
         }
+        if nr.get("batch") is not None:
+            src["noise_raw"]["batch"] = {
+                "status": "verified" if noise_klt is not None else "error",
+                "pins_sha256": sha256_bytes(canonical_json(nr["batch"]["files"]).encode("utf-8")),
+                "envelope": nr["batch"]["files"]["envelope"]["path"],
+                "job": noise_klt["job"] if noise_klt is not None else None,
+            }
+            if noise_klt is not None:
+                # Same carrier as the other batch evidence kinds (3e/3g):
+                # establish-or-agree, admitted through the shared policy.
+                _carry_ngspice_version(key, src, f"ngspice-{noise_klt['version']}", "the pinned noise envelope", spec, env, errors)
 
     # 3e. raw transient waveforms (issue #227): one pinned waveform and one
     # pinned rendered netlist per grid point, strictly parsed.

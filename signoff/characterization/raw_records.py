@@ -152,9 +152,17 @@ def _read_pinned_raw(repo: Path, key: str, pid: str, noun: str, missing_phrase: 
     return texts if len(texts) == len(kinds) else None
 
 
-def _load_noise_population(repo: Path, key: str, nr: dict, expected: list, errors: list) -> dict | None:
+def _load_noise_population(repo: Path, key: str, nr: dict, expected: list, errors: list, *,
+                           batch: dict | None = None) -> dict | None:
     """Pin-check and strictly parse each grid point's raw noise log and in-band
-    spectrum. None when anything is wrong; problems name point and file."""
+    spectrum. None when anything is wrong; problems name point and file.
+
+    `batch` (issue #502) is the provenance of a batch-derived population
+    (klt_records._load_noise_klt_provenance): the logs are then the `klt sim`
+    ngspice logs (noise_post.parse_klt_log_total) and every retained log and
+    spectrum must be the ones its envelope corner measured
+    (noise_post.klt_disagreements), so a pair filed under the wrong corner, or
+    edited after the run and re-pinned, is refused here."""
     n_err = len(errors)
     files = nr["files"]
     expected_ids = [pid for pid, _ in expected]
@@ -162,6 +170,7 @@ def _load_noise_population(repo: Path, key: str, nr: dict, expected: list, error
         key, "noise", files, expected_ids, NOISE_PIN_KINDS,
         lambda pid, kind: f"{pid}.log" if kind == "log" else f"{pid}_noise.csv",
         errors)
+    parse_log = noise_post.parse_klt_log_total if batch is not None else noise_post.parse_log_total
     points: dict = {}
     for pid in expected_ids:
         entry = files.get(pid)
@@ -170,7 +179,7 @@ def _load_noise_population(repo: Path, key: str, nr: dict, expected: list, error
         if texts is None:
             continue
         try:
-            token, value = noise_post.parse_log_total(texts["log"], entry["log"]["path"])
+            token, value = parse_log(texts["log"], entry["log"]["path"])
         except noise_post.NoiseError as exc:
             errors.append(f"record {key}: point {pid}: invalid noise log: {exc}")
             continue
@@ -179,6 +188,15 @@ def _load_noise_population(repo: Path, key: str, nr: dict, expected: list, error
         except noise_post.NoiseError as exc:
             errors.append(f"record {key}: point {pid}: invalid noise spectrum: {exc}")
             continue
+        if batch is not None:
+            disagreements = noise_post.klt_disagreements(token, dens, batch["corners"].get(pid))
+            if disagreements:
+                errors.append(
+                    f"record {key}: point {pid}: the pinned log {entry['log']['path']} and spectrum "
+                    f"{entry['spectrum']['path']} are not the ones {batch['label']} measured: "
+                    + "; ".join(disagreements)
+                )
+                continue
         points[pid] = {
             "token": token, "value": value, "freqs": freqs, "dens": dens,
             "log": entry["log"]["path"], "spectrum": entry["spectrum"]["path"],

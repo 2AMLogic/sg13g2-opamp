@@ -276,6 +276,55 @@ pins, non-finite samples and malformed frequency grids are point-specific
 errors; the report's sources table shows the audit status and the pin-set hash.
 Historical sim records are untouched; only a new report is minted.
 
+### Input-noise from batch evidence (issue #502)
+
+`noise_raw` may name where its files came from: `batch` = `{files: {envelope,
+request, bench_body}}`, each with its sha256 -- the `klt sim` run whose
+per-corner ngspice logs and 81-point spectra `sim/input-noise/klt/run.sh`
+retains under `sim/input-noise/klt/records/<id>/`. The per-point shape, the
+band and definition check `noise_raw_audit` are unchanged: the same
+`noise_post.py` re-derives the same cells (token-exact `vni_int_vrms`, which
+for a `klt sim` log is its `inoise_int_vrms = <value>` line, and `%.6g`
+derived cells), so no audit tolerance moves. What the batch provenance adds
+(`NOISE_KLT_AUDIT_RULE` in the generated report, emitted only when a record
+names `noise_raw.batch`, so a selection without it reproduces its report
+byte for byte):
+
+- each retained log and spectrum must be the ones its envelope corner
+  measured: the log's integrated token is the number the envelope reports
+  (exact) and each spot density is the envelope's within 1e-12 relative
+  (`noise_post.klt_disagreements`), so a pair filed under another point, or
+  edited after the run and re-pinned, is an error naming the point and both
+  files;
+- the envelope must be a complete batch run over the 45 points that simulated
+  the selected DUT snapshot and the pinned bench body, with the simulator
+  identified in its environment block (admitted by the `sim/pdk.json` floor
+  policy and carried into the record's `ngspice`, so a versionless summary
+  is allowed) and every band integrity measurement passing at its expected
+  value;
+- the request must still be `noise v(out) Vinp dec 20 100 1meg` with the
+  documented measurement expressions and limits (`common.NOISE_KLT_EXPR`,
+  `common.NOISE_KLT_LIMITS`): the ratified 108.9 µVrms bound and the band are
+  never relaxed, and the bench body's `Cload` must be a CL the record states.
+
+klt 0.10 appends `info`-severity records to a corner (`dc_homotopy_recovery`:
+a DC operating point was reached through a completed stepping method, the path
+the harness logs show as well). For this evidence they are narration and are
+admitted; `error` and `warning` records still make the corner undecided
+(`klt_envelope.blocking_diagnostics`). The other batch populations keep
+refusing any diagnostic.
+
+The harness evidence stays selected. The committed batch record
+`sim/input-noise/records/20261223-213419-134b173c.{csv,md}` (fleet ngspice-47)
+reproduces the harness record's `vni_int_vrms` at six significant digits at
+all 45 points and 443 of its 450 derived cells; the other 7 differ in the
+sixth digit only, within the CSV's printing resolution. The batch record
+declares no `valid_when` (it has no `op_pass`: `klt sim` runs one analysis per
+corner), so it is not selected for the `input_noise` row until an
+operating-point source joins it (issue #497). Its selection entry is
+`sim/input-noise/klt/records/<id>.record.json`; `test_generate.py`'s
+`NoiseBatchAudit` selects it in a fixture copy.
+
 ## Output-swing raw-evidence audit (issue #230)
 
 The `output-swing` record pins, per PVT point, its raw DC evidence under

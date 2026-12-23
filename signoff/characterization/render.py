@@ -301,11 +301,18 @@ def render_markdown(report: dict) -> str:
             )
         noise = src.get("noise_raw")
         if noise:
-            return (
+            cell = (
                 f"{noise['points']} pinned log+spectrum pairs (`{_short(noise['pins_sha256'])}`, "
                 f"{noise['status']}: band {noise['band']['lo_hz']} Hz - {noise['band']['hi_hz']} Hz, "
                 f"{noise['band']['points']} points)"
             )
+            batch = noise.get("batch")
+            if batch:
+                cell += (
+                    f"; from batch envelope `{batch['envelope']}` (job `{batch['job']}`, "
+                    f"artifact pins `{_short(batch['pins_sha256'])}`, {batch['status']})"
+                )
+            return cell
         samples = src.get("samples")
         if samples:
             cell = f"{samples['files']} pinned sample files (`{_short(samples['pins_sha256'])}`, {samples['status']}"
@@ -366,6 +373,9 @@ def render_markdown(report: dict) -> str:
     slew_klt_rule = content.get("slew_klt_audit_rule")
     if slew_klt_rule and any(src.get("slew_klt") for src in content["sources"].values()):
         w(f"\n{slew_klt_rule}\n\n")
+    noise_klt_rule = content.get("noise_klt_audit_rule")
+    if noise_klt_rule and any((src.get("noise_raw") or {}).get("batch") for src in content["sources"].values()):
+        w(f"\n{noise_klt_rule}\n\n")
     klt_rule = content.get("klt_audit_rule")
     if klt_rule and any(src.get("klt_raw") for src in content["sources"].values()):
         w(f"\n{klt_rule}\n\n")

@@ -28,6 +28,45 @@ EXTREMA = ("min", "max", "absmax")
 BOUND_OPS = (">=", "<=")
 VALID_OPS = ("==", ">=", "==col")
 NOISE_PIN_KINDS = ("log", "spectrum")
+# Issue #502: the batch `klt sim` evidence a batch-derived `noise_raw` names
+# beside its per-corner files -- the envelope, the request it ran and the
+# bench body the retained logs and spectra were taken from.
+NOISE_KLT_KINDS = ("envelope", "request", "bench_body")
+# The request definitions the audit relies on (sim/input-noise/klt/
+# noise.request.json): the integrated figure and the spot densities a retained
+# log/spectrum is bound to, and the band integrity measurements. The audit
+# refuses a request that differs.
+NOISE_KLT_EXPR = {
+    "inoise_int_vrms": "noise2.inoise_total",
+    "inoise_100hz_v_rthz": "noise1.inoise_spectrum[0]",
+    "inoise_1khz_v_rthz": "noise1.inoise_spectrum[20]",
+    "inoise_10khz_v_rthz": "noise1.inoise_spectrum[40]",
+    "inoise_100khz_v_rthz": "noise1.inoise_spectrum[60]",
+    "inoise_1mhz_v_rthz": "noise1.inoise_spectrum[80]",
+    "band_points": "length(noise1.inoise_spectrum)",
+    "band_f_first_hz": "noise1.frequency[0]",
+    "band_f_last_hz": "noise1.frequency[80]",
+    "spot_f_1khz_hz": "noise1.frequency[20]",
+    "spot_f_10khz_hz": "noise1.frequency[40]",
+    "spot_f_100khz_hz": "noise1.frequency[60]",
+}
+# The limits of those measurements, as the request states them (parsed as
+# Decimal): the ratified 108.9 uVrms bound [DR-2] and the band (part of the
+# number). A validity bound is never relaxed.
+NOISE_KLT_LIMITS = {
+    "inoise_int_vrms": {"max": Decimal("0.0001089")},
+    "band_points": {"min": 81, "max": 81},
+    "band_f_first_hz": {"min": Decimal("99.9999"), "max": Decimal("100.0001")},
+    "band_f_last_hz": {"min": Decimal("999999"), "max": Decimal("1000001")},
+    "spot_f_1khz_hz": {"min": Decimal("999.999"), "max": Decimal("1000.001")},
+    "spot_f_10khz_hz": {"min": Decimal("9999.99"), "max": Decimal("10000.01")},
+    "spot_f_100khz_hz": {"min": Decimal("99999.9"), "max": Decimal("100000.1")},
+}
+NOISE_KLT_BAND = {
+    "band_points": 81.0, "band_f_first_hz": 100.0, "band_f_last_hz": 1e6,
+    "spot_f_1khz_hz": 1e3, "spot_f_10khz_hz": 1e4, "spot_f_100khz_hz": 1e5,
+}
+NOISE_KLT_BAND_REL = 1e-6
 SLEW_PIN_KINDS = ("tran", "netlist")
 SWING_PIN_KINDS = ("coarse_csv", "coarse_netlist", "fine_csv", "fine_netlist")
 # Issue #503: the batch two-pass swing evidence, one pinned pass-evidence JSON per pass.
