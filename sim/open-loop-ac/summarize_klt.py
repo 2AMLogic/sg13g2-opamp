@@ -18,6 +18,9 @@ floating-inn CSV unless <superseded.csv> is explicitly supplied for comparison.
 Each envelope passes the shared `klt sim` gate of sim/tools/klt_envelope.py
 (index_envelope, check_nominal_pvt_summary, check_batch_ngspice) -- the gate
 the bench's klt/compare.py `validate` applies -- before anything is written.
+klt's `info` diagnostics (post-grading narration such as dc_homotopy_recovery)
+are admitted; `error` and `warning` records refuse the envelope
+(`klt_envelope.blocking_diagnostics`).
 
 Grades each row against the ratified bounds (spec/target-spec.md Sec 2, all
 DR-2 worst-case into CL = 2 pF [DR-1]) and lists every failing corner. A miss
@@ -140,10 +143,7 @@ def _load_envelope(cdir: Path, kind: str, wanted: tuple[str, ...]) -> tuple[dict
     try:
         env = E.read_envelope(str(path))
         indexed = E.index_envelope(env, label, wanted)
-        E.check_nominal_pvt_summary(env, len(E.expected_keys()))
-        for corner in env["corners"]:
-            if corner.get("diagnostics"):
-                raise E.InputError(f"{label} corner {corner.get('corner_id')} carries diagnostics")
+        E.check_nominal_pvt_summary(env, len(E.expected_keys()), info_ok=True)
         req_path = cdir / f"openloop_{kind}.request.json"
         expect_batch = True
         if req_path.is_file():

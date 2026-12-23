@@ -30,6 +30,23 @@ AC_SIM = HERE / "klt" / "records" / "20261016-161057-8caa272.ac.sim.json"
 OP_SIM = HERE / "klt" / "records" / "20261016-161057-8caa272.op.sim.json"
 SUPERSEDED_CSV = HERE / "records" / "20260910-221601-22feaba.csv"
 
+INFO = {"severity": "info", "code": "dc_homotopy_recovery", "recovered_via": "dynamic_gmin_stepping",
+        "message": "DC operating point recovered via dynamic gmin stepping"}
+WARNING = {"severity": "warning", "code": "inconclusive", "message": "graded inconclusive"}
+ERROR = {"severity": "error", "code": "singular_matrix", "message": "singular matrix"}
+NO_SEVERITY = {"code": "nonconvergence", "message": "a record that declares no severity is not narration"}
+
+
+def diagnose(env, *records):
+    """Append diagnostic records to a corner and roll them up as klt reports them."""
+    env["corners"][0]["diagnostics"].extend(records)
+    counts = env["diagnostic_counts"]
+    counts["corners_with_diagnostics"] = sum(1 for c in env["corners"] if c["diagnostics"])
+    for record in records:
+        counts["by_code"][record["code"]] = counts["by_code"].get(record["code"], 0) + 1
+        if "severity" in record:
+            counts["by_severity"][record["severity"]] = counts["by_severity"].get(record["severity"], 0) + 1
+
 
 class SummarizeKltTests(unittest.TestCase):
     def setUp(self) -> None:
@@ -162,6 +179,23 @@ class SummarizeKltTests(unittest.TestCase):
                 env["corners"][0]["measurements"].append(dict(first))
         cdir = self.make_corners(mutate=twice)
         self.assert_refused_nothing_written(cdir, "measurement ivdd_total_a reported twice")
+
+    def test_summarize_admits_info_diagnostics_and_refuses_blocking_ones(self):
+        """klt 0.10's `info` narration is admitted by both gate paths and leaves the record unchanged;
+        a `warning`, an `error` and a severity-less record each refuse the envelope (#709)."""
+        clean = self.make_corners(name="clean")
+        rc, _stderr, clean_csv, _md = self.run_summarize(clean)
+        self.assertEqual(rc, 0)
+        narrated = self.make_corners(mutate=lambda env, kind: diagnose(env, INFO), name="info")
+        rc, stderr, out_csv, _md = self.run_summarize(narrated)
+        self.assertEqual(rc, 0, stderr)
+        self.assertEqual(out_csv.read_bytes(), clean_csv.read_bytes())
+        corner_id = json.loads(AC_SIM.read_text(encoding="utf-8"))["corners"][0]["corner_id"]
+        for record in (WARNING, ERROR, NO_SEVERITY):
+            with self.subTest(code=record["code"]):
+                cdir = self.make_corners(mutate=lambda env, kind, record=record: diagnose(env, INFO, record),
+                                        name=f"blocking-{record['code']}")
+                self.assert_refused_nothing_written(cdir, f"corners carry blocking diagnostics (1 corner(s), e.g. {corner_id})")
 
     def test_summarize_local_backend_still_reconciles_the_engine_build_banner(self):
         banner = "******\n** ngspice-{} : Circuit level simulation program\n******\n"
