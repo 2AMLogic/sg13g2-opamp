@@ -26,6 +26,7 @@ from common import (
     HISTORICAL_KEYS,
     KLT_RAW_KINDS,
     KLT_RAW_REQUIRED_KINDS,
+    NOISE_KLT_KINDS,
     NOISE_PIN_KINDS,
     OFFSET_KLT_RAW_KINDS,
     ROW_CLASSES,
@@ -258,7 +259,9 @@ def _validate_raw_pins(where: str, files, kinds: tuple, shape: str) -> None:
 
 def _validate_noise_raw_selection(key: str, nr, _rec: dict, _records: dict) -> None:
     """Shape of a record's `noise_raw` pin: per point, one pinned log and one
-    pinned in-band spectrum, plus the documented measurement band."""
+    pinned in-band spectrum, plus the documented measurement band. A
+    batch-derived population (issue #502) also names `batch`: the envelope,
+    request and bench body the retained files were taken from, each pinned."""
     where = f"selection: record {key}: `noise_raw`"
     if not isinstance(nr, dict):
         raise SelectionError(f"{where} must be an object")
@@ -272,6 +275,8 @@ def _validate_noise_raw_selection(key: str, nr, _rec: dict, _records: dict) -> N
     if band != want:
         raise SelectionError(f"{where}.band must be exactly {want} (the documented band the shared post-processing enforces)")
     _validate_raw_pins(where, nr.get("files"), NOISE_PIN_KINDS, f"{{log, spectrum}}")
+    if nr.get("batch") is not None:
+        _validate_flat_klt_selection(key, "noise_raw.batch", nr["batch"], _records, NOISE_KLT_KINDS)
 
 
 def _validate_slew_raw_selection(key: str, sr, _rec: dict, _records: dict) -> None:

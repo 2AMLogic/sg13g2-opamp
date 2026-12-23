@@ -14,6 +14,10 @@ from common import (
     CMRR_PSRR_KLT_KINDS,
     KLT_RAW_KINDS,
     NGSPICE_RE,
+    NOISE_KLT_BAND,
+    NOISE_KLT_BAND_REL,
+    NOISE_KLT_EXPR,
+    NOISE_KLT_LIMITS,
     OFFSET_KLT_RAW_KINDS,
     SLEW_KLT_KINDS,
     SLEW_KLT_LIMITS,
@@ -26,7 +30,7 @@ from common import (
     sha256_bytes,
     sha256_file,
 )
-from paths import cmrr_direct, klt_envelope
+from paths import cmrr_direct, klt_envelope, noise_post
 from rows import parse_capacitance, source_cl_statements
 
 KLT_AC_MEASUREMENTS = {
@@ -61,10 +65,12 @@ KLT_BENCH_ELEMENTS = {
 _KLT_CLOAD_RE = re.compile(r"^Cload\s+out\s+vss\s+(\S+)\s*$", re.IGNORECASE | re.MULTILINE)
 
 
-def _klt_corner_ids(env: dict, label: str, expected_ids: list, problems: list) -> dict:
+def _klt_corner_ids(env: dict, label: str, expected_ids: list, problems: list, *, info_ok: bool = False) -> dict:
     """{point_id: corner} for an envelope, refusing duplicates, missing or
     extra points, and any errored, inconclusive or diagnostic-bearing corner.
-    A corner whose status is `fail` (a limit miss) IS evidence."""
+    A corner whose status is `fail` (a limit miss) IS evidence. `info_ok`: a
+    corner's `info` diagnostics (klt's post-grading narration) do not make it
+    undecided; `error` and `warning` records still do."""
     out: dict = {}
     for corner in env.get("corners") or []:
         try:
@@ -75,10 +81,11 @@ def _klt_corner_ids(env: dict, label: str, expected_ids: list, problems: list) -
         if pid in out:
             problems.append(f"{label}: duplicate corner {pid}")
         out[pid] = corner
-        if corner.get("status") not in ("pass", "fail") or corner.get("diagnostics"):
+        blocking = klt_envelope.blocking_diagnostics(corner) if info_ok else (corner.get("diagnostics") or [])
+        if corner.get("status") not in ("pass", "fail") or blocking:
             problems.append(
                 f"{label}: point {pid} is not a decided corner "
-                f"(status {corner.get('status')!r}, {len(corner.get('diagnostics') or [])} diagnostic(s))"
+                f"(status {corner.get('status')!r}, {len(blocking)} diagnostic(s))"
             )
     for pid in expected_ids:
         if pid not in out:
@@ -128,22 +135,24 @@ def _load_pinned_klt_artifacts(
     return None if len(errors) > n_err else docs
 
 
-def _check_klt_envelope_shell(env, label: str, expected_ids: list, problems: list) -> dict | None:
+def _check_klt_envelope_shell(env, label: str, expected_ids: list, problems: list, *,
+                              info_ok: bool = False) -> dict | None:
     """Verify an envelope is a JSON object representing a clean, complete batch
     run over `expected_ids`, returning {point_id: corner} (or None when `env`
-    is not a dict)."""
+    is not a dict). `info_ok` is `_klt_corner_ids`'s: the aggregate diagnostics
+    count, which includes `info` records, is then not a refusal."""
     if not isinstance(env, dict):
         problems.append(f"{label}: not an object")
         return None
     for field in ("errored", "inconclusive"):
         if env.get(field) != 0:
             problems.append(f"{label}: {field} = {env.get(field)!r}")
-    if (env.get("diagnostic_counts") or {}).get("corners_with_diagnostics") != 0:
+    if not info_ok and (env.get("diagnostic_counts") or {}).get("corners_with_diagnostics") != 0:
         problems.append(f"{label}: corners carry diagnostics")
     remote = (env.get("environment") or {}).get("remote") or {}
     if not remote.get("job_id"):
         problems.append(f"{label}: no environment.remote.job_id (not a batch run)")
-    corners = _klt_corner_ids(env, label, expected_ids, problems)
+    corners = _klt_corner_ids(env, label, expected_ids, problems, info_ok=info_ok)
     count = env.get("corner_count")
     passed = env.get("passed")
     failed = env.get("failed")
@@ -217,7 +226,7 @@ def _check_klt_envelope_provenance(
     body_pin: dict,
     problems: list,
     *,
-    family: Literal["open-loop", "slew", "offset"],
+    family: Literal["open-loop", "slew", "offset", "noise"],
 ) -> None:
     """Verify simulator banners, PDK, model deck, DUT closure, and bench-body
     provenance on one batch `klt sim` envelope."""
@@ -260,7 +269,7 @@ def _check_klt_envelope_provenance(
         # Both offset benches include opamp_core.spice even when the selected copy is renamed.
         name = "opamp_core.spice" if family == "offset" else Path(snapshot_rel).name
         dut = [(path, digest) for path, digest in closure if Path(path).name == name]
-    if not dut or (family == "offset" and len(dut) != 1) or any(digest != snap_hash for _, digest in dut):
+    if not dut or (family in ("offset", "noise") and len(dut) != 1) or any(digest != snap_hash for _, digest in dut):
         problems.append(
             f"{label}: simulated DUT (closure entries {dut}) "
             f"is not the selected netlist snapshot {snapshot_rel} ({snap_hash})"
@@ -550,6 +559,109 @@ def _load_slew_klt_population(repo: Path, key: str, sk: dict, expected: list, sn
     return {
         "points": points, "version": version, "job": remote["job_id"],
         "envelope": sk["files"]["envelope"]["path"], "cload_f": float(cload),
+    }
+
+
+def _load_noise_klt_provenance(repo: Path, key: str, batch: dict, expected: list, snapshot_rel: str,
+                               md_text: str, errors: list) -> dict | None:
+    """Pin-check and strictly cross-check the batch `klt sim` evidence a
+    batch-derived `noise_raw` names (issue #502): the envelope, the request it
+    ran and the bench body the retained per-corner logs and spectra were taken
+    from. Returns {label, corners, version, job, envelope, request}, `corners`
+    mapping point_id to the envelope's own measurement values that
+    `_load_noise_population` binds each retained pair to; None when anything is
+    wrong. A corner that merely misses the ratified bound is a clean (failing)
+    corner, and klt's `info` records (`dc_homotopy_recovery`: a completed DC
+    stepping method, the path the harness logs show too) are narration. An
+    errored/inconclusive/missing/duplicate/outside corner, a `warning`
+    diagnostic, a missing or non-finite measurement, a band integrity check
+    away from its expected value or not passing, a stale DUT or bench hash, a
+    request that is not the documented band, measurements and bound, or an
+    inconsistent simulator version is an error naming the artifact, corner
+    and field."""
+    expected_ids = [pid for pid, _ in expected]
+    # The request is read with Decimal numbers, as the grid check
+    # (_check_direct_request_grid) and the limit comparison need them.
+    docs = _load_pinned_klt_artifacts(
+        repo, key, batch["files"], ("envelope", "bench_body"), ("bench_body",), "batch noise artifact", errors
+    )
+    requests = _load_pinned_klt_artifacts(
+        repo, key, batch["files"], ("request",), (), "batch noise artifact", errors, parse_float=Decimal
+    )
+    if docs is None or requests is None:
+        return None
+    env, req = docs["envelope"], requests["request"]
+    label = f"envelope {batch['files']['envelope']['path']}"
+    problems: list[str] = []
+    corners = _check_klt_envelope_shell(env, label, expected_ids, problems, info_ok=True)
+    if not isinstance(req, dict):
+        problems.append("noise request: not an object")
+    if corners is None or not isinstance(req, dict):
+        errors.extend(f"record {key}: noise klt evidence: {p}" for p in problems)
+        return None
+    e = env.get("environment") or {}
+    remote = e.get("remote") or {}
+    version = str(e.get("engine_version") or "")
+    if e.get("engine") != "ngspice" or not re.fullmatch(r"\d+", version):
+        problems.append(f"{label}: engine {e.get('engine')!r} {e.get('engine_version')!r} is not an identified ngspice")
+    stated = sorted(set(NGSPICE_RE.findall(md_text)))
+    if stated and stated != [version]:
+        problems.append(f"{label}: ran ngspice-{version} but the selected record's prose names {', '.join('ngspice-' + s for s in stated)}")
+    snap = repo / snapshot_rel
+    snap_hash = sha256_file(snap) if snap.is_file() else None
+    body_pin = batch["files"]["bench_body"]
+    _check_klt_envelope_provenance(
+        env, label, version, snapshot_rel, snap_hash, body_pin, problems,
+        family="noise",
+    )
+    _check_klt_pdk_and_deck(env, label, problems)
+    _klt_osdi_map(env, "noise envelope", problems)
+    analysis = req.get("analysis") or {}
+    if analysis.get("kind") != "noise" or analysis.get("args") != "v(out) Vinp dec 20 100 1meg":
+        problems.append("noise request: analysis is not `noise v(out) Vinp dec 20 100 1meg` (the band is part of the number)")
+    defs = _direct_measurements(req.get("measurements"), NOISE_KLT_EXPR, "noise request", problems)
+    for name, expr in NOISE_KLT_EXPR.items():
+        if name in defs and defs[name].get("expr") != expr:
+            problems.append(f"noise request: measurement {name} is {defs[name].get('expr')!r}, not {expr!r}")
+    for name, limits in NOISE_KLT_LIMITS.items():
+        if name in defs and defs[name].get("limits") != limits:
+            problems.append(f"noise request: measurement {name} limits are {defs[name].get('limits')!r}, not {limits!r} (the ratified bound and the band are never relaxed)")
+    _check_direct_request_grid(req, "noise", problems)
+    cload = _check_klt_bench_cload(docs["bench_body"], "bench body", md_text, problems)
+    wanted = (noise_post.KLT_INTEGRATED, *noise_post.KLT_SPOTS)
+    points: dict = {}
+    for pid in expected_ids:
+        corner = corners.get(pid)
+        if corner is None or corner.get("status") not in ("pass", "fail"):
+            continue
+        got = _klt_values(corner, NOISE_KLT_EXPR)
+        bad = [n for n in (*wanted, *NOISE_KLT_BAND)
+               if not isinstance(got.get(n), (int, float)) or isinstance(got.get(n), bool) or not math.isfinite(got[n])]
+        if bad:
+            problems.append(f"point {pid}: missing or non-finite measurement(s) {bad}")
+            continue
+        by_name = {m.get("name"): m for m in corner.get("measurements") or []}
+        band_bad = [f"{n} = {got[n]!r}" for n, want in NOISE_KLT_BAND.items()
+                    if abs(got[n] - want) > NOISE_KLT_BAND_REL * want]
+        band_bad += [f"{n} status {by_name.get(n, {}).get('status')!r}" for n in NOISE_KLT_BAND
+                     if by_name.get(n, {}).get("status") != "pass"]
+        if band_bad:
+            problems.append(f"point {pid}: {', '.join(band_bad)} (the band/spot grid is part of the number; expected {NOISE_KLT_BAND})")
+            continue
+        sup = corner.get("supply_v") or {}
+        vdd, vinp = sup.get("vdd"), sup.get("vinp")
+        if not all(isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) for x in (vdd, vinp)) or vdd <= 0 or abs(vinp - vdd / 2) > 1e-9:
+            problems.append(f"point {pid}: supplies {sup!r} do not put Vcm at VDD/2")
+            continue
+        points[pid] = {n: float(got[n]) for n in wanted}
+    if problems:
+        errors.extend(f"record {key}: noise klt evidence: {p}" for p in problems)
+        return None
+    assert cload is not None
+    return {
+        "label": label, "corners": points, "version": version, "job": remote["job_id"],
+        "envelope": batch["files"]["envelope"]["path"], "request": batch["files"]["request"]["path"],
+        "cload_f": float(cload),
     }
 
 

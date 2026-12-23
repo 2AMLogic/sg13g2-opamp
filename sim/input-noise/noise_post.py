@@ -12,9 +12,17 @@ Inputs per PVT point:
   * the ngspice log's `NOISE_INOISE_TOTAL <vrms>` line (ngspice's own
     integrated input noise).
 
-Serialization the producer applies (run_noise_sweep.sh):
+Serialization the producer applies (run_noise_sweep.sh, and the batch
+runner sim/input-noise/klt/run.sh from the artifacts a `klt sim` run brings
+home, issue #502):
   * vni_int_vrms           -- the log token, copied VERBATIM (no reformatting);
   * everything else here   -- `f"{x:.6g}"` (printf %.6g), "nan" for NaN.
+
+The two log shapes carry the same integrated figure:
+  * the harness deck echoes `NOISE_INOISE_TOTAL <vrms>` (parse_log_total);
+  * `klt sim` prints the request's `inoise_int_vrms` `expr` measurement as
+    `inoise_int_vrms = <vrms>` inside a `klt_expr_begin` / `klt_expr_end`
+    block (parse_klt_log_total).
 """
 import math
 import re
@@ -36,6 +44,21 @@ SPECTRUM_FIELDS = (
     "flicker_corner_hz", "flicker_frac_of_msq",
 )
 LOG_KEY = "NOISE_INOISE_TOTAL"
+# The `klt sim` request's measurements that a retained log and spectrum are
+# bound to (sim/input-noise/klt/noise.request.json): the integrated figure
+# (`noise2.inoise_total`, printed in the log as `<name> = <value>` between the
+# klt_expr_begin / klt_expr_end markers) and the five spot densities, each
+# named by the spectrum index it samples.
+KLT_INTEGRATED = "inoise_int_vrms"
+KLT_EXPR_BEGIN = "klt_expr_begin"
+KLT_EXPR_END = "klt_expr_end"
+KLT_SPOTS = {f"inoise_{name}_v_rthz": idx for (idx, _), name in zip(
+    SPOT_INDEX, ("100hz", "1khz", "10khz", "100khz", "1mhz"))}
+# The envelope reports a spot density as the log prints it (the request's
+# numdgt digits), the spectrum at the rawfile's 16 significant digits, so a
+# genuine pair agrees to within this relative bound; an edit that moves any
+# 6-digit cell is orders of magnitude larger.
+KLT_SPOT_REL = 1e-12
 
 _NUM = re.compile(r"[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?\Z")
 
@@ -65,19 +88,73 @@ def parse_log_total(text, name="log"):
     for lineno, line in enumerate(text.splitlines(), 1):
         if line.startswith(LOG_KEY + " "):
             hits.append((lineno, line.split()))
+    return _logged_total(hits, name, f"{LOG_KEY} line", LOG_KEY)
+
+
+def parse_klt_log_total(text, name="log"):
+    """(token, value) of the integrated figure in a `klt sim` ngspice log.
+
+    `klt sim` prints each `expr` measurement as `<name> = <value>` on the
+    line after `klt_expr_begin <name>`, closing it with `klt_expr_end`; the
+    integrated figure is the request's `inoise_int_vrms` (noise2.inoise_total
+    at the request's numdgt digits). The token is returned verbatim because
+    the batch record serializes it verbatim. Exactly one such value must
+    exist and it must be finite and > 0.
+    """
+    lines = text.splitlines()
+    hits = []
+    for index, line in enumerate(lines):
+        if line.split()[:2] != [KLT_EXPR_BEGIN, KLT_INTEGRATED]:
+            continue
+        fields = lines[index + 1].split() if index + 1 < len(lines) else []
+        if fields[:2] != [KLT_INTEGRATED, "="] or len(fields) != 3:
+            raise NoiseError(
+                f"{name}:{index + 2}: {KLT_INTEGRATED} block has no "
+                f"`{KLT_INTEGRATED} = <value>` line"
+            )
+        hits.append((index + 2, fields[1:]))
+    return _logged_total(hits, name, f"{KLT_INTEGRATED} value", KLT_INTEGRATED)
+
+
+def klt_disagreements(token, dens, got):
+    """Why a retained `klt sim` log/spectrum pair is not the envelope corner
+    it was taken from, [] when it is.
+
+    `got` is the envelope corner's own {measurement name: value}. The log's
+    integrated token is the number the envelope parsed, so equality with
+    `inoise_int_vrms` is exact; each spot density is compared to the spectrum
+    at its index within KLT_SPOT_REL. A log or spectrum edited after the run,
+    or filed under the wrong corner, is refused here.
+    """
+    problems = []
+    total = got.get(KLT_INTEGRATED)
+    if not isinstance(total, (int, float)) or isinstance(total, bool) or float(token) != total:
+        problems.append(f"{KLT_INTEGRATED}: the log token {token} is not the envelope's {total!r}")
+    for name, idx in KLT_SPOTS.items():
+        value = got.get(name)
+        if (
+            not isinstance(value, (int, float)) or isinstance(value, bool) or not math.isfinite(value)
+            or not abs(dens[idx] - value) <= KLT_SPOT_REL * abs(value)
+        ):
+            problems.append(f"{name}: the spectrum's point {idx} is {dens[idx]!r}, not the envelope's {value!r}")
+    return problems
+
+
+def _logged_total(hits, name, what, key):
+    """The one (token, value) a log's integrated figure must reduce to."""
     if not hits:
-        raise NoiseError(f"{name}: no {LOG_KEY} line")
+        raise NoiseError(f"{name}: no {what}")
     if len(hits) > 1:
         raise NoiseError(
-            f"{name}: {len(hits)} {LOG_KEY} lines (lines "
+            f"{name}: {len(hits)} {what}s (lines "
             f"{', '.join(str(n) for n, _ in hits)}); exactly one is required"
         )
     lineno, parts = hits[0]
     if len(parts) < 2:
-        raise NoiseError(f"{name}:{lineno}: {LOG_KEY} line has no value")
-    value = _number(parts[1], f"{name}:{lineno}: {LOG_KEY}")
+        raise NoiseError(f"{name}:{lineno}: {what} has no value")
+    value = _number(parts[1], f"{name}:{lineno}: {key}")
     if not value > 0:
-        raise NoiseError(f"{name}:{lineno}: {LOG_KEY} {parts[1]!r} is not positive")
+        raise NoiseError(f"{name}:{lineno}: {key} {parts[1]!r} is not positive")
     return parts[1], value
 
 

@@ -10,6 +10,9 @@ bsim4v5.out
 # sim/ harness: per-corner ngspice logs under corners/ are committed evidence
 # (append-only record trail), so they escape the *.log rule.
 !sim/*/corners/**/*.log
+# The ngspice logs a batch `klt sim` run brings home and run.sh retains under
+# klt/records/<id>/ (issue #502) are evidence the same way.
+!sim/*/klt/records/**/*.log
 sim/build/
 # staging dir for sim/tools/store_evidence.py (raw run outputs on their way to the
 # artifact store; bytes never go in git, only manifests/ does)

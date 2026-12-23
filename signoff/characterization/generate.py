@@ -157,6 +157,29 @@ NOISE_AUDIT_RULE = (
     "while the pinned raw artifacts disagree."
 )
 
+NOISE_KLT_AUDIT_RULE = (
+    "Batch noise evidence (issue #502): when `noise_raw` names `batch` -- the "
+    "envelope, the request it ran and the bench body -- the per-corner logs "
+    "and spectra are the ones that `klt sim` run brought home, and they are "
+    "bound to it before the audit above reads them: each log's integrated "
+    "token is the number the envelope reports for that corner (exact) and "
+    "each spot density is the envelope's within the rawfile's printed "
+    "precision (1e-12 relative), so a pair filed under the wrong corner or "
+    "edited after the run and re-pinned is refused. The envelope must be a "
+    "complete batch run over the 45 points (a corner missing, duplicated, "
+    "outside the grid, errored or inconclusive, or carrying an error or "
+    "warning diagnostic, is an error naming it; klt's info-severity records "
+    "such as dc_homotopy_recovery are narration and are admitted) that "
+    "simulated the selected DUT snapshot and the pinned bench body on an "
+    "identified ngspice admitted by the sim/pdk.json floor policy and "
+    "agreeing with the summary's prose, and the request must still declare "
+    "the documented band (`noise v(out) Vinp dec 20 100 1meg`), every "
+    "measurement expression and the ratified 108.9 uVrms bound (a limit is "
+    "never relaxed). The bench body's Cload must be a CL the record states. "
+    "The cells themselves are audited exactly as for the local harness "
+    "evidence: unchanged checks, unchanged tolerances."
+)
+
 SLEW_AUDIT_RULE = (
     "Slew-rate raw-evidence audit (issue #227): a record that selects raw "
     "transient evidence (`slew_raw`, one sha256-pinned `wrdata` v(out) "
@@ -606,6 +629,8 @@ def build_content(repo: Path, selection_path: Path) -> dict:
     }
     if any("offset_klt_raw" in rec for rec in selection["records"].values()):
         content["offset_klt_audit_rule"] = OFFSET_KLT_AUDIT_RULE
+    if any((rec.get("noise_raw") or {}).get("batch") is not None for rec in selection["records"].values()):
+        content["noise_klt_audit_rule"] = NOISE_KLT_AUDIT_RULE
     return content
 
 

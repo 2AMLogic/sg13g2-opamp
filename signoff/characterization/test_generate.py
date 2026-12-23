@@ -51,6 +51,9 @@ import swing_post  # noqa: E402
 sys.path.insert(0, str(HERE.parent.parent / "sim" / "input-offset" / "klt"))
 import offset_post  # noqa: E402
 
+sys.path.insert(0, str(HERE.parent.parent / "sim" / "input-noise"))
+import noise_post  # noqa: E402
+
 REPO = HERE.parent.parent
 SELECTION = REPO / generate.SELECTION_REL
 
@@ -98,6 +101,38 @@ OFFSET_BATCH_FILES = {
     "cl_body": "sim/input-offset/klt/tb_offset_cl.body.spice",
 }
 
+# Issue #502: the committed batch input-noise run on the Spot fleet (ngspice-47,
+# runner klt 0.10.0) -- the record klt/records/<id>.record.json wrote beside
+# the per-corner logs and spectra it pins -- selected in place of the harness
+# CSV by NoiseBatchAudit's fixtures.
+NOISE_BATCH_RID = "20261223-213419-134b173c"
+NOISE_BATCH_KLT = f"sim/input-noise/klt/records/{NOISE_BATCH_RID}"
+NOISE_BATCH_FILES = {
+    "record": f"{NOISE_BATCH_KLT}.record.json",
+    "csv": f"sim/input-noise/records/{NOISE_BATCH_RID}.csv",
+    "md": f"sim/input-noise/records/{NOISE_BATCH_RID}.md",
+    "netlist_snapshot": f"sim/input-noise/netlist-snapshots/{NOISE_BATCH_RID}/opamp_core.spice",
+    "envelope": f"{NOISE_BATCH_KLT}.sim.json",
+    "request": "sim/input-noise/klt/noise.request.json",
+    "bench_body": "sim/input-noise/klt/tb_noise.body.spice",
+}
+NOISE_HARNESS_CSV = "sim/input-noise/records/20260918-203850-90844d2.csv"
+# The batch record's cells that differ from the harness record's in the sixth
+# significant digit (fleet ngspice-47 vs the macOS harness run), every one
+# within the harness CSV's own printing resolution: the five crosscheck ratios
+# because the harness derived them from a six-digit logged total, the two spot
+# densities because they straddle a rounding boundary. Every other cell of the
+# 45 x 11 is identical at six significant digits.
+NOISE_BATCH_SIXTH_DIGIT_FLIPS = {
+    ("mos_tt_-40C_1.08V", "vni_int_crosscheck_ratio"),
+    ("mos_ss_125C_1.20V", "vni_int_crosscheck_ratio"),
+    ("mos_ff_125C_1.08V", "vni_int_crosscheck_ratio"),
+    ("mos_ff_125C_1.20V", "vni_int_crosscheck_ratio"),
+    ("mos_sf_125C_1.32V", "vni_10khz_v_rthz"),
+    ("mos_fs_27C_1.08V", "vni_100khz_v_rthz"),
+    ("mos_fs_125C_1.20V", "vni_int_crosscheck_ratio"),
+}
+
 # One row per raw-population audit a control can detach, carrying the four
 # facts the detach needs: (flag suffix, record whose rewritten CSV fires the
 # detach and whose population hangs off it, population key, definition check
@@ -139,6 +174,8 @@ class Fixture:
                 if two_level in rec:
                     for entry in rec[two_level]["files"].values():
                         files.update(pin["path"] for pin in entry.values())
+            if (rec.get("noise_raw") or {}).get("batch"):
+                files.update(pin["path"] for pin in rec["noise_raw"]["batch"]["files"].values())
             if "klt_raw" in rec:
                 files.update(pin["path"] for pin in rec["klt_raw"]["files"].values())
             if "cmrr_psrr_klt" in rec:
@@ -304,6 +341,29 @@ class Fixture:
             inv.read_text(encoding="utf-8").replace(
                 "sim/input-offset/records/20260918-203858-90844d2.csv", OFFSET_BATCH_FILES["csv"]),
             encoding="utf-8")
+
+    def select_noise_batch_record(self) -> None:
+        """Swap the selected `input-noise` record from the harness CSV to the
+        committed batch record (issue #502): copy in what its selection entry
+        (`klt/records/<id>.record.json`) names -- the CSV/MD and DUT snapshot,
+        the envelope, request and bench body, and every per-corner log and
+        spectrum it pins, each already carrying its real sha256 -- and repoint
+        the item 9 inventory line at the new CSV (a real flip edits the same
+        two files; nothing else moves)."""
+        entry = json.loads((REPO / NOISE_BATCH_FILES["record"]).read_text(encoding="utf-8"))["record"]
+        noise = entry["noise_raw"]
+        rels = [entry[k] for k in ("csv", "md", "netlist_snapshot")]
+        rels += [pin["path"] for pin in noise["batch"]["files"].values()]
+        rels += [pin["path"] for pins in noise["files"].values() for pin in pins.values()]
+        for rel in rels:
+            dst = self.root / rel
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(REPO / rel, dst)
+        self.selection["records"]["input-noise"] = entry
+        self.save_selection()
+        inv = self.root / "signoff" / "evidence" / "testbenches.txt"
+        inv.write_text(
+            inv.read_text(encoding="utf-8").replace(NOISE_HARNESS_CSV, entry["csv"]), encoding="utf-8")
 
     def heal_precision_rows(self) -> None:
         """Set the four literal-FAIL binding points exactly AT their bound.
@@ -2837,6 +2897,307 @@ class NoiseRawAudit(PointRawPinControlMixin, RawAuditCase):
         runner = (REPO / "sim" / "input-noise" / "run_noise_sweep.sh").read_text(encoding="utf-8")
         self.assertIn("noise_post.py", runner)
         self.assertNotIn("PYEOF", runner.split("noise_post.py")[1].split("done")[0])
+
+
+class NoiseBatchAudit(RawAuditCase):
+    """Issue #502: the input-noise summary audited against batch-derived
+    `noise_raw` evidence -- the per-corner ngspice logs and spectra a `klt sim`
+    run brings home, each bound to the envelope, request and bench body the
+    population names, then audited by the unchanged `noise_raw_audit`. The
+    committed selection still pins the local harness evidence (NoiseRawAudit is
+    its regression control); these tests select the committed batch record in a
+    fixture copy."""
+
+    SUPPORTS_IN_PLACE = False  # Batch setup replaces the selected input-noise record.
+    RECORD = "input-noise"
+    POINT = "mos_tt_27C_1.20V"
+    KEEP_AUDIT = "keep_noise_audit"
+    RAW_KEY = "noise_raw"
+    DEFINITION_CHECK = "noise_raw_audit"
+    CELLS = ("vni_int_vrms", *noise_post.SPECTRUM_FIELDS)
+
+    def setUp(self) -> None:
+        super().setUp()
+        if self.fx is not None:
+            self.fx.select_noise_batch_record()
+
+    # --- helpers over the flat `noise_raw.batch` artifacts ----------------------
+
+    def batch(self) -> dict:
+        return self.raw()["batch"]
+
+    def batch_path(self, kind: str) -> Path:
+        return self.fx.root / self.batch()["files"][kind]["path"]
+
+    def edit_batch(self, kind: str, transform, repin: bool = True) -> None:
+        path = self.batch_path(kind)
+        path.write_text(transform(path.read_text(encoding="utf-8")), encoding="utf-8")
+        if repin:
+            self.batch()["files"][kind]["sha256"] = generate.sha256_file(path)
+            self.fx.save_selection()
+
+    def edit_batch_json(self, kind: str, mutate, repin: bool = True) -> None:
+        def transform(text):
+            doc = json.loads(text)
+            mutate(doc)
+            return json.dumps(doc)
+
+        self.edit_batch(kind, transform, repin)
+
+    @contextlib.contextmanager
+    def restore_batch(self, *kinds: str):
+        """Snapshot the named flat batch artifacts and their selection pins, and
+        restore them on exit so a subTest needs no fresh Fixture."""
+        files = self.batch()["files"]
+        snapshot = [(files[k], self.fx.root / files[k]["path"]) for k in kinds]
+        saved = [(pin, path, path.read_bytes(), pin["sha256"]) for pin, path in snapshot]
+        try:
+            yield
+        finally:
+            for pin, path, original, sha in saved:
+                path.write_bytes(original)
+                pin["sha256"] = sha
+            self.fx.save_selection()
+
+    def batch_rows(self) -> dict:
+        return {row["point_id"]: row for row in common.read_csv_rows(self.fx.csv_path(self.RECORD))[1]}
+
+    def harness_rows(self) -> dict:
+        return {row["point_id"]: row for row in common.read_csv_rows(REPO / NOISE_HARNESS_CSV)[1]}
+
+    # --- same-DUT control: the batch record against the harness record ----------
+
+    def test_batch_evidence_verifies_all_45_points_and_reproduces_the_harness_cells(self):
+        content = self.fx.build()
+        self.assertEqual(self.errors(content), [])
+        src = content["sources"][self.RECORD]
+        noise = src["noise_raw"]
+        self.assertEqual((noise["status"], noise["points"]), ("verified", 45))
+        self.assertEqual((noise["batch"]["status"], noise["batch"]["job"]), ("verified", "klt-sim-4cebf120d3e5"))
+        self.assertEqual(noise["batch"]["envelope"], NOISE_BATCH_FILES["envelope"])
+        self.assertEqual((src["valid_points"], src["ngspice"]), (45, "ngspice-47"))
+        self.assertIn("Batch noise evidence (issue #502)", content["noise_klt_audit_rule"])
+        # The graded figure reproduces the harness record exactly at its six
+        # significant digits at every point; every derived cell is within the
+        # bench's own cross-host tolerance, and identical at six digits except
+        # for the documented last-digit boundary cases.
+        rel = self.noise_compare().TOLERANCES["inoise_int_vrms"]["rel"]
+        batch, flips = self.batch_rows(), set()
+        for pid, harness in self.harness_rows().items():
+            for field in self.CELLS:
+                got, want = float(batch[pid][field]), float(harness[field])
+                self.assertLessEqual(abs(got - want), rel * abs(want), (pid, field))
+                if noise_post.serialize(got) != noise_post.serialize(want):
+                    flips.add((pid, field))
+        self.assertEqual(flips, NOISE_BATCH_SIXTH_DIGIT_FLIPS)
+        self.assertFalse(any(field == "vni_int_vrms" for _, field in flips))
+        row = rows_by_id(content)["input_noise"]
+        self.assertEqual((row["verdict"], row["measured_worst"]["point"]), ("FAIL", "mos_fs_125C_1.08V"))
+        worst = batch["mos_fs_125C_1.08V"]["vni_int_vrms"]
+        self.assertEqual(Decimal(row["measured_worst"]["value"]), Decimal(worst) * Decimal(10) ** 6)
+        harness_worst = max(self.harness_rows().values(), key=lambda r: float(r["vni_int_vrms"]))
+        self.assertEqual((noise_post.serialize(float(harness_worst["vni_int_vrms"])), harness_worst["point_id"]),
+                         (noise_post.serialize(float(worst)), "mos_fs_125C_1.08V"))
+        self.assertTrue(row["load"].startswith("CL = 2 pF"), row["load"])
+        self.assertIn("verified", row["load"])
+
+    def noise_compare(self):
+        import paths
+
+        return paths._bench_module("noise_compare", "sim/input-noise/klt/compare.py")
+
+    def test_info_diagnostics_are_admitted_narration_and_warnings_are_not(self):
+        envelope = json.loads(self.batch_path("envelope").read_text(encoding="utf-8"))
+        self.assertTrue(all(d["severity"] == "info" for c in envelope["corners"] for d in c["diagnostics"]))
+        self.assertGreater(sum(1 for c in envelope["corners"] if c["diagnostics"]), 0)
+        self.assertEqual(self.errors(self.fx.build()), [])
+        with self.restore_batch("envelope"):
+            self.edit_batch_json("envelope", lambda d: self.corner(d)["diagnostics"].append(
+                {"severity": "warning", "code": "inconclusive", "message": "graded inconclusive"}))
+            self.assert_error(f"point {self.POINT} is not a decided corner", "1 diagnostic(s)")
+
+    # --- negative controls -------------------------------------------------------
+
+    def test_altered_total_is_rejected_naming_the_point_and_log(self):
+        self.fx.set_cell(self.RECORD, self.POINT, "vni_int_vrms", "7.5E-05")  # repinned csv
+        errors = self.definition_error()
+        message = next(e for e in errors if "[integrated-log]" in e)
+        self.assertIn(self.entry("log")["path"], message)
+        self.assertFalse(any("[spectrum]" in e for e in errors), errors)
+
+    def test_interior_spectral_point_change_is_detected_by_the_derived_cells(self):
+        def bump(lines):
+            parts = lines[30].split()
+            parts[1] = "%.16e" % (float(parts[1]) * 1.01)
+            return lines[:30] + [" ".join(parts)] + lines[31:]
+
+        self.edit_raw("spectrum", bump)  # repinned: a deliberate re-selection
+        errors = self.definition_error()
+        spectrum = [e for e in errors if "[spectrum]" in e]
+        self.assertTrue(spectrum, errors)
+        self.assertTrue(all(self.entry("spectrum")["path"] in e for e in spectrum), spectrum)
+        fields = {e.split("[spectrum] ")[1].split(" ")[0] for e in spectrum}
+        self.assertTrue(fields, errors)
+        self.assertLessEqual(fields, {"vni_int_crosscheck_ratio", "flicker_coeff_v2", "thermal_floor_v_rthz",
+                                      "flicker_corner_hz", "flicker_frac_of_msq"}, fields)
+        self.assertFalse(any("[integrated-log]" in e for e in errors), errors)
+
+    def test_removed_frequency_is_detected_by_the_grid_check(self):
+        self.edit_raw("spectrum", lambda lines: lines[:-1])
+        self.assert_error(f"point {self.POINT}: invalid noise spectrum", "expected 81 swept points, got 80",
+                          self.entry("spectrum")["path"])
+
+    def test_stale_dut_pin_is_rejected_naming_the_envelope(self):
+        with self.restore_batch("envelope"):
+            self.edit_batch_json("envelope", lambda d: d["environment"]["netlist_closure"][-1].update(sha256="0" * 64))
+            self.assert_error("is not the selected netlist snapshot", NOISE_BATCH_FILES["envelope"])
+
+        def add_stale_copy(doc):
+            closure = doc["environment"]["netlist_closure"]
+            closure.append(dict(closure[-1], path="copy/opamp_core.spice", sha256="0" * 64))
+
+        with self.restore_batch("envelope"):
+            self.edit_batch_json("envelope", add_stale_copy)
+            self.assert_error("is not the selected netlist snapshot", "copy/opamp_core.spice")
+
+    def test_retained_log_edited_and_repinned_is_not_the_envelope_corner(self):
+        token = self.cell("vni_int_vrms")
+        self.edit_raw("log", lambda lines: [l.replace(token, "9.999999999999e-05") if l.startswith("inoise_int_vrms =") else l
+                                           for l in lines])
+        self.assert_error(f"point {self.POINT}: the pinned log", "are not the ones",
+                          "inoise_int_vrms: the log token 9.999999999999e-05", self.entry("log")["path"])
+
+    def test_retained_spectrum_spot_edited_and_repinned_is_not_the_envelope_corner(self):
+        def bump(lines):
+            parts = lines[20].split()
+            parts[1] = "%.16e" % (float(parts[1]) * 1.01)
+            return lines[:20] + [" ".join(parts)] + lines[21:]
+
+        self.edit_raw("spectrum", bump)
+        self.assert_error(f"point {self.POINT}: the pinned log", "inoise_1khz_v_rthz: the spectrum's point 20 is",
+                          self.entry("spectrum")["path"])
+
+    def test_retained_pair_filed_under_another_point_is_refused(self):
+        files = self.raw()["files"]
+        other = "mos_fs_125C_1.08V"
+        files[self.POINT]["log"], files[other]["log"] = files[other]["log"], files[self.POINT]["log"]
+        self.fx.save_selection()
+        self.assert_error("belongs to another point")
+
+    def test_tampered_file_without_repin_fails_its_pin(self):
+        log = self.fx.root / self.entry("log")["path"]
+        log.write_text(log.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+        self.assert_error(f"point {self.POINT}: {self.entry('log')['path']} does not match its selection pin")
+        envelope = self.batch_path("envelope")
+        envelope.write_text(envelope.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+        self.assert_error(f"{NOISE_BATCH_FILES['envelope']} does not match its selection pin")
+
+    def test_request_must_keep_the_band_the_measurements_and_the_bound(self):
+        def measurement(doc, name):
+            return next(m for m in doc["measurements"] if m["name"] == name)
+
+        cases = (
+            (lambda d: d["analysis"].update(args="v(out) Vinp dec 20 100 10meg"),
+             "noise request: analysis is not `noise v(out) Vinp dec 20 100 1meg`"),
+            (lambda d: measurement(d, "inoise_1khz_v_rthz").update(expr="noise1.inoise_spectrum[19]"),
+             "noise request: measurement inoise_1khz_v_rthz is 'noise1.inoise_spectrum[19]'"),
+            (lambda d: measurement(d, "inoise_int_vrms").update(limits={"max": 0.000109}),
+             "noise request: measurement inoise_int_vrms limits are"),
+            (lambda d: measurement(d, "band_points").update(limits={"min": 80, "max": 82}),
+             "noise request: measurement band_points limits are"),
+            (lambda d: d["measurements"].append({"name": "extra", "expr": "1"}),
+             "noise request: unexpected or duplicate measurement"),
+            (lambda d: d["corners"]["temperature_c"].pop(),
+             "noise request: temperature_c axis does not cover"),
+            (lambda d: d["corners"]["supply_v"].update(vinp=[0.5, 0.6, 0.7]),
+             "noise request: supply_v axis must pair"),
+        )
+        for mutate, fragment in cases:
+            with self.subTest(fragment=fragment), self.restore_batch("request"):
+                self.edit_batch_json("request", mutate)
+                self.assert_error("noise klt evidence: noise request:", fragment)
+
+    def test_missing_duplicate_and_undecided_corners_are_refused(self):
+        with self.restore_batch("envelope"):
+            self.edit_batch_json("envelope", lambda d: d["corners"].remove(self.corner(d)))
+            self.assert_error(f"no corner for point {self.POINT}")
+        with self.restore_batch("envelope"):
+            self.edit_batch_json("envelope", lambda d: d["corners"].append(self.corner(d)))
+            self.assert_error(f"duplicate corner {self.POINT}")
+        with self.restore_batch("envelope"):
+            self.edit_batch_json("envelope", lambda d: self.corner(d).update(status="inconclusive"))
+            self.assert_error(f"point {self.POINT} is not a decided corner", "status 'inconclusive'")
+
+    def test_band_integrity_measurement_away_from_its_value_is_refused(self):
+        self.edit_batch_json("envelope", lambda d: self.meas(d, "band_f_first_hz").update(value=50.0))
+        self.assert_error(f"point {self.POINT}: band_f_first_hz = 50.0")
+
+    def test_contradictory_simulator_version_is_refused(self):
+        def mutate(doc):
+            remote = doc["environment"]["remote"]
+            remote.setdefault("worker_environment", {}).setdefault("simulator", {})["version_banner"] = "ngspice-45 : x"
+
+        with self.restore_batch("envelope"):
+            self.edit_batch_json("envelope", mutate)
+            self.assert_error("contradictory simulator version")
+
+    def test_envelope_below_the_floor_is_rejected_by_the_shared_policy(self):
+        def as_45(doc):
+            environment = doc["environment"]
+            environment["engine_version"] = "45"
+            for block in (environment.get("engine_build") or {},
+                          ((environment.get("remote") or {}).get("worker_environment") or {}).get("simulator") or {}):
+                if block.get("version_banner"):
+                    block["version_banner"] = re.sub(r"ngspice-\d+", "ngspice-45", block["version_banner"])
+
+        with self.restore_batch("envelope"):
+            self.edit_batch_json("envelope", as_45)
+            self.assert_error("ran on ngspice-45", "floor ngspice-46")
+
+    def test_summary_prose_conflicting_with_the_envelope_is_refused(self):
+        md = self.fx.root / self.fx.selection["records"][self.RECORD]["md"]
+        md.write_text(md.read_text(encoding="utf-8") + "\nSimulator: ngspice-46\n", encoding="utf-8")
+        self.fx.selection["records"][self.RECORD]["md_sha256"] = generate.sha256_file(md)
+        self.fx.save_selection()
+        self.assert_error("names ngspice-46", "ran ngspice-47")
+
+    def test_batch_pin_needs_exactly_its_three_artifacts(self):
+        original = json.loads(json.dumps(self.raw()["batch"]))
+        for mutate, fragment in (
+            (lambda b: b["files"].pop("request"), "`noise_raw.batch`.files must have exactly"),
+            (lambda b: b.update(extra="x"), "`noise_raw.batch` must be an object with exactly `files`"),
+            (lambda b: b["files"]["envelope"].pop("sha256"), "needs string `path` and `sha256`"),
+        ):
+            with self.subTest(fragment=fragment):
+                batch = json.loads(json.dumps(original))
+                mutate(batch)
+                self.raw()["batch"] = batch
+                self.fx.save_selection()
+                with self.assertRaisesRegex(generate.SelectionError, re.escape(fragment)):
+                    self.fx.build()
+        self.raw()["batch"] = original
+        self.fx.save_selection()
+        self.assertEqual(self.errors(self.fx.build()), [])
+
+    @no_fixture
+    def test_unselected_report_keeps_the_harness_evidence_and_no_batch_rule(self):
+        content = generate.build_content(REPO, SELECTION)
+        noise = content["sources"]["input-noise"]["noise_raw"]
+        self.assertEqual((noise["status"], noise["points"], "batch" in noise), ("verified", 45, False))
+        self.assertNotIn("noise_klt_audit_rule", content)
+        self.assertEqual(content["errors"], [])
+
+    @no_fixture
+    def test_shared_definitions_match_the_request_and_the_bench_comparator(self):
+        request = json.loads((REPO / NOISE_BATCH_FILES["request"]).read_text(encoding="utf-8"), parse_float=Decimal)
+        defs = {m["name"]: m for m in request["measurements"]}
+        self.assertEqual(set(defs), set(common.NOISE_KLT_EXPR))
+        self.assertEqual({n: defs[n]["expr"] for n in common.NOISE_KLT_EXPR}, common.NOISE_KLT_EXPR)
+        for name, limits in common.NOISE_KLT_LIMITS.items():
+            self.assertEqual(defs[name]["limits"], limits, name)
+        compare = self.noise_compare()
+        self.assertEqual(common.NOISE_KLT_BAND, compare.BAND_EXPECTED)
+        self.assertEqual(common.NOISE_KLT_BAND_REL, compare.BAND_REL_TOL)
 
 
 class KltRawAudit(KltEnvelopeAuditControlMixin, RawAuditCase):

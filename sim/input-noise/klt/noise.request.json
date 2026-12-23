@@ -14,7 +14,8 @@
     "options.timeout_s = 300 s per corner: the harness noise deck (op + two noise sweeps + ac) is seconds per point; this deck runs one 81-point noise sweep.",
     "Solver tolerance: ngspice default, no .options reltol/abstol/vntol (DR-0005).",
     "ngspice_init raises the printed digits only (measureprec for .meas, numdgt for expr); it changes no solver setting.",
-    "keep_artifacts is false so the committed envelope carries no host-absolute artifact paths."
+    "waveforms and keep_artifacts are true so that every corner's ngspice log (artifacts.log) and 81-point noise spectrum (artifacts.waveform_spectrum, klayout-tools#7866) come home from the batch backend; run.sh stages them, through evidence.py, as the noise_raw spectrum-audit evidence signoff/characterization reads (issue #502). The envelope therefore carries the run's host-absolute artifact paths: they name the run's private scratch, removed when the run ends. The retained evidence is klt/records/<id>/ with its pins in klt/records/<id>.record.json.",
+    "A runner image that predates the spectrum export accepts this request and writes no spectrum (artifacts.waveform_spectrum null or absent); run.sh then stages nothing and exits 4."
   ],
   "netlist": "tb_noise.body.spice",
   "netlist_source": "schematic",
@@ -209,7 +210,8 @@
   ],
   "options": {
     "timeout_s": 300,
-    "keep_artifacts": false,
+    "waveforms": true,
+    "keep_artifacts": true,
     "osdi_preload": [
       "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
       "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
