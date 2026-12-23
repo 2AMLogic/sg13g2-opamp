@@ -11,6 +11,8 @@
 
 ### 2026-12-23
 
+- **PR #708**: feat: retain batch noise spectra as signoff audit evidence
+- **Issue #502** (closed): Reproduce the input-noise spectrum audit from a batch run
 - **PR #700**: Bump Repo Skills 0.29.20 -> 0.29.29
 
 ### 2026-12-22
