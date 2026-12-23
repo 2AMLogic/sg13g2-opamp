@@ -11,6 +11,8 @@
 
 ### 2026-12-23
 
+- **PR #712**: fix: admit klt info diagnostics as narration in every batch audit
+- **Issue #709** (closed): Decide whether klt info-severity diagnostics are narration for every batch population, not just input-noise
 - **PR #708**: feat: retain batch noise spectra as signoff audit evidence
 - **Issue #502** (closed): Reproduce the input-noise spectrum audit from a batch run
 - **PR #700**: Bump Repo Skills 0.29.20 -> 0.29.29
