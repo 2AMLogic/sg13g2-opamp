@@ -37,6 +37,7 @@ sys.path.insert(0, str(HERE))
 import common  # noqa: E402
 import defchecks  # noqa: E402
 import generate  # noqa: E402
+import records  # noqa: E402
 from rows import parse_bound_clause  # noqa: E402
 
 sys.path.insert(0, str(HERE.parent.parent / "sim" / "cmrr-mismatch"))
@@ -117,6 +118,9 @@ NOISE_BATCH_FILES = {
     "bench_body": "sim/input-noise/klt/tb_noise.body.spice",
 }
 NOISE_HARNESS_CSV = "sim/input-noise/records/20260918-203850-90844d2.csv"
+# Issue #497: the selected same-DUT record a batch input-noise record joins its
+# operating-point gate from (`noise_raw.batch.op_join`).
+NOISE_OP_SOURCE = "slew-rate"
 # The batch record's cells that differ from the harness record's in the sixth
 # significant digit (fleet ngspice-47 vs the macOS harness run), every one
 # within the harness CSV's own printing resolution: the five crosscheck ratios
@@ -359,6 +363,11 @@ class Fixture:
             dst = self.root / rel
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(REPO / rel, dst)
+        # Issue #497: the committed entry predates the operating-point join; a
+        # batch noise record is never graded without one. The harness slew
+        # record is the committed same-DUT source (closed-loop follower at DC,
+        # vout/vd1/vd2/vtail per point, audited by slew_raw_audit).
+        entry["noise_raw"]["batch"]["op_join"] = NOISE_OP_SOURCE
         self.selection["records"]["input-noise"] = entry
         self.save_selection()
         inv = self.root / "signoff" / "evidence" / "testbenches.txt"
@@ -3161,12 +3170,15 @@ class NoiseBatchAudit(RawAuditCase):
         self.fx.save_selection()
         self.assert_error("names ngspice-46", "ran ngspice-47")
 
-    def test_batch_pin_needs_exactly_its_three_artifacts(self):
+    def test_batch_pin_needs_exactly_its_artifacts_and_its_operating_point_source(self):
         original = json.loads(json.dumps(self.raw()["batch"]))
         for mutate, fragment in (
             (lambda b: b["files"].pop("request"), "`noise_raw.batch`.files must have exactly"),
-            (lambda b: b.update(extra="x"), "`noise_raw.batch` must be an object with exactly `files`"),
+            (lambda b: b.update(extra="x"), "`noise_raw.batch` must be an object with exactly `files` and `op_join`"),
             (lambda b: b["files"]["envelope"].pop("sha256"), "needs string `path` and `sha256`"),
+            (lambda b: b.pop("op_join"), "`noise_raw.batch` must be an object with exactly `files` and `op_join`"),
+            (lambda b: b.update(op_join=self.RECORD), "`noise_raw.batch`.op_join must name another selected record"),
+            (lambda b: b.update(op_join="unselected-record"), "`noise_raw.batch`.op_join must name another selected record"),
         ):
             with self.subTest(fragment=fragment):
                 batch = json.loads(json.dumps(original))
@@ -3178,6 +3190,95 @@ class NoiseBatchAudit(RawAuditCase):
         self.raw()["batch"] = original
         self.fx.save_selection()
         self.assertEqual(self.errors(self.fx.build()), [])
+
+    # --- the operating-point source (issue #497) -------------------------------
+
+    def op_source_rows(self) -> dict:
+        path = self.fx.root / self.fx.selection["records"][NOISE_OP_SOURCE]["csv"]
+        return {r["point_id"]: r for r in common.read_csv_rows(path)[1]}
+
+    def edit_op_source(self, point_id: str, column: str, value: str, repin: bool = True) -> None:
+        self.fx.set_cell(NOISE_OP_SOURCE, point_id, column, value, repin=repin)
+
+    def test_operating_point_gate_is_reproduced_from_the_source_and_stated_with_its_guards(self):
+        content = self.fx.build()
+        self.assertEqual(self.errors(content), [])
+        op = content["sources"][self.RECORD]["noise_raw"]["batch"]["op_join"]
+        self.assertEqual((op["record"], op["status"]), (NOISE_OP_SOURCE, "verified"))
+        self.assertEqual(op["csv"], self.fx.selection["records"][NOISE_OP_SOURCE]["csv"])
+        self.assertIn("reproduced", op["guards"]["op_pass"])
+        self.assertIn("sim/tools/op_sanity.py", op["guards"]["op_pass"])
+        self.assertIn("not reproduced", op["guards"]["clgain"])
+        self.assertIn("closed-loop-gain guard", op["guards"]["clgain"])
+        md = generate.render_markdown(generate.make_report(content, None, self.fx.root))
+        self.assertIn(f"operating point from `{NOISE_OP_SOURCE}` (verified)", md)
+        self.assertIn(f"operating-point source `{NOISE_OP_SOURCE}`", md)
+        self.assertIn("Closed-loop-gain guard not reproduced", md)
+        self.assertIn("Operating-point source", content["noise_klt_audit_rule"])
+
+    def test_every_source_point_passes_the_harness_gate(self):
+        """The committed control: the slew record's node voltages pass the
+        harness's op_sanity rule at all 45 points, exactly as the harness
+        noise record's own op_pass column says they do."""
+        rows = self.op_source_rows()
+        harness = self.harness_rows()
+        for pid, row in rows.items():
+            gate = defchecks._noise_op_problem(row, {"source": NOISE_OP_SOURCE, "csv": "x", **{
+                c: float(row[c]) for c in common.NOISE_OP_CELLS}})
+            self.assertIsNone(gate, (pid, gate))
+            self.assertEqual(harness[pid]["op_pass"], "1", pid)
+
+    def test_operating_point_source_of_another_dut_is_refused(self):
+        rec = self.fx.selection["records"][NOISE_OP_SOURCE]
+        snap = self.fx.root / rec["netlist_snapshot"]
+        moved = snap.read_text(encoding="utf-8") + "\nRdummy vdd vss 1e9\n"
+        snap.write_text(moved, encoding="utf-8")
+        rec["historical"] = {"netlist_normalized_sha256": generate.normalized_netlist_hash(snap),
+                             "superseded_by": DR_0015}
+        self.fx.save_selection()
+        errors = self.assert_error(
+            f"operating-point source {NOISE_OP_SOURCE!r} simulated a different DUT", "never joined silently",
+        )
+        self.assertTrue(any(f"noise_raw.batch.op_join names record {NOISE_OP_SOURCE!r}" in e for e in errors), errors)
+
+    def test_operating_point_source_row_missing_for_a_point_is_an_error_naming_it(self):
+        path = self.fx.root / self.fx.selection["records"][NOISE_OP_SOURCE]["csv"]
+        lines = path.read_text(encoding="utf-8").splitlines()
+        path.write_text("\n".join(l for l in lines if not l.startswith(self.POINT + ",")) + "\n", encoding="utf-8")
+        self.fx.selection["records"][NOISE_OP_SOURCE]["csv_sha256"] = generate.sha256_file(path)
+        self.fx.save_selection()
+        self.assert_error(f"record {self.RECORD}: point {self.POINT}: operating-point source {NOISE_OP_SOURCE!r}",
+                          "has no row for this point")
+
+    def test_operating_point_source_failing_the_gate_is_an_error_naming_the_point(self):
+        for column, value, fragment in (
+            ("vout_dc_v", "1.1", "|Vout - VDD/2| is 0.4167 VDD, beyond 0.15"),
+            ("vtail_dc_v", "0.01", "vtail_dc_v within 0.02 VDD of a rail"),
+        ):
+            with self.subTest(column=column, value=value), self.fx.restore_csv(NOISE_OP_SOURCE):
+                self.edit_op_source(self.POINT, column, value)
+                errors = self.definition_error()
+                self.assertTrue(any("[operating-point]" in e and f"operating-point source {NOISE_OP_SOURCE}" in e
+                                    and fragment in e for e in errors), errors)
+                self.assertFalse(any("[integrated-log]" in e or "[spectrum]" in e for e in errors), errors)
+
+    def test_operating_point_source_non_finite_cell_is_an_error_naming_the_point_and_column(self):
+        for value in ("", "nan"):
+            with self.subTest(value=value), self.fx.restore_csv(NOISE_OP_SOURCE):
+                self.edit_op_source(self.POINT, "vd2_dc_v", value)
+                self.assert_error(f"record {self.RECORD}: point {self.POINT}: operating-point source {NOISE_OP_SOURCE!r}",
+                                  f"vd2_dc_v: {'empty cell' if not value else 'non-finite value'}")
+
+    def test_operating_point_source_without_a_snapshot_is_refused(self):
+        rec = self.fx.selection["records"][NOISE_OP_SOURCE]
+        snap = self.fx.root / rec["netlist_snapshot"]
+        snap.unlink()
+        self.assert_error(f"operating-point source {NOISE_OP_SOURCE!r}: netlist snapshot", "is missing")
+
+    def test_operating_point_source_edit_without_repin_is_refused(self):
+        path = self.fx.root / self.fx.selection["records"][NOISE_OP_SOURCE]["csv"]
+        path.write_text(path.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+        self.assert_error(f"operating-point source {NOISE_OP_SOURCE!r}:", "does not match its selection pin")
 
     @no_fixture
     def test_unselected_report_keeps_the_harness_evidence_and_no_batch_rule(self):
@@ -4613,6 +4714,53 @@ class SlewKltAudit(KltEnvelopeAuditControlMixin, RawAuditCase):
             self.assertIn(col, header)
         self.assertEqual(self.errors(self.fx.build()), [])
 
+    # --- the record the bench writer mints (issue #497) ----------------------
+
+    def select_writer_record(self) -> dict:
+        """Replace the hand-built pure-batch fixture with the record
+        sim/slew-rate/slew_post.py write-record stages from the same envelope."""
+        self.fresh()
+        entry = stage_slew_batch_record(self.fx.root, self.fx.root / "staging")
+        self.fx.selection["records"][self.RECORD] = entry
+        self.fx.save_selection()
+        repoint_inventory(self.fx.root, SLEW_HARNESS_CSV, entry["csv"])
+        return entry
+
+    def test_writer_record_is_accepted_by_the_audit_and_grades_the_row(self):
+        entry = self.select_writer_record()
+        content = self.fx.build()
+        self.assertEqual(self.errors(content), [])
+        src = content["sources"][self.RECORD]
+        self.assertEqual((src["csv"], src["valid_points"], src["ngspice"]), (entry["csv"], 45, "ngspice-46"))
+        self.assertEqual((src["slew_klt"]["status"], src["slew_klt"]["points"]), ("verified", 45))
+        self.assertNotIn("slew_raw", src)
+        row = rows_by_id(content)["slew_rate"]
+        self.assertEqual((row["verdict"], row["source"]["csv"], row["coverage"]["complete"]), ("PASS", entry["csv"], True))
+        self.assertEqual(row["measured_worst"]["point"], "mos_ss_-40C_1.08V")
+        self.assertTrue(row["load"].startswith("CL = 2 pF"), row["load"])
+        self.assertIn("verified", row["load"])
+
+    def test_writer_record_cells_are_audited_against_the_envelope(self):
+        self.select_writer_record()
+        with self.fx.restore_csv(self.RECORD):
+            self.fx.set_cell(self.RECORD, self.POINT, "sr_worst_v_per_us", "9.5")
+            self.assert_error(f"point {self.POINT} fails definition check slew_worse_edge")
+        for col in ("sr_rise_v_per_us", "sr_fall_v_per_us", "sr_worst_v_per_us"):
+            self.fx.set_cell(self.RECORD, self.POINT, col, "9.5")
+        self.assert_error(f"point {self.POINT} fails definition check slew_klt_audit", "recomputed from the pinned envelope crossings")
+        self.fx.set_cell(self.RECORD, self.POINT, "op_pass", "0")
+        content = self.fx.build()
+        self.assertEqual(self.errors(content), [])
+        self.assertIn(self.POINT, rows_by_id(content)["slew_rate"]["coverage"]["invalid"])
+
+    def test_writer_record_refuses_a_stale_dut_and_a_missing_corner(self):
+        self.select_writer_record()
+        self.edit_env(lambda d: d["environment"]["netlist_closure"][-1].update(sha256="0" * 64))
+        self.assert_error("is not the selected netlist snapshot")
+        with self.restore_artifacts("envelope"):
+            self.edit_env(lambda d: d["corners"].remove(self.corner(d)))
+            self.assert_error(f"no corner for point {self.POINT}")
+
     # --- same-DUT control ----------------------------------------------------
 
     def test_same_dut_envelope_reproduces_the_harness_record(self):
@@ -5274,6 +5422,115 @@ class SwingTwoPassRendering(unittest.TestCase):
         self.assertIn("within half a step of the declared endpoints", two_pass)
 
 
+SCHEMATIC_OPEN_LOOP = {
+    "ac_sim": "sim/open-loop-ac/klt/records/20261016-161057-8caa272.ac.sim.json",
+    "op_sim": "sim/open-loop-ac/klt/records/20261016-161057-8caa272.op.sim.json",
+    "ac_req": "sim/open-loop-ac/klt/openloop_ac.request.json",
+    "op_req": "sim/open-loop-ac/klt/openloop_op.request.json",
+    "body": "sim/open-loop-ac/klt/tb_openloop_ac.body.spice",
+}
+
+
+def install_schematic_open_loop(fx, rid: str = "20261125-000000-abcdef0", engine_version: str = "47",
+                                include_measurement: bool = False, dc_continuity: str | None = None,
+                                dut_transform=None) -> dict:
+    """Stage a schematic-OP open-loop record (the batch `klt sim` envelopes of
+    sim/open-loop-ac/klt/, summarized by the bench's summarize_klt.py) in
+    `fx.root`, with no dependency on open-loop-ac-floating-inn unless
+    dc_continuity is set. `dut_transform` moves the fixture's design netlist:
+    the record is then a run on that changed DUT."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("summarize_klt", REPO / "sim" / "open-loop-ac" / "summarize_klt.py")
+    summarize_klt = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(summarize_klt)
+
+    snap_rel = f"sim/open-loop-ac/netlist-snapshots/{rid}/opamp_core.spice"
+    cdir_rel = f"sim/open-loop-ac/corners/{rid}"
+    csv_rel = f"sim/open-loop-ac/records/{rid}.csv"
+    md_rel = f"sim/open-loop-ac/records/{rid}.md"
+
+    snap = fx.root / snap_rel
+    snap.parent.mkdir(parents=True, exist_ok=True)
+    dut_text = (fx.root / fx.selection["design_netlist"]).read_text(encoding="utf-8")
+    if dut_transform is not None:
+        dut_text = dut_transform(dut_text)
+        (fx.root / fx.selection["design_netlist"]).write_text(dut_text, encoding="utf-8")
+    snap.write_text(dut_text, encoding="utf-8")
+
+    cdir = fx.root / cdir_rel
+    cdir.mkdir(parents=True, exist_ok=True)
+    for src_rel, dst_name in ((SCHEMATIC_OPEN_LOOP["ac_req"], "openloop_ac.request.json"),
+                              (SCHEMATIC_OPEN_LOOP["op_req"], "openloop_op.request.json")):
+        req = json.loads((REPO / src_rel).read_text(encoding="utf-8"))
+        req.pop("_comment", None)
+        req["netlist"] = "tb_openloop_ac.body.spice"
+        (cdir / dst_name).write_text(json.dumps(req, indent=2) + "\n", encoding="utf-8")
+
+    body_rel = f"{cdir_rel}/tb_openloop_ac.body.spice"
+    body_text = (REPO / SCHEMATIC_OPEN_LOOP["body"]).read_text(encoding="utf-8").replace(
+        ".include ../../../design/netlist/opamp_core.spice",
+        f'.include "../../netlist-snapshots/{rid}/opamp_core.spice"',
+    )
+    body_path = fx.root / body_rel
+    body_path.write_text(body_text, encoding="utf-8")
+    body_sha = generate.sha256_file(body_path).split(":", 1)[1]
+    snap_sha = generate.sha256_file(snap).split(":", 1)[1]
+
+    for kind, src_rel in (("ac", SCHEMATIC_OPEN_LOOP["ac_sim"]), ("op", SCHEMATIC_OPEN_LOOP["op_sim"])):
+        env = json.loads((REPO / src_rel).read_text(encoding="utf-8"))
+        env["netlist"] = {"path": body_rel, "scope": "repo"}
+        env["environment"]["engine_version"] = str(engine_version)
+        env["environment"]["remote"]["worker_environment"]["simulator"]["version_banner"] = (
+            f"******\n** ngspice-{engine_version} : Circuit level simulation program\n******\n"
+        )
+        env["environment"]["netlist_sha256"] = body_sha
+        env["environment"]["netlist_closure"] = [
+            {"path": body_rel, "scope": "repo", "sha256": body_sha},
+            {"path": snap_rel, "scope": "repo", "sha256": snap_sha},
+        ]
+        (cdir / f"{kind}.envelope.json").write_text(json.dumps(env, indent=2) + "\n", encoding="utf-8")
+
+    out_csv = fx.root / csv_rel
+    out_md = fx.root / md_rel
+    summarize_klt.main(rid, str(cdir), None, str(out_csv), str(out_md))
+
+    inv_path = fx.root / fx.selection["inventory"]
+    inv_path.write_text(
+        inv_path.read_text(encoding="utf-8").replace(
+            "sim/open-loop-ac/records/20261015-103057-895d555.csv", csv_rel
+        ),
+        encoding="utf-8",
+    )
+
+    files = {
+        "ac": {"path": f"{cdir_rel}/ac.envelope.json", "sha256": generate.sha256_file(cdir / "ac.envelope.json")},
+        "op": {"path": f"{cdir_rel}/op.envelope.json", "sha256": generate.sha256_file(cdir / "op.envelope.json")},
+        "ac_request": {"path": f"{cdir_rel}/openloop_ac.request.json", "sha256": generate.sha256_file(cdir / "openloop_ac.request.json")},
+        "op_request": {"path": f"{cdir_rel}/openloop_op.request.json", "sha256": generate.sha256_file(cdir / "openloop_op.request.json")},
+        "bench_body": {"path": body_rel, "sha256": generate.sha256_file(body_path)},
+    }
+    if include_measurement:
+        mpath = cdir / "measurement.json"
+        files["measurement"] = {"path": f"{cdir_rel}/measurement.json", "sha256": generate.sha256_file(mpath)}
+    klt_raw: dict = {"files": files}
+    if dc_continuity is not None:
+        klt_raw["dc_continuity"] = dc_continuity
+
+    rec = fx.selection["records"]["open-loop-ac"]
+    rec.update({
+        "csv": csv_rel,
+        "csv_sha256": generate.sha256_file(out_csv),
+        "md": md_rel,
+        "md_sha256": generate.sha256_file(out_md),
+        "netlist_snapshot": snap_rel,
+        "klt_raw": klt_raw,
+    })
+    fx.save_selection()
+    return {"rid": rid, "cdir": cdir, "csv": out_csv, "md": out_md, "snap": snap}
+
+
 class SchematicOpenLoopAndVersionPolicy(RawAuditCase):
     """Issue #500: schematic open-loop OP evidence derives directly from pinned
     AC/OP requests, bench, envelopes and matching DUT across all 45 corners
@@ -5286,111 +5543,16 @@ class SchematicOpenLoopAndVersionPolicy(RawAuditCase):
     KEEP_AUDIT = "keep_klt_audit"
     RAW_KEY = "klt_raw"
 
-    SCHEMATIC_AC_SIM = "sim/open-loop-ac/klt/records/20261016-161057-8caa272.ac.sim.json"
-    SCHEMATIC_OP_SIM = "sim/open-loop-ac/klt/records/20261016-161057-8caa272.op.sim.json"
-    SCHEMATIC_AC_REQ = "sim/open-loop-ac/klt/openloop_ac.request.json"
-    SCHEMATIC_OP_REQ = "sim/open-loop-ac/klt/openloop_op.request.json"
-    SCHEMATIC_BODY = "sim/open-loop-ac/klt/tb_openloop_ac.body.spice"
+    SCHEMATIC_AC_SIM = SCHEMATIC_OPEN_LOOP["ac_sim"]
+    SCHEMATIC_OP_SIM = SCHEMATIC_OPEN_LOOP["op_sim"]
+    SCHEMATIC_AC_REQ = SCHEMATIC_OPEN_LOOP["ac_req"]
+    SCHEMATIC_OP_REQ = SCHEMATIC_OPEN_LOOP["op_req"]
+    SCHEMATIC_BODY = SCHEMATIC_OPEN_LOOP["body"]
 
     def install_schematic_run(self, rid: str = "20261125-000000-abcdef0", engine_version: str = "47",
                               include_measurement: bool = False, dc_continuity: str | None = None,
                               dut_transform=None) -> dict:
-        """Stage a schematic-OP open-loop record in self.fx.root with no
-        dependency on open-loop-ac-floating-inn unless dc_continuity is set."""
-        import importlib.util
-
-        spec = importlib.util.spec_from_file_location(
-            "summarize_klt", REPO / "sim" / "open-loop-ac" / "summarize_klt.py"
-        )
-        summarize_klt = importlib.util.module_from_spec(spec)
-        assert spec.loader is not None
-        spec.loader.exec_module(summarize_klt)
-
-        snap_rel = f"sim/open-loop-ac/netlist-snapshots/{rid}/opamp_core.spice"
-        cdir_rel = f"sim/open-loop-ac/corners/{rid}"
-        csv_rel = f"sim/open-loop-ac/records/{rid}.csv"
-        md_rel = f"sim/open-loop-ac/records/{rid}.md"
-
-        snap = self.fx.root / snap_rel
-        snap.parent.mkdir(parents=True, exist_ok=True)
-        dut_text = (self.fx.root / self.fx.selection["design_netlist"]).read_text(encoding="utf-8")
-        if dut_transform is not None:
-            dut_text = dut_transform(dut_text)
-            (self.fx.root / self.fx.selection["design_netlist"]).write_text(dut_text, encoding="utf-8")
-        snap.write_text(dut_text, encoding="utf-8")
-
-        cdir = self.fx.root / cdir_rel
-        cdir.mkdir(parents=True, exist_ok=True)
-        for src_rel, dst_name in (
-            (self.SCHEMATIC_AC_REQ, "openloop_ac.request.json"),
-            (self.SCHEMATIC_OP_REQ, "openloop_op.request.json"),
-        ):
-            req = json.loads((REPO / src_rel).read_text(encoding="utf-8"))
-            req.pop("_comment", None)
-            req["netlist"] = "tb_openloop_ac.body.spice"
-            (cdir / dst_name).write_text(json.dumps(req, indent=2) + "\n", encoding="utf-8")
-
-        body_rel = f"{cdir_rel}/tb_openloop_ac.body.spice"
-        body_text = (REPO / self.SCHEMATIC_BODY).read_text(encoding="utf-8").replace(
-            ".include ../../../design/netlist/opamp_core.spice",
-            f'.include "../../netlist-snapshots/{rid}/opamp_core.spice"',
-        )
-        body_path = self.fx.root / body_rel
-        body_path.write_text(body_text, encoding="utf-8")
-        body_sha = generate.sha256_file(body_path).split(":", 1)[1]
-        snap_sha = generate.sha256_file(snap).split(":", 1)[1]
-
-        for kind, src_rel in (("ac", self.SCHEMATIC_AC_SIM), ("op", self.SCHEMATIC_OP_SIM)):
-            env = json.loads((REPO / src_rel).read_text(encoding="utf-8"))
-            env["netlist"] = {"path": body_rel, "scope": "repo"}
-            env["environment"]["engine_version"] = str(engine_version)
-            env["environment"]["remote"]["worker_environment"]["simulator"]["version_banner"] = (
-                f"******\n** ngspice-{engine_version} : Circuit level simulation program\n******\n"
-            )
-            env["environment"]["netlist_sha256"] = body_sha
-            env["environment"]["netlist_closure"] = [
-                {"path": body_rel, "scope": "repo", "sha256": body_sha},
-                {"path": snap_rel, "scope": "repo", "sha256": snap_sha},
-            ]
-            (cdir / f"{kind}.envelope.json").write_text(json.dumps(env, indent=2) + "\n", encoding="utf-8")
-
-        out_csv = self.fx.root / csv_rel
-        out_md = self.fx.root / md_rel
-        summarize_klt.main(rid, str(cdir), None, str(out_csv), str(out_md))
-
-        inv_path = self.fx.root / self.fx.selection["inventory"]
-        inv_path.write_text(
-            inv_path.read_text(encoding="utf-8").replace(
-                "sim/open-loop-ac/records/20261015-103057-895d555.csv", csv_rel
-            ),
-            encoding="utf-8",
-        )
-
-        files = {
-            "ac": {"path": f"{cdir_rel}/ac.envelope.json", "sha256": generate.sha256_file(cdir / "ac.envelope.json")},
-            "op": {"path": f"{cdir_rel}/op.envelope.json", "sha256": generate.sha256_file(cdir / "op.envelope.json")},
-            "ac_request": {"path": f"{cdir_rel}/openloop_ac.request.json", "sha256": generate.sha256_file(cdir / "openloop_ac.request.json")},
-            "op_request": {"path": f"{cdir_rel}/openloop_op.request.json", "sha256": generate.sha256_file(cdir / "openloop_op.request.json")},
-            "bench_body": {"path": body_rel, "sha256": generate.sha256_file(body_path)},
-        }
-        if include_measurement:
-            mpath = cdir / "measurement.json"
-            files["measurement"] = {"path": f"{cdir_rel}/measurement.json", "sha256": generate.sha256_file(mpath)}
-        klt_raw: dict = {"files": files}
-        if dc_continuity is not None:
-            klt_raw["dc_continuity"] = dc_continuity
-
-        rec = self.fx.selection["records"][self.RECORD]
-        rec.update({
-            "csv": csv_rel,
-            "csv_sha256": generate.sha256_file(out_csv),
-            "md": md_rel,
-            "md_sha256": generate.sha256_file(out_md),
-            "netlist_snapshot": snap_rel,
-            "klt_raw": klt_raw,
-        })
-        self.fx.save_selection()
-        return {"rid": rid, "cdir": cdir, "csv": out_csv, "md": out_md, "snap": snap}
+        return install_schematic_open_loop(self.fx, rid, engine_version, include_measurement, dc_continuity, dut_transform)
 
     def make_sidecar(self, record_id: str, ngspice: str) -> dict:
         sys.path.insert(0, str(REPO / "sim" / "tools"))
@@ -5726,6 +5888,558 @@ class SchematicOpenLoopAndVersionPolicy(RawAuditCase):
         row = rows_by_id(content)["dc_gain"]
         self.assertEqual(row["verdict"], "FAIL")
         self.assertEqual(row["violating_points"], [self.POINT])
+
+
+class ChangedDutBatchSelection(RawAuditCase):
+    """Issue #497 acceptance: with a DUT hash different from the committed
+    one, the six deterministic records are all selected from batch-form
+    evidence and the audit passes with no errors. The netlist move is the
+    fixture's: the measurements stay, and every snapshot and every envelope's
+    recorded DUT hash follows the new netlist as a re-run would make them.
+    The statistical rows keep the declared historical path (DR-0015), and the
+    CMRR/PSRR harness control stays on the superseded netlist, because a
+    dispatch worker cannot run a new one."""
+
+    SUPPORTS_IN_PLACE = False
+    RECORD = "cmrr-psrr"
+    KEEP_AUDIT = "keep_cmrr_psrr_audit"
+    RAW_KEY = "cmrr_psrr_klt"
+    DEFINITION_CHECK = "cmrr_psrr_klt_audit"
+    POINT = "mos_tt_27C_1.20V"
+    CONTROL = "cmrr-psrr-harness"
+    DETERMINISTIC = ("open-loop-ac", "slew-rate", "input-noise", "output-swing", "input-offset", "cmrr-psrr")
+    # record -> (population, nested block or None) whose status must be verified
+    POPULATIONS = {
+        "open-loop-ac": ("klt_raw", None), "slew-rate": ("slew_klt", None), "input-noise": ("noise_raw", "batch"),
+        "output-swing": ("swing_two_pass", None), "input-offset": ("offset_klt_raw", None),
+        "cmrr-psrr": ("cmrr_psrr_klt", None),
+    }
+    # record -> the envelope kinds whose recorded DUT hash must follow its snapshot
+    ENVELOPES = {
+        "slew-rate": ("slew_klt", None, ("envelope",)),
+        "input-noise": ("noise_raw", "batch", ("envelope",)),
+        "input-offset": ("offset_klt_raw", None, ("null", "cl")),
+        "cmrr-psrr": ("cmrr_psrr_klt", None, ("cmrr_envelope", "psrr_envelope")),
+    }
+    GRADED = ("dc_gain", "gbw", "phase_margin", "slew_rate", "input_noise", "offset_systematic",
+              "cmrr_systematic", "psrr", "swing_headroom_vdd", "swing_headroom_vss", "swing_span",
+              "quiescent_current")
+    MOVED_SNAPSHOT = "sim/cmrr-psrr/netlist-snapshots/moved-dut/opamp_core.spice"
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.fx.select_offset_batch_record()
+        self.fx.select_noise_batch_record()
+        self.slew_entry = stage_slew_batch_record(self.fx.root, self.fx.root / "staging")
+        self.fx.selection["records"]["slew-rate"] = self.slew_entry
+        self.fx.save_selection()
+        repoint_inventory(self.fx.root, SLEW_HARNESS_CSV, self.slew_entry["csv"])
+        self.lumped = generate.normalized_netlist_hash(self.fx.root / self.fx.selection["design_netlist"])
+
+    def row(self, rid: str) -> dict:
+        return next(r for r in self.fx.selection["rows"] if r["id"] == rid)
+
+    def pins(self, key: str) -> dict:
+        population, nested, _ = self.ENVELOPES[key]
+        obj = self.fx.selection["records"][key][population]
+        return obj[nested]["files"] if nested else obj["files"]
+
+    def envelopes_ran(self, key: str) -> None:
+        """Move each envelope's recorded DUT hash to its record's selected
+        snapshot (the measurements stay)."""
+        want = generate.sha256_file(self.fx.root / self.fx.selection["records"][key]["netlist_snapshot"]).removeprefix("sha256:")
+        for kind in self.ENVELOPES[key][2]:
+            pin = self.pins(key)[kind]
+            path = self.fx.root / pin["path"]
+            doc = json.loads(path.read_text(encoding="utf-8"))
+            dut = [e for e in doc["environment"]["netlist_closure"] if Path(e["path"]).name == "opamp_core.spice"]
+            self.assertEqual(len(dut), 1, (key, kind))
+            dut[0]["sha256"] = want
+            path.write_text(json.dumps(doc), encoding="utf-8")
+            pin["sha256"] = generate.sha256_file(path)
+        self.fx.save_selection()
+
+    def move_design_netlist(self) -> None:
+        fx, recs = self.fx, self.fx.selection["records"]
+        # the open-loop record: the batch envelopes of sim/open-loop-ac/klt/,
+        # summarized on the changed DUT (which moves the design netlist)
+        install_schematic_open_loop(fx, dut_transform=lambda text: text + "\nRdummy vdd vss 1e9\n")
+        moved = (fx.root / fx.selection["design_netlist"]).read_text(encoding="utf-8")
+        self.assertNotEqual(generate.normalized_netlist_hash(fx.root / fx.selection["design_netlist"]), self.lumped)
+        # the CMRR/PSRR batch record gets a snapshot of its own: the committed
+        # entry shares the harness control's path, which must stay superseded
+        recs["cmrr-psrr"]["netlist_snapshot"] = self.MOVED_SNAPSHOT
+        for key, rec in recs.items():
+            if key in (*HISTORICAL_RECORDS, self.CONTROL, "open-loop-ac"):
+                continue
+            snap = fx.root / rec["netlist_snapshot"]
+            snap.parent.mkdir(parents=True, exist_ok=True)
+            snap.write_text(moved, encoding="utf-8")
+        for key in self.ENVELOPES:
+            self.envelopes_ran(key)
+        for key in HISTORICAL_RECORDS:
+            recs[key]["historical"] = {"netlist_normalized_sha256": self.lumped, "superseded_by": DR_0015}
+        for rid in HISTORICAL_ROWS:
+            self.row(rid)["historical"] = {"netlist_normalized_sha256": self.lumped, "superseded_by": DR_0015,
+                                           "release_condition": RELEASE}
+        recs[self.CONTROL]["historical"] = {"netlist_normalized_sha256": self.lumped, "superseded_by": DR_0015}
+        # output swing from batch two-pass evidence, synthesized on the changed DUT
+        snap_rel = f"sim/output-swing/netlist-snapshots/{SWING_SYNTH_RID}/opamp_core.spice"
+        (fx.root / snap_rel).parent.mkdir(parents=True, exist_ok=True)
+        (fx.root / snap_rel).write_text(moved, encoding="utf-8")
+        recs["output-swing"] = stage_swing_two_pass_record(
+            fx.root, SWING_SYNTH_RID, records.expected_points(fx.selection["grids"]["pvt45"]),
+            generate.sha256_file(fx.root / snap_rel).removeprefix("sha256:"), "ngspice-47", snap_rel)
+        repoint_inventory(fx.root, SWING_HARNESS_CSV, recs["output-swing"]["csv"])
+        fx.save_selection()
+
+    def population(self, content: dict, key: str) -> dict:
+        population, nested = self.POPULATIONS[key]
+        src = content["sources"][key][population]
+        return src[nested] if nested else src
+
+    # --- the acceptance -------------------------------------------------------------
+
+    def test_all_six_deterministic_records_from_batch_evidence_audit_with_no_errors(self):
+        self.move_design_netlist()
+        content = self.fx.build()
+        self.assertEqual(self.errors(content), [])
+        self.assertNotEqual(content["overall"]["verdict"], "ERROR")
+        self.assertNotEqual(content["environment"]["design_netlist_normalized_sha256"], self.lumped)
+        for key in self.DETERMINISTIC:
+            self.assertEqual(self.population(content, key)["status"], "verified", key)
+            self.assertEqual(content["sources"][key]["valid_points"], 45, key)
+        rows = rows_by_id(content)
+        for rid in self.GRADED:
+            self.assertNotEqual(rows[rid]["verdict"], "ERROR", rid)
+            self.assertTrue(rows[rid]["coverage"]["complete"], rid)
+        for rid in HISTORICAL_ROWS:
+            self.assertEqual(rows[rid]["verdict"], "UNVERIFIED", rid)
+        self.assertEqual(rows["slew_rate"]["source"]["csv"], self.slew_entry["csv"])
+        self.assertEqual(rows["offset_systematic"]["source"]["csv"], OFFSET_BATCH_FILES["csv"])
+        self.assertEqual(rows["input_noise"]["source"]["csv"], NOISE_BATCH_FILES["csv"])
+        # the genuine literal bound misses stay visible as FAIL rows, never errors
+        self.assertEqual((rows["offset_systematic"]["verdict"], rows["input_noise"]["verdict"]), ("FAIL", "FAIL"))
+
+    def test_committed_selection_and_report_are_untouched(self):
+        """The default selection.json and the newest committed report reproduce
+        byte for byte: every new field is emitted only when its join is named."""
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            rc = generate.check(REPO, SELECTION, None)
+        self.assertEqual(rc, 0, out.getvalue())
+        committed = generate.build_content(REPO, SELECTION)
+        self.assertNotIn("control_same_dut", committed["sources"]["cmrr-psrr"]["cmrr_psrr_klt"])
+        self.assertNotIn("op_join", committed["sources"]["input-noise"]["noise_raw"])
+        self.assertNotIn("slew_klt", committed["sources"]["slew-rate"])
+
+    # --- CMRR/PSRR: the control of another circuit (issue #497, item 3) -----------
+
+    def test_control_of_another_circuit_is_admitted_and_the_lost_coverage_is_stated(self):
+        self.move_design_netlist()
+        content = self.fx.build()
+        self.assertEqual(self.errors(content), [])
+        audit = content["sources"][self.RECORD][self.RAW_KEY]
+        self.assertEqual((audit["control"], audit["control_same_dut"]), (self.CONTROL, False))
+        self.assertIn("its Acm0 is not this DUT's and is not compared", audit["control_note"])
+        self.assertIn("the same-DUT Acm0 regression check", audit["control_note"])
+        self.assertIn("Still checked", audit["control_note"])
+        self.assertEqual(content["sources"][self.CONTROL]["historical"]["netlist_normalized_sha256"], self.lumped)
+        md = generate.render_markdown(generate.make_report(content, None, self.fx.root))
+        self.assertIn(f"- Control `{self.CONTROL}`: the harness control simulated another netlist", md)
+        self.assertIn("Historical (superseded) evidence, record `cmrr-psrr-harness`", md)
+        self.assertIn("It is joined by cmrr-psrr:cmrr_psrr_klt.control.", md)
+        self.assertEqual((rows_by_id(content)["psrr"]["verdict"], rows_by_id(content)["cmrr_systematic"]["verdict"]),
+                         ("PASS", "PASS"))
+
+    def test_the_control_s_stimulus_and_plateau_guards_are_still_checked_without_the_acm0_comparison(self):
+        self.move_design_netlist()
+        bench = REPO / "sim/cmrr-psrr/klt"
+        with mock.patch.object(sys, "path", [*sys.path, str(bench)]):
+            from stimulus_fixtures import halve_stimulus
+
+        pins = self.pins(self.RECORD)
+        envelope = self.fx.root / pins["cmrr_envelope"]["path"]
+        halve_stimulus(self.fx.root, envelope, "Vinp")
+        for kind in ("cmrr_body", "cmrr_envelope"):
+            pins[kind]["sha256"] = generate.sha256_file(self.fx.root / pins[kind]["path"])
+        # the summary follows the replayed envelope: nothing is left but the stimulus check to refuse it
+        cells = {}
+        for corner in json.loads(envelope.read_bytes())["corners"]:
+            pid = f"{corner['process']}_{corner['temperature_c']}C_{corner['supply_v']['vdd']:.2f}V"
+            cells[pid] = {m["name"]: m["value"] for m in corner["measurements"]}
+
+        def replay(lines):
+            columns = lines[0].split(",")
+            yield lines[0]
+            for line in lines[1:]:
+                row = line.split(",")
+                for name, value in cells[row[0]].items():
+                    row[columns.index(name)] = format(value, ".9g")
+                yield ",".join(row)
+
+        self.fx.rewrite_csv(self.RECORD, replay)
+        errors = self.assert_error("CMRR body: Vinp must have unit AC magnitude")
+        self.assertFalse(any("regression control" in e for e in errors), errors)
+
+    def test_a_control_declared_historical_on_the_same_circuit_is_still_refused_at_the_join(self):
+        self.move_design_netlist()
+        control = self.fx.selection["records"][self.CONTROL]
+        (self.fx.root / control["netlist_snapshot"]).write_bytes(
+            (self.fx.root / self.fx.selection["design_netlist"]).read_bytes())
+        self.fx.save_selection()
+        self.assert_error(f"cmrr_psrr_klt.control names record {self.CONTROL!r}, which is historical evidence")
+
+    def test_control_csv_pin_still_binds_when_its_acm0_is_not_compared(self):
+        self.move_design_netlist()
+        path = self.fx.root / self.fx.selection["records"][self.CONTROL]["csv"]
+        path.write_text(path.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+        self.assert_error("control record", "does not match its selection pin")
+
+    def test_control_snapshot_missing_is_an_error(self):
+        self.move_design_netlist()
+        (self.fx.root / self.fx.selection["records"][self.CONTROL]["netlist_snapshot"]).unlink()
+        self.assert_error(f"control record {self.CONTROL!r}: netlist_snapshot", "is missing")
+
+    # --- negative controls on the moved fixture ---------------------------------------
+
+    def test_a_batch_record_left_on_the_old_netlist_is_refused(self):
+        self.move_design_netlist()
+        rec = self.fx.selection["records"]["input-offset"]
+        (self.fx.root / rec["netlist_snapshot"]).write_bytes(
+            (REPO / "design/netlist/opamp_core.spice").read_bytes())
+        self.assert_error(f"simulated netlist {rec['netlist_snapshot']} is not the committed design netlist",
+                          "this record characterizes a different circuit")
+
+    def test_stale_dut_hash_in_a_moved_envelope_is_refused_naming_the_record(self):
+        self.move_design_netlist()
+        for key, fragment in (("slew-rate", "slew klt evidence"), ("input-offset", "offset klt raw evidence"),
+                              ("input-noise", "noise klt evidence"), ("cmrr-psrr", "cmrr-psrr klt evidence")):
+            kind = self.ENVELOPES[key][2][0]
+            pin = self.pins(key)[kind]
+            path, original = self.fx.root / pin["path"], (self.fx.root / pin["path"]).read_bytes()
+            doc = json.loads(original)
+            next(e for e in doc["environment"]["netlist_closure"] if Path(e["path"]).name == "opamp_core.spice")["sha256"] = "0" * 64
+            path.write_text(json.dumps(doc), encoding="utf-8")
+            pin["sha256"] = generate.sha256_file(path)
+            self.fx.save_selection()
+            with self.subTest(record=key):
+                self.assert_error(f"record {key}: {fragment}", "is not the selected netlist snapshot")
+            path.write_bytes(original)
+            pin["sha256"] = generate.sha256_file(path)
+            self.fx.save_selection()
+
+    def test_missing_corner_in_a_moved_envelope_is_refused_naming_the_point(self):
+        self.move_design_netlist()
+        pin = self.pins("input-offset")["cl"]
+        path = self.fx.root / pin["path"]
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        doc["corners"] = [c for c in doc["corners"] if f"{c['process']}_{c['temperature_c']}C_{c['supply_v']['vdd']:.2f}V" != self.POINT]
+        path.write_text(json.dumps(doc), encoding="utf-8")
+        pin["sha256"] = generate.sha256_file(path)
+        self.fx.save_selection()
+        self.assert_error(f"no corner for point {self.POINT}")
+
+    def test_tampered_summary_cell_of_a_moved_record_is_refused_by_its_audit(self):
+        self.move_design_netlist()
+        for key, column, check in (("slew-rate", "sr_worst_v_per_us", "slew_worse_edge"),
+                                   ("input-offset", "vos_null_v", "offset_magnitude"),
+                                   ("cmrr-psrr", "psrr_db", "cmrr_psrr_klt_audit")):
+            with self.subTest(record=key), self.fx.restore_csv(key):
+                self.fx.set_cell(key, self.POINT, column, "9.5" if column != "vos_null_v" else "0.0095")
+                self.assert_error(f"point {self.POINT} fails definition check {check}")
+
+    def test_swing_pass_evidence_of_another_dut_is_refused_naming_the_point(self):
+        self.move_design_netlist()
+        files = self.fx.selection["records"]["output-swing"]["swing_two_pass"]["files"]
+        for kind in ("coarse", "fine"):  # a matching pair of another DUT: only the selected-snapshot binding refuses it
+            pin = files[self.POINT][kind]
+            path = self.fx.root / pin["path"]
+            doc = json.loads(path.read_text(encoding="utf-8"))
+            doc["dut_sha256"] = "0" * 64
+            path.write_text(json.dumps(doc), encoding="utf-8")
+            pin["sha256"] = generate.sha256_file(path)
+        self.fx.save_selection()
+        self.assert_error(f"point {self.POINT}: simulated DUT differs from the selected snapshot")
+
+    def test_operating_point_source_left_on_the_old_netlist_is_refused(self):
+        self.move_design_netlist()
+        rec = self.fx.selection["records"]["slew-rate"]
+        (self.fx.root / rec["netlist_snapshot"]).write_bytes((REPO / "design/netlist/opamp_core.spice").read_bytes())
+        self.assert_error(f"operating-point source {NOISE_OP_SOURCE!r} simulated a different DUT", "never joined silently")
+
+
+# ---------------------------------------------------------------------------
+# issue #497: the batch slew-rate record writer, and a changed DUT whose six
+# deterministic records are all selected from batch-form evidence.
+
+# The committed same-DUT slew envelope (issue #501): the input the bench's
+# record writer (sim/slew-rate/slew_post.py write-record) mints a summary
+# record from in the fixtures below.
+SLEW_BATCH_RID = "20261015-063443-80878d7"
+SLEW_HARNESS_CSV = "sim/slew-rate/records/20260918-210216-90844d2.csv"
+SLEW_REQUEST = "sim/slew-rate/klt/slew.request.json"
+SLEW_BODY = "sim/slew-rate/klt/tb_slew.body.spice"
+SWING_HARNESS_CSV = "sim/output-swing/records/20260921-151759-707b34c.csv"
+# A synthetic two-pass output-swing record (issue #503 shape): the id names
+# it as a fixture, never a run.
+SWING_SYNTH_RID = "20260101-000000-synth01"
+
+
+def stage_slew_batch_record(root: Path, staging: Path, rid: str = SLEW_BATCH_RID) -> dict:
+    """Run the bench's record writer on the committed same-DUT envelope and
+    install what it stages -- the CSV, the Markdown twin, the DUT snapshot and
+    the selection entry, plus the pinned envelope, request and bench body --
+    under `root` at the repo paths the entry names. Returns the entry."""
+
+    class Args:
+        pass
+
+    a = Args()
+    a.rid, a.repo_root, a.out_dir, a.harness_id = rid, REPO, staging / rid, "20260918-210216-90844d2"
+    a.envelope = REPO / f"sim/slew-rate/klt/records/{rid}.sim.json"
+    a.request, a.body = REPO / SLEW_REQUEST, REPO / SLEW_BODY
+    out = slew_post.write_record(a)
+    entry = json.loads((out / f"{rid}.record.json").read_text(encoding="utf-8"))["record"]
+    for rel, staged in ((entry["csv"], f"{rid}.csv"), (entry["md"], f"{rid}.md"),
+                        (entry["netlist_snapshot"], "opamp_core.spice")):
+        dst = root / rel
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(out / staged, dst)
+    for pin in entry["slew_klt"]["files"].values():
+        dst = root / pin["path"]
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(REPO / pin["path"], dst)
+    return entry
+
+
+def repoint_inventory(root: Path, old_csv: str, new_csv: str) -> None:
+    """The item 9 inventory must name the record the item 8 rows select."""
+    inv = root / "signoff" / "evidence" / "testbenches.txt"
+    inv.write_text(inv.read_text(encoding="utf-8").replace(old_csv, new_csv), encoding="utf-8")
+
+
+def stage_swing_two_pass_record(root: Path, rid: str, expected: list, dut_sha: str, simulator: str,
+                                snapshot_rel: str) -> dict:
+    """A batch two-pass output-swing record (issue #503) with SYNTHETIC
+    transfer curves -- fixture mechanics, not evidence about any circuit: per
+    grid point one coarse and one fine pass-evidence JSON (the tanh shape of
+    sim/output-swing/klt/test_two_pass.py, centred on the point's own VDD/2
+    and scaled to its supply), the audited summary cells two_pass.audit_pair
+    derives from them, and a Markdown twin naming the simulator and the load."""
+    sys.path.insert(0, str(REPO / "sim" / "output-swing" / "klt"))
+    import test_two_pass as TP  # noqa: E402  (a module: its TestCase classes are not re-collected)
+    import paths as char_paths  # noqa: E402
+
+    T = char_paths.swing_two_pass
+    cs, ce, cstep = (float(swing_post.CONFIG[k]) for k in ("coarse_start_v", "coarse_stop_v", "coarse_step_v"))
+    fstep = float(swing_post.CONFIG["fine_step_v"])
+
+    def grid(start, stop, step):
+        return [start + i * step for i in range(swing_post.sweep_count(start, stop, step))]
+
+    files, lines = {}, ["point_id,corner,temp_c,vdd_v,vcm_v,op_pass," + ",".join(swing_post.AUDIT_FIELDS[3:])]
+    for pid, v in expected:
+        vdd, vcm = float(v["vdd"]), float(v["vdd"]) / 2
+
+        def curve(x, vcm=vcm, vdd=vdd):
+            return vcm + 0.375 * vdd * math.tanh((x - 0.003) / 0.015)
+
+        cvid, cvout = grid(cs, ce, cstep), None
+        cvout = [curve(x) for x in cvid]
+        start, stop, _ = T.fine_window(cvid, cvout, vcm)
+        fvid = grid(start, stop, fstep)
+        ident = dict(dut_sha256=dut_sha, bench_sha256=T.BENCH_2PF_SHA256, simulator=simulator,
+                     process=v["corner"], temp_c=float(v["temp"]), vdd_v=vdd, vcm_v=vcm, pid=pid, **TP.FIXTURE_WORKER)
+        coarse = dict(ident, start=cs, stop=ce, step=cstep, vid=cvid, vout=cvout)
+        fine = dict(ident, start=start, stop=stop, step=fstep, vid=fvid, vout=[curve(x) for x in fvid],
+                    ivdd=[-12e-6] * len(fvid))
+        fields = T.audit_pair(pid, coarse, fine)["fields"]
+        files[pid] = {}
+        for kind, doc in (("coarse", coarse), ("fine", fine)):
+            rel = f"sim/.evidence-scratch/swing-{rid}/{pid}_{kind}.json"
+            path = root / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(doc), encoding="utf-8")
+            files[pid][kind] = {"path": rel, "sha256": generate.sha256_file(path)}
+        lines.append(",".join([pid, v["corner"], v["temp"], v["vdd"], *(fields[k] for k in swing_post.AUDIT_FIELDS[1:])]))
+    csv_rel, md_rel = f"sim/output-swing/records/{rid}.csv", f"sim/output-swing/records/{rid}.md"
+    for rel in (csv_rel, md_rel, snapshot_rel):
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+    (root / csv_rel).write_text("\n".join(lines) + "\n", encoding="utf-8")
+    (root / md_rel).write_text(
+        f"# output-swing batch two-pass record {rid} (SYNTHETIC fixture)\n\n"
+        f"Fixture of signoff/characterization/test_generate.py: synthetic pass evidence for the\n"
+        f"batch two-pass shape (issue #503), into `CL = 2e-12 F` [DR-1], on {simulator}.\n",
+        encoding="utf-8")
+    return {
+        "csv": csv_rel, "csv_sha256": generate.sha256_file(root / csv_rel),
+        "md": md_rel, "md_sha256": generate.sha256_file(root / md_rel),
+        "netlist_snapshot": snapshot_rel,
+        "grid": "pvt45", "valid_when": [["op_pass", "==", "1"]], "definition_checks": ["swing_raw_audit"],
+        "swing_two_pass": {"files": files},
+    }
+
+
+class SlewBatchRecordWriter(unittest.TestCase):
+    """sim/slew-rate/slew_post.py write-record: the summary record the bench's
+    klt/run.sh mints from a slew envelope, derived by the same functions the
+    signoff audit applies, and refusing what that audit would refuse."""
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self._n = 0
+
+    def write(self, mutate=None, rid=SLEW_BATCH_RID):
+        envelope = REPO / f"sim/slew-rate/klt/records/{SLEW_BATCH_RID}.sim.json"
+        request = REPO / SLEW_REQUEST
+        if mutate is not None:
+            doc = json.loads(envelope.read_text(encoding="utf-8"))
+            mutate(doc)
+            envelope = Path(self._tmp.name) / "envelope.json"
+            envelope.write_text(json.dumps(doc), encoding="utf-8")
+
+        class Args:
+            pass
+
+        a = Args()
+        a.rid, a.repo_root, a.harness_id = rid, REPO, "20260918-210216-90844d2"
+        a.envelope, a.request, a.body = envelope, request, REPO / SLEW_BODY
+        self._n += 1  # the writer refuses an existing staging dir: one per call
+        a.out_dir = Path(self._tmp.name) / f"out{self._n}"
+        return slew_post.write_record(a)
+
+    @staticmethod
+    def corner(doc, pid):
+        return next(c for c in doc["corners"] if f"{c['process']}_{c['temperature_c']}C_{c['supply_v']['vdd']:.2f}V" == pid)
+
+    def test_record_is_staged_from_the_committed_envelope(self):
+        out = self.write()
+        entry = json.loads((out / f"{SLEW_BATCH_RID}.record.json").read_text(encoding="utf-8"))["record"]
+        header, rows = common.read_csv_rows(out / f"{SLEW_BATCH_RID}.csv")
+        self.assertEqual(tuple(header), slew_post.KLT_COLUMNS)
+        self.assertEqual([r["point_id"] for r in rows], sorted(r["point_id"] for r in rows))
+        self.assertEqual(len(rows), 45)
+        for row in rows:
+            self.assertEqual(row["sr_worst_v_per_us"], min(row["sr_rise_v_per_us"], row["sr_fall_v_per_us"], key=Decimal))
+            for flag in slew_post.KLT_FLAGS:
+                self.assertEqual(row[flag], "1", (row["point_id"], flag))
+        # the selection entry is complete, and the committed harness stays a control only
+        self.assertEqual(entry["grid"], "pvt45")
+        self.assertEqual(entry["valid_when"], [[f, "==", "1"] for f in slew_post.KLT_FLAGS])
+        self.assertEqual(entry["definition_checks"], ["slew_worse_edge", "slew_klt_audit"])
+        self.assertEqual(entry["netlist_snapshot"], f"sim/slew-rate/netlist-snapshots/{SLEW_BATCH_RID}/opamp_core.spice")
+        self.assertEqual(set(entry["slew_klt"]["files"]), set(common.SLEW_KLT_KINDS))
+        for col in records.SLEW_WAVEFORM_ONLY_COLUMNS:
+            self.assertNotIn(col, header)
+        md = (out / f"{SLEW_BATCH_RID}.md").read_text(encoding="utf-8")
+        self.assertIn("CL = 2e-12 F", md)
+        self.assertNotRegex(md, r"ngspice-\d")  # versionless: the envelope carries the simulator identity
+        self.assertEqual((out / "opamp_core.spice").read_bytes(), (REPO / "design/netlist/opamp_core.spice").read_bytes())
+
+    def test_record_reproduces_the_harness_flags_and_rates_at_the_audit_tolerances(self):
+        """The same-DUT control: the writer's flags equal the harness record's
+        at all 45 points, and its rates agree within compare.py's tolerance."""
+        out = self.write()
+        _, rows = common.read_csv_rows(out / f"{SLEW_BATCH_RID}.csv")
+        harness = {r["point_id"]: r for r in common.read_csv_rows(REPO / SLEW_HARNESS_CSV)[1]}
+        for row in rows:
+            h = harness[row["point_id"]]
+            for flag in slew_post.KLT_FLAGS:
+                self.assertEqual(row[flag], h[flag], (row["point_id"], flag))
+            for col in ("sr_rise_v_per_us", "sr_fall_v_per_us", "sr_worst_v_per_us",
+                        "sr_rise_inner_v_per_us", "sr_fall_inner_v_per_us"):
+                self.assertLessEqual(abs(float(row[col]) - float(h[col])), defchecks.SLEW_KLT_RATE_REL * float(h[col]))
+            for col in slew_post.KLT_DC_CELLS:
+                self.assertLessEqual(abs(float(row[col]) - float(h[col])),
+                                     defchecks.SLEW_KLT_DC_ABS + defchecks.SLEW_KLT_DC_REL * abs(float(h[col])))
+
+    def test_flags_and_rates_are_the_audit_s_own_definitions(self):
+        env = json.loads((REPO / f"sim/slew-rate/klt/records/{SLEW_BATCH_RID}.sim.json").read_text(encoding="utf-8"))
+        request = json.loads((REPO / SLEW_REQUEST).read_text(encoding="utf-8"))
+        limits = {m["name"]: m["limits"] for m in request["measurements"] if m.get("limits") is not None}
+        for corner in env["corners"]:
+            v = {m["name"]: m["value"] for m in corner["measurements"]}
+            vdd = corner["supply_v"]["vdd"]
+            self.assertEqual(slew_post.klt_flags(v, vdd, limits), defchecks._slew_klt_flags(v, vdd), corner["corner_id"])
+            self.assertEqual(slew_post.klt_flags(v, vdd, common.SLEW_KLT_LIMITS), defchecks._slew_klt_flags(v, vdd))
+            rates = slew_post.klt_rates(v)
+            for name in slew_post.KLT_RATE_SPANS:
+                self.assertLessEqual(abs(rates[name] - v[name]), slew_post.KLT_DERIVE_REL * abs(v[name]))
+
+    def test_undecided_or_diagnostic_corner_is_refused(self):
+        for mutate, fragment in (
+            (lambda d: self.corner(d, "mos_tt_27C_1.20V").update(status="error"), "need all 45 corners decided"),
+            (lambda d: self.corner(d, "mos_tt_27C_1.20V")["diagnostics"].append({"severity": "warning", "code": "gmin"}), "carries 1 diagnostic(s)"),
+            (lambda d: self.corner(d, "mos_tt_27C_1.20V")["measurements"].__setitem__(0, {"name": "t_rise_outer_s", "value": None, "status": "pass"}), "t_rise_outer_s value None"),
+            (lambda d: d["corners"].remove(self.corner(d, "mos_tt_27C_1.20V")), "44 passed, 0 failed"),
+            (lambda d: self.corner(d, "mos_tt_27C_1.20V")["measurements"].__setitem__(
+                1, {"name": "t_fall_outer_s", "value": -1e-8, "status": "pass"}), "t_fall_outer_s -1e-08 is not a positive crossing interval"),
+        ):
+            with self.subTest(fragment=fragment):
+                with self.assertRaisesRegex(slew_post.KltRecordError, re.escape(fragment)):
+                    self.write(mutate)
+
+    def test_dut_that_changed_during_the_run_stages_nothing(self):
+        def stale(doc):
+            next(e for e in doc["environment"]["netlist_closure"] if e["path"].endswith("opamp_core.spice"))["sha256"] = "0" * 64
+
+        with self.assertRaisesRegex(slew_post.KltRecordError, "changed during the run"):
+            self.write(stale)
+        self.assertEqual(list(Path(self._tmp.name).glob("out*/opamp_core.spice")), [])
+
+    def test_bench_body_that_is_not_the_simulated_one_is_refused(self):
+        def other_body(doc):
+            doc["environment"]["netlist_sha256"] = "1" * 64
+
+        with self.assertRaisesRegex(slew_post.KltRecordError, "is not the netlist the run simulated"):
+            self.write(other_body)
+
+    def test_request_without_the_flag_limits_or_with_a_rate_off_its_crossings_is_refused(self):
+        env = json.loads((REPO / f"sim/slew-rate/klt/records/{SLEW_BATCH_RID}.sim.json").read_text(encoding="utf-8"))
+        request = json.loads((REPO / SLEW_REQUEST).read_text(encoding="utf-8"))
+        self.assertEqual(len(slew_post.record_points(env, request)), 45)
+
+        def drop_limits(req):
+            next(m for m in req["measurements"] if m["name"] == "drive_pp_v").pop("limits")
+
+        drop_limits(request)
+        with self.assertRaisesRegex(slew_post.KltRecordError, "the request declares no limits for \\['drive_pp_v'\\]"):
+            slew_post.record_points(env, request)
+        flip_rate = json.loads(json.dumps(env))
+        next(m for m in self.corner(flip_rate, "mos_tt_27C_1.20V")["measurements"] if m["name"] == "sr_fall_v_per_us")["value"] *= 1.01
+        with self.assertRaisesRegex(slew_post.KltRecordError, "point mos_tt_27C_1.20V: sr_fall_v_per_us: the envelope reports"):
+            slew_post.record_points(flip_rate, json.loads((REPO / SLEW_REQUEST).read_text(encoding="utf-8")))
+
+    def test_cli_reports_a_refusal_with_no_staging(self):
+        envelope = Path(self._tmp.name) / "broken.json"
+        envelope.write_text("{}", encoding="utf-8")
+        res = subprocess.run(
+            [sys.executable, "-I", str(REPO / "sim/slew-rate/slew_post.py"), "write-record", "--rid", SLEW_BATCH_RID,
+             "--repo-root", str(REPO), "--envelope", str(envelope), "--request", str(REPO / SLEW_REQUEST),
+             "--body", str(REPO / SLEW_BODY), "--harness-id", "x", "--out-dir", str(Path(self._tmp.name) / "out")],
+            capture_output=True, text=True)
+        self.assertEqual((res.returncode, res.stdout), (2, ""))
+        self.assertIn("slew_post.py:", res.stderr)
+
+    def test_run_sh_publishes_the_record_before_the_harness_comparison(self):
+        run = (REPO / "sim/slew-rate/klt/run.sh").read_text(encoding="utf-8")
+        writer = run.index('\npython3 "${BENCH_DIR}/slew_post.py" write-record')
+        publish = run.index('\nklt_write_envelope "${out}"')
+        self.assertLess(writer, publish)
+        self.assertLess(publish, run.index("klt_compare_and_finish \\"))
+        self.assertIn("|| exit 4", run[writer:publish])
+        for published in ("${RECORD_ID}.csv", "${RECORD_ID}.md", "${RECORD_ID}.record.json", "opamp_core.spice"):
+            self.assertIn("sg13g2_publish_noclobber", run[publish:run.index("klt_compare_and_finish \\")])
+            self.assertIn(published, run[publish:run.index("klt_compare_and_finish \\")])
+
+    def test_legacy_waveform_cli_is_unchanged(self):
+        row = next(r for r in common.read_csv_rows(REPO / SLEW_HARNESS_CSV)[1] if r["point_id"] == "mos_tt_27C_1.20V")
+        tran = REPO / "sim/slew-rate/corners/20260918-210216-90844d2/mos_tt_27C_1.20V_tran.csv"
+        out = subprocess.run(
+            [sys.executable, "-I", str(REPO / "sim/slew-rate/slew_post.py"), str(tran), row["vcm_v"], "0.15", "0.075", "300", "550", "800"],
+            capture_output=True, text=True, check=True).stdout.split()
+        self.assertEqual(out, [row[f] for f in slew_post.FIELDS])
 
 
 if __name__ == "__main__":

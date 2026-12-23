@@ -16,7 +16,7 @@ from __future__ import annotations
 import math
 from decimal import Decimal
 
-from common import SLEW_KLT_LIMITS, parse_decimal
+from common import NOISE_OP_CELLS, SLEW_KLT_LIMITS, parse_decimal
 from paths import cmrr_direct, mc_samples, noise_post, offset_post, op_sanity, slew_post, swing_post
 
 # --------------------------------------------------------------------------
@@ -123,10 +123,42 @@ def _check_cmrr_mc_statistics(point: dict, pop: dict | None) -> str | None:
     return None
 
 
+def _noise_op_problem(point: dict, op: dict) -> str | None:
+    """Why the operating-point source's node voltages fail the harness's
+    operating-point gate at this point (issue #497), or None. The gate is the
+    shared sim/tools/op_sanity.py rule run_noise_sweep.sh applies, re-derived
+    from the source record's cells -- never read from a flag."""
+    vdd, why = parse_decimal(point.get("vdd_v"))
+    if vdd is None:
+        return f"vdd_v: {why}"
+    vdd = float(vdd)
+    vcm = vdd / 2.0
+    source = f"operating-point source {op['source']} ({op['csv']})"
+    missing = [c for c in NOISE_OP_CELLS if not isinstance(op.get(c), float)]
+    if missing:
+        return f"{source} gives no finite {missing} for this point"
+    nodes = {c: op[c] for c in NOISE_OP_CELLS}
+    if not op_sanity.midrail_ok(vdd, vcm, nodes["vout_dc_v"]):
+        return (
+            f"{source}: |Vout - VDD/2| is {abs(nodes['vout_dc_v'] - vcm) / vdd:.4g} VDD, beyond 0.15 "
+            "(the harness op_pass gate)"
+        )
+    railed = [name for name, value in nodes.items() if not op_sanity.rail_ok(vdd, (value,))]
+    if railed:
+        return (
+            f"{source}: {', '.join(railed)} within 0.02 VDD of a rail (the harness op_pass gate): "
+            + ", ".join(f"{name}={nodes[name]:.6g}" for name in railed)
+        )
+    return None
+
+
 def _check_noise_raw(point: dict, pop: dict | None) -> str | None:
     """The input-noise summary must follow from the pinned raw artifacts
     (NOISE_AUDIT_RULE). Integrated-log and spectrum-derived checks are
-    independent: both run, and every disagreement is reported."""
+    independent: both run, and every disagreement is reported. A batch-derived
+    population also names its operating-point source (issue #497): the
+    harness's operating-point gate is re-derived from that source's node
+    voltages as a third, independent check."""
     if pop is None:
         return "cannot evaluate (no raw noise population available)"
     pid = (point.get("point_id") or "").strip()
@@ -152,6 +184,12 @@ def _check_noise_raw(point: dict, pop: dict | None) -> str | None:
         )
         if problem:
             problems.append(f"[spectrum] {problem} ({raw['spectrum']})")
+    # (3) operating point (issue #497): only a batch-derived population carries one.
+    op = raw.get("op")
+    if op is not None:
+        problem = _noise_op_problem(point, op)
+        if problem:
+            problems.append(f"[operating-point] {problem}")
     return "; ".join(problems) or None
 
 
@@ -203,23 +241,14 @@ def _check_slew_raw(point: dict, pop: dict | None) -> str | None:
 SLEW_KLT_RATE_REL = 2e-3
 SLEW_KLT_DC_ABS = 1e-6
 SLEW_KLT_DC_REL = 1e-3
-SLEW_KLT_DERIVE_REL = 1e-6  # reported measurement vs its own crossings (12-digit serialization)
-_SLEW_KLT_DC_CELLS = ("vout_dc_v", "vd1_dc_v", "vd2_dc_v", "vtail_dc_v", "vibias_dc_v")
-
-
-def _within(limits: dict, value: float) -> bool:
-    return limits.get("min", -math.inf) <= value <= limits.get("max", math.inf)
+SLEW_KLT_DERIVE_REL = slew_post.KLT_DERIVE_REL  # reported measurement vs its own crossings (12-digit serialization)
+_SLEW_KLT_DC_CELLS = slew_post.KLT_DC_CELLS
 
 
 def _slew_klt_flags(v: dict, vdd: float) -> dict:
-    """The four validity flags, derived from the reported quantities and the
-    request's own limits (SLEW_KLT_LIMITS)."""
-    lim = SLEW_KLT_LIMITS
-    lin = _within(lim["lin_rise_ratio"], v["lin_rise_ratio"]) and _within(lim["lin_fall_ratio"], v["lin_fall_ratio"])
-    trav = _within(lim["pre_rise_orel_v"], v["pre_rise_orel_v"]) and _within(lim["pre_fall_orel_v"], v["pre_fall_orel_v"])
-    drive = _within(lim["drive_pp_v"], v["drive_pp_v"]) and _within(lim["drive_centre_err_v"], v["drive_centre_err_v"])
-    op = all(_within(lim[n], v[n]) for n in lim if n.startswith("op_"))
-    return {"op_pass": op, "linearity_pass": lin, "traverse_pass": trav, "drive_pass": drive}
+    """The four validity flags: slew_post.klt_flags, the one derivation the
+    bench's record writer applies, on the request's pinned limits."""
+    return slew_post.klt_flags(v, vdd, SLEW_KLT_LIMITS)
 
 
 def _check_slew_klt(point: dict, pop: dict | None) -> str | None:
@@ -239,17 +268,13 @@ def _check_slew_klt(point: dict, pop: dict | None) -> str | None:
     def near(a: float, b: float, rel: float, absol: float = 0.0) -> bool:
         return abs(a - b) <= absol + rel * abs(b)
 
-    d = {}
-    for edge in ("rise", "fall"):
-        for kind, span, t in (("", 0.3, f"t_{edge}_outer_s"), ("_inner", 0.15, f"t_{edge}_inner_s")):
-            name = f"sr_{edge}{kind}_v_per_us"
-            if not v[t] > 0:
-                problems.append(f"{t} {v[t]!r} is not a positive crossing interval, so no measurement exists")
-                d[name] = math.nan
-                continue
-            d[name] = span / v[t] * 1e-6
-            if not near(v[name], d[name], SLEW_KLT_DERIVE_REL):
-                problems.append(f"{name}: envelope reports {v[name]!r} but {t} gives {d[name]:.9g}")
+    for name, (_, interval) in slew_post.KLT_RATE_SPANS.items():
+        if not v[interval] > 0:
+            problems.append(f"{interval} {v[interval]!r} is not a positive crossing interval, so no measurement exists")
+    d = slew_post.klt_rates(v)  # the writer's own derivation, on the envelope's crossings
+    for name in slew_post.KLT_RATE_SPANS:
+        if d[name] == d[name] and not near(v[name], d[name], SLEW_KLT_DERIVE_REL):
+            problems.append(f"{name}: envelope reports {v[name]!r} but {slew_post.KLT_RATE_SPANS[name][1]} gives {d[name]:.9g}")
     for edge in ("rise", "fall"):
         ratio = d[f"sr_{edge}_inner_v_per_us"] / d[f"sr_{edge}_v_per_us"] if d[f"sr_{edge}_v_per_us"] == d[f"sr_{edge}_v_per_us"] else math.nan
         if not near(v[f"lin_{edge}_ratio"], ratio, SLEW_KLT_DERIVE_REL):
@@ -432,7 +457,10 @@ CMRR_PSRR_PLATEAU_DB = Decimal("0.05")
 def _check_cmrr_psrr_klt(point: dict, pop: dict | None) -> str | None:
     """The record's cells must follow from the pinned batch envelopes
     (CMRR_PSRR_KLT_AUDIT_RULE): operands, the in-deck differences, the two
-    decks' shared Av0, the plateau guards, and Acm0 against the harness control."""
+    decks' shared Av0, the plateau guards, and Acm0 against the harness control.
+    The Acm0 comparison applies only to a control of the SAME circuit (issue
+    #497): a control that simulated another netlist has no Acm0 of this DUT,
+    so nothing is compared, and the report states that coverage is lost."""
     if pop is None:
         return "cannot evaluate (no batch cmrr-psrr envelope population available)"
     pid = (point.get("point_id") or "").strip()
@@ -458,9 +486,10 @@ def _check_cmrr_psrr_klt(point: dict, pop: dict | None) -> str | None:
                                 "pinned envelopes", 9, nan_ok=False)
         if problem:
             problems.append(problem)
-    ctrl = pop["control_acm0"].get(pid)
-    if ctrl is None or abs(ctrl - c["acm0_db"]) > CMRR_PSRR_CONTROL_DB:
-        problems.append(f"Acm0 {c['acm0_db']:.9g} dB disagrees with the harness regression control {pop['control_csv']} ({ctrl}) by more than {CMRR_PSRR_CONTROL_DB:g} dB (wrong common-mode stimulus?)")
+    if pop.get("control_same_dut", True):
+        ctrl = pop["control_acm0"].get(pid)
+        if ctrl is None or abs(ctrl - c["acm0_db"]) > CMRR_PSRR_CONTROL_DB:
+            problems.append(f"Acm0 {c['acm0_db']:.9g} dB disagrees with the harness regression control {pop['control_csv']} ({ctrl}) by more than {CMRR_PSRR_CONTROL_DB:g} dB (wrong common-mode stimulus?)")
     return "; ".join(problems) or None
 
 

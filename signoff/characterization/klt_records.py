@@ -18,6 +18,7 @@ from common import (
     NOISE_KLT_BAND_REL,
     NOISE_KLT_EXPR,
     NOISE_KLT_LIMITS,
+    NOISE_OP_CELLS,
     OFFSET_KLT_RAW_KINDS,
     SLEW_KLT_KINDS,
     SLEW_KLT_LIMITS,
@@ -819,13 +820,25 @@ def _load_cmrr_psrr_klt_population(repo: Path, key: str, ck: dict, expected: lis
     )
     control_acm0: dict[str, Decimal] = {}
     control_key = ck["control"]
-    _, control_csv, crows = _load_referenced_record_csv(
+    control, control_csv, crows = _load_referenced_record_csv(
         repo, records, control_key, errors,
         missing=lambda c: f"record {key}: control record {control_key!r} csv {c} is missing",
         pin=lambda c: f"record {key}: control record {c} does not match its selection pin",
         parse=lambda c, exc: f"record {key}: cannot parse control record {c} ({exc})",
     )
-    if crows is not None:
+    # Issue #497: the control's Acm0 is this DUT's only when the control
+    # simulated this record's circuit. A dispatch worker cannot run a new
+    # harness control, so a control of another netlist is admitted and its
+    # Acm0 is simply not compared (the report states the lost coverage); the
+    # same-DUT comparison and its tolerance are unchanged.
+    snap = repo / snapshot_rel
+    control_same_dut = _referenced_control_same_dut(repo, control, lambda: normalized_netlist_hash(snap))
+    if control_same_dut is None:
+        errors.append(
+            f"record {key}: control record {control_key!r}: netlist_snapshot "
+            f"{control.get('netlist_snapshot')!r} is missing -- the control's circuit cannot be identified"
+        )
+    elif control_same_dut and crows is not None:
         for row in crows:
             value, _ = parse_decimal(row.get("acm0_db"))
             if value is not None:
@@ -837,7 +850,6 @@ def _load_cmrr_psrr_klt_population(repo: Path, key: str, ck: dict, expected: lis
         return None
     problems: list[str] = []
     decks: dict = {}
-    snap = repo / snapshot_rel
     snap_hash = sha256_file(snap) if snap.is_file() else None
     cl_stated = {parse_capacitance(s)[0] for s in source_cl_statements(md_text)} - {None}
     for deck, spec in CMRR_PSRR_KLT_DECKS.items():
@@ -973,7 +985,79 @@ def _load_cmrr_psrr_klt_population(repo: Path, key: str, ck: dict, expected: lis
         "envelopes": {"cmrr": decks["cmrr"]["envelope"], "psrr": decks["psrr"]["envelope"]},
         "cload_f": decks["cmrr"]["cload_f"],
         "control": control_key, "control_csv": control_csv, "control_acm0": control_acm0,
+        "control_same_dut": bool(control_same_dut),
     }
+
+
+def _referenced_control_same_dut(repo: Path, ref: dict, snap_norm) -> bool | None:
+    """Whether a referenced record's `netlist_snapshot` is the same circuit as
+    the calling record's (`snap_norm()` yields its normalized hash): None when
+    the referenced snapshot is missing, else the comparison."""
+    ref_snap_rel = ref.get("netlist_snapshot")
+    ref_snap = repo / ref_snap_rel if isinstance(ref_snap_rel, str) else None
+    if ref_snap is None or not ref_snap.is_file():
+        return None
+    expected = snap_norm()
+    return expected is not None and normalized_netlist_hash(ref_snap) == expected
+
+
+# --------------------------------------------------------------------------
+# the operating-point source of a batch-derived input-noise record (issue
+# #497): `klt sim` runs ONE noise analysis per corner, so the harness's DC
+# operating-point gate has no measurement of its own in the batch record. The
+# selection names another selected record of the same DUT whose per-point DC
+# node voltages (common.NOISE_OP_CELLS) the gate is re-derived from
+# (defchecks._check_noise_raw).
+
+
+def _load_noise_op_join(repo: Path, key: str, join_key: str, expected: list, snapshot_rel: str,
+                        records: dict, errors: list) -> dict | None:
+    """Pin-check the operating-point source a batch-derived `noise_raw` names
+    (`batch.op_join`) and return its per-point DC node voltages, or None when
+    anything is wrong. The source must be a selected record of THIS record's
+    circuit: a different-DUT source is never joined silently. A source row
+    missing for a grid point is an error naming the point."""
+    n_err = len(errors)
+    expected_ids = [pid for pid, _ in expected]
+    label = f"operating-point source {join_key!r}"
+    join, join_csv, jrows = _load_referenced_record_csv(
+        repo, records, join_key, errors,
+        missing=lambda c: f"record {key}: {label}: csv {c} is missing",
+        pin=lambda c: f"record {key}: {label}: {c} does not match its selection pin",
+        parse=lambda c, exc: f"record {key}: cannot parse {label} {c} ({exc})",
+    )
+    snap = repo / snapshot_rel
+    issue = _referenced_snapshot_issue(
+        repo, join, lambda: normalized_netlist_hash(snap),
+        missing=lambda rel: f"record {key}: {label}: netlist snapshot {rel!r} is missing",
+        mismatch=lambda rel: (
+            f"record {key}: {label} simulated a different DUT ({rel}) than record {key} ({snapshot_rel}) "
+            "-- an operating point from another circuit is never joined silently"
+        ),
+    )
+    if issue:
+        errors.append(issue)
+    if jrows is None or len(errors) > n_err:
+        return None
+    points: dict = {}
+    for row in jrows:
+        pid = (row.get("point_id") or "").strip()
+        if pid in points:
+            errors.append(f"record {key}: {label}: duplicate point {pid}")
+        cells = {}
+        for col in NOISE_OP_CELLS:
+            value, why = parse_decimal(row.get(col))
+            if value is None:
+                errors.append(f"record {key}: point {pid}: {label} {join_csv}: {col}: {why}")
+            else:
+                cells[col] = float(value)
+        points[pid] = cells
+    for pid in expected_ids:
+        if pid not in points:
+            errors.append(f"record {key}: point {pid}: {label} {join_csv} has no row for this point")
+    if len(errors) > n_err:
+        return None
+    return {"record": join_key, "csv": join_csv, "points": points}
 
 
 # --------------------------------------------------------------------------

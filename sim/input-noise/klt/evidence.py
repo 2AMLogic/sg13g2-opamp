@@ -299,12 +299,12 @@ Every cell of this record is derived through `noise_post.py` -- the one module
 staged bytes: `vni_int_vrms` is the log's `inoise_int_vrms` token verbatim; every other
 column is `noise_post.derive` on the retained spectrum, serialized printf %.6g.
 
-Not a complete input-noise record: `klt sim` runs ONE analysis per corner, so the harness's
-DC operating-point sanity check and closed-loop-gain guard are not reproduced; this record
+Not a complete input-noise record: `klt sim` runs ONE analysis per corner, so the harness's DC operating-point sanity check and closed-loop-gain guard are not reproduced; this record
 has no `op_pass`, `vout_dc_v`, `vd1_dc_v`, `vd2_dc_v`, `vtail_dc_v`, `vibias_dc_v`,
 `ivdd_total_a`, `clgain_100hz` or `clgain_1mhz` column and declares no `valid_when`.
-Selecting it for the `input_noise` row needs an operating-point source another selected
-record owns (issue #497). The harness record {harness_id} stays the selected evidence and
+Selecting it for the `input_noise` row needs an operating-point source: `noise_raw.batch.op_join`
+naming a selected same-DUT record whose per-point DC node voltages the audit re-derives the
+harness op_pass gate from (issue #497). The harness record {harness_id} stays the selected evidence and
 the same-DUT regression control (`{paths['compare']}`).
 
 ## Worst-corner summary
@@ -405,8 +405,10 @@ def write_record(a) -> Path:
             "signoff/characterization re-derives every cell from those bytes (noise_raw_audit).",
             "The entry declares no `valid_when`: this record carries no op_pass column (klt sim runs one "
             "analysis per corner; the harness's operating-point sanity and closed-loop-gain guards are not "
-            "reproduced). Selecting it for the input_noise row needs an operating-point source another "
-            "selected record owns (issue #497).",
+            "reproduced). Selecting it for the input_noise row needs an operating-point source: add "
+            "`noise_raw.batch.op_join` naming the selected same-DUT record whose CSV carries the per-point "
+            "vout_dc_v / vd1_dc_v / vd2_dc_v / vtail_dc_v the audit re-derives the harness op_pass gate "
+            "from (issue #497); signoff/characterization refuses the entry without it.",
         ],
         "provenance": identity,
         "record": entry,

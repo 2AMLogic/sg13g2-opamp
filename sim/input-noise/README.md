@@ -498,6 +498,15 @@ brings home (next sections). The noise units check
 real envelope must be checked against the harness' units (V/√Hz, RMS V)
 through the join itself.
 
+Since issue #497 the operating-point half has a batch-form substitute: a
+batch noise record selects its operating-point source
+(`noise_raw.batch.op_join`, another selected record of the same DUT), and
+signoff/characterization re-derives the harness's `sg13g2_op_sanity` gate per
+point from that record's `vout_dc_v`, `vd1_dc_v`, `vd2_dc_v` and `vtail_dc_v`
+("Selecting the batch record" below). The closed-loop-gain guard is still not
+reproduced: no batch request measures the follower's gain at 100 Hz and 1 MHz,
+and the report says so beside the join.
+
 ### Comparison tolerance (measured)
 
 | Metric | Tolerance | Why |
@@ -579,13 +588,36 @@ as before. Against the harness record (macOS/aarch64 ngspice-46):
   at every point (`compare.json`: status agree, no out-of-tolerance point).
 
 The harness record stays the selected evidence (the batch record declares no
-`valid_when`: it has no `op_pass`, see "Not reproduced from the harness"),
-and the harness `noise_raw` pins stay loadable as the regression control. To
-move the `input_noise` row onto the batch record, paste the `record` object
+`valid_when`: it has no `op_pass` of its own, see "Not reproduced from the
+harness"), and the harness `noise_raw` pins stay loadable as the regression
+control.
+
+#### Selecting the batch record (issue #497)
+
+To move the `input_noise` row onto the batch record, paste the `record` object
 of `klt/records/<id>.record.json` under `records` in
-`signoff/characterization/selection.json` and repoint the item 9 inventory
-line at the new CSV -- once an operating-point source is selected with it
-(issue #497).
+`signoff/characterization/selection.json`, repoint the item 9 inventory line
+at the new CSV, and give `noise_raw.batch` its `op_join`: the key of another
+selected record of the **same DUT** whose CSV carries `vout_dc_v`, `vd1_dc_v`,
+`vd2_dc_v` and `vtail_dc_v` per point (the slew-rate record is the natural
+one: its closed-loop follower is the noise bench's own DC circuit). The
+selection refuses a batch noise record without it -- a batch noise record is
+never graded without an operating-point source -- and the audit, per point:
+
+- a source of another netlist is refused (its snapshot must hash-match the
+  noise record's): an operating point from another circuit is never joined
+  silently;
+- a source row missing for a grid point, or one with a missing or non-finite
+  node voltage, is an error naming the point and the column;
+- the harness gate itself is **re-derived, never read from the source's
+  `op_pass` flag**: `sim/tools/op_sanity.py` (`|Vout - VDD/2| <= 0.15 VDD`, and
+  `Vout`, `Vd1`, `Vd2`, `Vtail` each within `[0.02, 0.98] VDD`); a failure is an
+  error naming the point.
+
+The report's sources table names the source, and the rule beside it states
+which harness guards are reproduced (`op_pass`: reproduced; the
+closed-loop-gain guard: not). `test_generate.py`'s `NoiseBatchAudit` selects
+the committed batch record this way in a fixture copy.
 
 ### Tests
 
