@@ -91,6 +91,21 @@ jobs:
         # selects (no ngspice, no PDK) and must match the cited record.
         run: python3 signoff/check_signoff.py
 
+      - name: Python call sites match the signatures they resolve to (offline)
+        # A PR's CI tests "base + this PR". When two PRs each change one side
+        # of a shared helper -- one its parameter list, the other a call site
+        # -- both pass alone and git reports no conflict, yet `main` raises
+        # TypeError on the first run that selects that path (#734). This
+        # parses every module under sim/, signoff/, scripts/, layout/ and
+        # design/ and compares each call it can resolve with certainty
+        # against that parameter list; what it cannot resolve it skips, never
+        # guesses. Stdlib only; about a second and a half. The same command
+        # is this repo's `merge.treeChecks` gate, which runs it on the real
+        # merge tree (current base + PR head) before every merge -- see
+        # docs/ci-merge-policy.md. Its own tests (scripts/tests/) run in the
+        # artifact-manifests step below, through the shared runner.
+        run: python3 scripts/check_call_signatures.py
+
       - name: Item 1/9/10 inventory entries still hold (offline)
         # The generic envelopes bind the inventories' bytes; this re-checks
         # what the inventories *name*: source/artifact paths, bench runners
