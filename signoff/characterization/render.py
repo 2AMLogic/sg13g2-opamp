@@ -339,6 +339,14 @@ def render_markdown(report: dict) -> str:
             )
         return cell + ")"
 
+    def _prov_cell(src: dict) -> str:
+        prov = src.get("pdk_provenance") or {}
+        cell = f"{prov.get('status', 'not recorded')}"
+        if prov.get("identity_sha256"):
+            kind = f"; {prov['osdi_source']} OSDI identity" if prov.get("osdi_source") else ""
+            cell += f" (`{_short(prov['identity_sha256'])}`{kind})"
+        return cell
+
     w("| Record | CSV (sha256) | MD (sha256) | ngspice | PDK provenance | Grid | Expected | Observed | Valid | Draws population (sha256, audit) |\n")
     w("|---|---|---|---|---|---|---|---|---|---|\n")
     for key, src in content["sources"].items():
@@ -349,8 +357,7 @@ def render_markdown(report: dict) -> str:
         )
         w(
             f"| {key}{label} | `{src['csv']}` (`{_short(src['csv_sha256'])}`) | `{src['md']}` (`{_short(src['md_sha256'])}`) "
-            f"| {src.get('ngspice') or '—'} | {(src.get('pdk_provenance') or {}).get('status', 'not recorded')}"
-            f"{' (`' + _short(src['pdk_provenance']['identity_sha256']) + '`)' if (src.get('pdk_provenance') or {}).get('identity_sha256') else ''} | {src['grid']} | {src.get('expected_points', '—')} "
+            f"| {src.get('ngspice') or '—'} | {_prov_cell(src)} | {src['grid']} | {src.get('expected_points', '—')} "
             f"| {src.get('observed_points', '—')} | {src.get('valid_points', '—')} | {_draws_cell(src)} |\n"
         )
     draws_rule = content.get("draws_audit_rule")
