@@ -131,6 +131,42 @@ class EnvIdentity(unittest.TestCase):
         (self.tmp / "n/ihp-sg13g2" / ei.OSDI_MANIFEST_REL).unlink()
         self.assertTrue(any("OSDI" in e for e in ei.verify(ei.capture(self.tmp / "n", "ihp-sg13g2", PIN, RID, "ngspice-46"), PIN, RID)))
 
+    def test_manifest_sidecar_refuses_a_runner_identity_beside_its_own(self):
+        """Issue #720: the mirror of schema 2's rule. A schema-1 sidecar
+        carrying the runner form of `osdi` is refused naming the field, and
+        reported whatever shape the digest map has -- never raised on."""
+        needle = "runner OSDI identity beside the build-manifest identity"
+        digests = {name: "0" * 64 for name in ei.REQUIRED_OSDI_FILES}
+        good = self.sidecar()
+        self.assertEqual(ei.verify(good, PIN, RID), [])
+        for label, mutate in (
+            ("the runner source", lambda o: o.update(source="runner")),
+            ("a digest map", lambda o: o.update(digests=digests)),
+            ("a digest map that is not a map", lambda o: o.update(digests="not a map")),
+            ("a digest list", lambda o: o.update(digests=["a"])),
+            ("the runner source and a malformed digest map", lambda o: o.update(source="runner", digests="not a map")),
+            ("the whole runner block", lambda o: o.update(source="runner", digests=digests, jobs=[], backend={})),
+        ):
+            with self.subTest(defect=label):
+                bad = copy.deepcopy(good)
+                mutate(bad["osdi"])
+                self.assertTrue(any(needle in e for e in ei.verify(bad, PIN, RID)))
+        bad = copy.deepcopy(good)
+        bad["osdi"].update(source="runner", digests="not a map")
+        bad["identity_sha256"] = ei.identity_of(bad["models"]["files"], bad["osdi"])
+        self.assertTrue(any(needle in e for e in ei.verify(bad, PIN, RID)))
+
+    def test_identity_of_never_raises_on_a_malformed_osdi_block(self):
+        """Issue #720: the identity digest folds a malformed digest map onto
+        the manifest payload instead of raising; `verify` reports the block."""
+        files = self.sidecar()["models"]["files"]
+        manifest = {"manifest_sha256": "0" * 64, "manifest_schema": "1"}
+        for osdi in ({"source": "runner"}, {"source": "runner", "digests": "not a map"}, {"source": "runner", "digests": ["a"]}, {}):
+            with self.subTest(osdi=osdi):
+                self.assertEqual(ei.identity_of(files, osdi), ei.identity_of(files, {"manifest_sha256": osdi.get("manifest_sha256")}))
+        self.assertEqual(ei.identity_of(files, dict(manifest, source="runner", digests="not a map")),
+                         ei.identity_of(files, manifest))
+
     def test_unresolved_include_is_error(self):
         make_install(self.tmp / "u")
         inst = self.tmp / "u/ihp-sg13g2"
