@@ -464,7 +464,11 @@ class Checker:
                 return None
             directories = [directory]
         else:
-            directories = [mod.path.parent, *mod.search_dirs()]
+            # A file's own directory is on sys.path when it is run or imported
+            # on its own (a script, a test module); inside a package only an
+            # explicit sys.path entry puts it there.
+            own = mod.path.parent
+            directories = ([] if (own / "__init__.py").is_file() else [own]) + mod.search_dirs()
         parts = dotted.split(".") if dotted else []
         found: list[Path] = []
         for directory in directories:
@@ -484,7 +488,7 @@ class Checker:
             else:
                 init = current / "__init__.py"
                 hit = init if init.is_file() else None
-            if hit is not None and hit not in found:
+            if hit is not None and (level or hit != mod.path) and hit not in found:
                 found.append(hit)
         return found[0] if len(found) == 1 else None
 

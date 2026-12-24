@@ -398,6 +398,30 @@ class CrossModuleTest(CheckTest):
             )
             self.assertEqual(self.run_check(), [], f"setup {i} should be skipped")
 
+    def test_module_does_not_resolve_an_import_to_itself(self):
+        # setuptools/_distutils/sysconfig.py does `import sysconfig` for the
+        # stdlib module; a file never means itself by a bare import.
+        self.assertClean(
+            "import sysconfig\nsysconfig.parse_config_h(1, 2, 3)\n", rel="signoff/sysconfig.py"
+        )
+        self.write("def parse_config_h(fp):\n    return {}\n", "signoff/sysconfig.py")
+        self.assertClean("import sysconfig\nsysconfig.parse_config_h(1, 2)\n", rel="signoff/sysconfig.py")
+
+    def test_module_inside_a_package_does_not_see_its_own_directory(self):
+        # Without a sys.path entry, a bare import in a package never reaches
+        # a sibling of the importing file.
+        self.write("", "signoff/pkg/__init__.py")
+        self.write("def _f(a, b):\n    return a\n", "signoff/pkg/helper.py")
+        self.assertClean("import helper\nhelper._f(1)\n", rel="signoff/pkg/mod.py")
+        self.assertFlagged(
+            "import os\nimport sys\n"
+            "sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))\n"
+            "import helper\nhelper._f(1)\n",
+            "missing argument(s)",
+            "'b'",
+            rel="signoff/pkg/mod.py",
+        )
+
     def test_unresolvable_module_is_skipped(self):
         self.assertClean("from no_such_module import _f\n_f(1, 2, 3)\n", rel="signoff/caller.py")
         self.assertClean("import os\nos._f(1)\n", rel="signoff/caller.py")

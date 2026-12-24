@@ -87,9 +87,9 @@ against a local copy of the history, with the checker added to each base:
 
 | Merge replayed | Merge tree | Result |
 |---|---|---|
-| #731 onto the `main` that holds #729 (the incident, 06:27) | `6d10896b` + checker | **blocked**, exit 1, 1.7 s |
+| #731 onto the `main` that holds #729 (the incident, 06:27) | `6d10896b` + checker | **blocked**, exit 1, 1.8 s |
 | #729 onto a `main` that holds #731 (the other order) | same content | **blocked**, exit 1 |
-| #731 onto the fixed `main` (`1ac56207`) | clean | clean, exit 0, 1.7 s |
+| #731 onto the fixed `main` (`1ac56207`) | clean | clean, exit 0, 2.1 s |
 | The incident merge under the config before this change | not built | clean without running: no checks declared |
 
 The refusal names the call and the definition:
@@ -102,7 +102,9 @@ Run directly on extracted trees, the check fails on `6d10896b` and passes on
 `1ac56207` (1.4 s each). Over the 150 first-parent commits of `main` up to
 `1ac56207` (back to 2026-11-24) it flags exactly the two that carried the
 breakage (`6d10896b`, `d9ec089b`) and nothing else. On `1ac56207` it resolves
-3367 calls in 135 modules.
+3367 calls in 135 modules. Pointed at code it was not written against, Python
+3.12's standard library (588 modules) and this host's `dist-packages` (4231
+modules), it reports nothing.
 
 ## Operating the gate
 
