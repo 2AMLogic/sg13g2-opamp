@@ -375,46 +375,6 @@ def _request_limits(req, label: str) -> dict:
     return limits
 
 
-def check_identity(env: dict, repo: Path, envelope: Path, request: Path, body: Path, out: Path,
-                   rid: str, paths: dict, label: str) -> tuple:
-    """The run identity the record states, and the DUT snapshot staged for it.
-
-    The envelope's netlist_closure must name the bench body and exactly one DUT;
-    the committed copies must still hash to what the run simulated (a file
-    edited during the run stages nothing). Returns (identity, snapshot path)."""
-    e = env.get("environment")
-    e = e if isinstance(e, dict) else {}
-    closure = [x for x in e.get("netlist_closure") or [] if isinstance(x, dict)]
-    body_sha = _digest(body)
-    if "sha256:" + str(e.get("netlist_sha256")) != body_sha or [x.get("sha256") for x in closure if x.get("path") == paths["body"]] != [body_sha[7:]]:
-        raise KltRecordError(f"{label}: the bench body {body} ({body_sha}) is not the netlist the run simulated")
-    dut = [x for x in closure if x.get("path") != paths["body"]]
-    if len(dut) != 1 or not isinstance(dut[0].get("path"), str) or not dut[0]["path"]:
-        raise KltRecordError(f"{label}: netlist_closure does not name exactly one DUT beside the bench body ({dut})")
-    source = repo / dut[0]["path"]
-    source_sha = _digest(source) if source.is_file() else None
-    if "sha256:" + str(dut[0].get("sha256")) != source_sha:
-        raise KltRecordError(
-            f"{label}: the committed DUT {dut[0]['path']} hashes to {source_sha}, but the run simulated "
-            f"sha256:{dut[0].get('sha256')} -- the netlist changed during the run; nothing is staged"
-        )
-    engine, version = e.get("engine"), str(e.get("engine_version") or "")
-    if engine != "ngspice" or not re.fullmatch(r"\d+", version):
-        raise KltRecordError(f"{label}: engine {engine!r} {e.get('engine_version')!r} is not an identified ngspice")
-    (out / source.name).write_bytes(source.read_bytes())
-    remote = e.get("remote") if isinstance(e.get("remote"), dict) else {}
-    identity = {
-        "simulator": f"ngspice-{version}",
-        "job_id": remote.get("job_id"),
-        "runner_klt_version": remote.get("runner_klt_version"),
-        "dut_sha256": source_sha,
-        "request_sha256": _digest(request),
-        "bench_body_sha256": body_sha,
-        "envelope_sha256": _digest(envelope),
-    }
-    return identity, f"{BENCH_REL}/netlist-snapshots/{rid}/{source.name}"
-
-
 def record_points(env: dict, req: dict, label: str = "envelope") -> dict:
     """{point_id: {corner, temp_c, vdd, vcm_v, every derived cell}} of a gated
     envelope, or KltRecordError naming the first problem. The gate is the
@@ -474,7 +434,8 @@ def write_record(a) -> Path:
         raise KltRecordError(f"unreadable envelope or request ({exc})") from exc
     label = f"envelope {paths['envelope']}"
     out.mkdir(parents=True)
-    identity, paths["snapshot"] = check_identity(env, repo, Path(a.envelope), request, body, out, rid, paths, label)
+    identity, paths["snapshot"] = _klt_envelope().check_identity(
+        env, repo, Path(a.envelope), request, body, out, rid, paths, label, error=KltRecordError, bench_rel=BENCH_REL)
     points = record_points(env, req, label)
     csv_path, md_path = out / f"{rid}.csv", out / f"{rid}.md"
     csv_path.write_text(klt_csv_text(points), encoding="utf-8")

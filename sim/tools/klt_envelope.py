@@ -25,7 +25,15 @@ What lives here (issue #142; previously copy-pasted into each compare.py):
   tool_summary_lines -- the per-metric comparison entry with its
   out-of-tolerance message, the row.tool stanza and the text-summary tool
   lines, previously copy-pasted across the benches (open-loop-ac's
-  bias-corrected entry variant stays per bench).
+  bias-corrected entry variant stays per bench);
+* check_identity (issue #735): the admission gate of the batch record writers
+  (input-cmr's klt/record.py, input-noise's klt/evidence.py and slew-rate's
+  slew_post.py write-record), previously one copy per writer. A writer passes
+  its own exception class and its BENCH_REL; the gate refuses an envelope
+  whose bench body or single DUT no longer hashes to the committed bytes, or
+  whose engine is not an identified ngspice, and otherwise writes the DUT
+  snapshot into the writer's out-dir and returns the identity dict and the
+  snapshot path the record states.
 
 The output-swing bench (issue #176) needs a selectable point set, a `vcm`
 supply key and extra envelope- and measurement-level rules; those are the
@@ -429,6 +437,54 @@ def check_batch_staged_models(env: dict, label: str) -> Dict[str, str]:
     the staged bytes -- and return `{basename: source_sha256}`: the bytes, as
     they were on the submitting host, that the client staged (#528)."""
     return _batch_model_hashes(env, label)["model sources"]
+
+
+def check_identity(env: dict, repo: Path, envelope: Path, request: Path, body: Path, out: Path,
+                   rid: str, paths: dict, label: str, *, error: type[Exception], bench_rel: str) -> tuple[dict, str]:
+    """The run identity a batch record states, and the DUT snapshot staged for it.
+
+    The one admission gate of the batch record writers (issue #735): the
+    envelope's netlist_closure must name the bench body (`paths["body"]`) and
+    exactly one DUT, the committed copies must still hash to what the run
+    simulated (a netlist edited during the run stages nothing), and the engine
+    must be an identified ngspice. Every refusal raises `error`, the calling
+    writer's own exception class, naming the cause; `out` is then untouched.
+
+    On success the DUT's committed bytes are written to `out/<DUT name>` and
+    (identity, snapshot path) is returned: the identity dict is the record's
+    provenance block, and the snapshot path is where the writer publishes that
+    file, under `bench_rel`."""
+    e = env.get("environment")
+    e = e if isinstance(e, dict) else {}
+    closure = [x for x in e.get("netlist_closure") or [] if isinstance(x, dict)]
+    body_sha = "sha256:" + sha256_file(body)
+    if "sha256:" + str(e.get("netlist_sha256")) != body_sha or [x.get("sha256") for x in closure if x.get("path") == paths["body"]] != [body_sha[7:]]:
+        raise error(f"{label}: the bench body {body} ({body_sha}) is not the netlist the run simulated")
+    dut = [x for x in closure if x.get("path") != paths["body"]]
+    if len(dut) != 1 or not isinstance(dut[0].get("path"), str) or not dut[0]["path"]:
+        raise error(f"{label}: netlist_closure does not name exactly one DUT beside the bench body ({dut})")
+    source = repo / dut[0]["path"]
+    source_sha = ("sha256:" + sha256_file(source)) if source.is_file() else None
+    if "sha256:" + str(dut[0].get("sha256")) != source_sha:
+        raise error(
+            f"{label}: the committed DUT {dut[0]['path']} hashes to {source_sha}, but the run simulated "
+            f"sha256:{dut[0].get('sha256')} -- the netlist changed during the run; nothing is staged"
+        )
+    engine, version = e.get("engine"), str(e.get("engine_version") or "")
+    if engine != "ngspice" or not re.fullmatch(r"\d+", version):
+        raise error(f"{label}: engine {engine!r} {e.get('engine_version')!r} is not an identified ngspice")
+    (out / source.name).write_bytes(source.read_bytes())
+    remote = e.get("remote") if isinstance(e.get("remote"), dict) else {}
+    identity = {
+        "simulator": f"ngspice-{version}",
+        "job_id": remote.get("job_id"),
+        "runner_klt_version": remote.get("runner_klt_version"),
+        "dut_sha256": source_sha,
+        "request_sha256": "sha256:" + sha256_file(request),
+        "bench_body_sha256": body_sha,
+        "envelope_sha256": "sha256:" + sha256_file(envelope),
+    }
+    return identity, f"{bench_rel}/netlist-snapshots/{rid}/{source.name}"
 
 
 def exact_pvt_key(corner: dict) -> Key:

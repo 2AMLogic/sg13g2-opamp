@@ -57,6 +57,17 @@ module also reads a batch envelope's runner evidence for the record lifecycle:
 reports, issue #428) and `check_batch_staged_models` (the staged SPICE model
 closure against each job's attestation, #528).
 
+The batch record writers take their admission gate from it as well:
+`check_identity` (issue #735), the one copy called by
+[`input-cmr/klt/record.py`](input-cmr/klt/record.py),
+[`input-noise/klt/evidence.py`](input-noise/klt/evidence.py) and
+[`slew-rate/slew_post.py`](slew-rate/slew_post.py) `write-record`. A writer
+passes its own exception class and its `BENCH_REL`; the gate refuses an
+envelope whose bench body or single DUT no longer hashes to the committed
+bytes, or whose engine is not an identified ngspice, staging nothing, and
+otherwise writes the DUT snapshot and returns the identity the record states.
+A new batch record writer calls it instead of copying it.
+
 A change to `klt_envelope.py` must keep its regression set green:
 `tools/test_klt_envelope.py` plus every consumer suite, one `test_compare.py`
 per bench — [`open-loop-ac/klt/test_compare.py`](open-loop-ac/klt/test_compare.py),
@@ -69,7 +80,12 @@ per bench — [`open-loop-ac/klt/test_compare.py`](open-loop-ac/klt/test_compare
 [`slew-rate/klt/test_compare.py`](slew-rate/klt/test_compare.py) and
 [`input-cmr/klt/test_compare.py`](input-cmr/klt/test_compare.py) (eight
 `E.run_cli` benches; `cmrr-psrr` carries two `compare.py` callers, so two
-suites there plus its `test_shard.py`).
+suites there plus its `test_shard.py`) — and, for `check_identity`, the
+record-writer suites that call it:
+[`input-cmr/klt/test_record.py`](input-cmr/klt/test_record.py),
+[`input-noise/klt/test_evidence.py`](input-noise/klt/test_evidence.py) and the
+`SlewBatchRecordWriter` cases of
+[`signoff/characterization/test_generate.py`](../signoff/characterization/test_generate.py).
 
 ## PDK pin
 

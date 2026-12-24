@@ -18,6 +18,7 @@ import os
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import klt_envelope as E  # noqa: E402
@@ -783,6 +784,133 @@ class TestRunnerOsdigests(unittest.TestCase):
         with self.assertRaises(E.InputError) as cm:
             E.check_batch_staged_models(bad, "lbl")
         self.assertIn("worker models", str(cm.exception))
+
+
+class WriterRefused(Exception):
+    """A stand-in for a record writer's own exception class (KltRecordError, EvidenceError)."""
+
+
+class TestCheckIdentity(unittest.TestCase):
+    """Issue #735: check_identity, the one admission gate of the batch record
+    writers (input-cmr klt/record.py, input-noise klt/evidence.py and
+    slew-rate slew_post.py write-record), pinned here once; each writer's own
+    suite still drives it through its writer. The fixture is a synthetic repo
+    tree and environment block -- nothing here is evidence about a circuit."""
+
+    BODY = "sim/example/klt/tb_example.body.spice"
+    DUT = "design/netlist/opamp_core.spice"
+    RID = "20261224-000000-abc1234"
+    LABEL = "envelope sim/example/klt/records/x.sim.json"
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.repo = Path(self._tmp.name) / "repo"
+        self.out = Path(self._tmp.name) / "out"
+        self.out.mkdir()
+        self.body, self.dut = self.repo / self.BODY, self.repo / self.DUT
+        self.request, self.envelope = self.repo / "sim/example/klt/example.request.json", Path(self._tmp.name) / "x.sim.json"
+        for path, text in ((self.body, "* bench body\n"), (self.dut, "* DUT\n"), (self.request, "{}\n"), (self.envelope, "{}\n")):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+        self.paths = {"body": self.BODY}
+        self.env = {"environment": {
+            "engine": "ngspice", "engine_version": "47",
+            "netlist_sha256": E.sha256_file(self.body),
+            "netlist_closure": [{"path": self.BODY, "sha256": E.sha256_file(self.body)},
+                                {"path": self.DUT, "sha256": E.sha256_file(self.dut)}],
+            "remote": {"job_id": "klt-sim-0f0f0f0f0f0f", "runner_klt_version": "0.10.0"},
+        }}
+
+    def check(self, bench_rel="sim/example", error=WriterRefused):
+        return E.check_identity(self.env, self.repo, self.envelope, self.request, self.body, self.out, self.RID,
+                                self.paths, self.LABEL, error=error, bench_rel=bench_rel)
+
+    def refuses(self, *needles, error=WriterRefused):
+        """The gate raises exactly `error` naming each needle, and stages nothing."""
+        with self.assertRaises(error) as cm:
+            self.check(error=error)
+        self.assertIs(type(cm.exception), error)
+        self.assertNotIsInstance(cm.exception, E.InputError)
+        for needle in needles:
+            self.assertIn(needle, str(cm.exception))
+        self.assertEqual(list(self.out.iterdir()), [])
+        return str(cm.exception)
+
+    def test_admitted_run_states_the_identity_and_stages_the_snapshot(self):
+        identity, snapshot = self.check()
+        self.assertEqual(identity, {
+            "simulator": "ngspice-47",
+            "job_id": "klt-sim-0f0f0f0f0f0f",
+            "runner_klt_version": "0.10.0",
+            "dut_sha256": "sha256:" + E.sha256_file(self.dut),
+            "request_sha256": "sha256:" + E.sha256_file(self.request),
+            "bench_body_sha256": "sha256:" + E.sha256_file(self.body),
+            "envelope_sha256": "sha256:" + E.sha256_file(self.envelope),
+        })
+        self.assertEqual(snapshot, f"sim/example/netlist-snapshots/{self.RID}/opamp_core.spice")
+        self.assertEqual([p.name for p in self.out.iterdir()], ["opamp_core.spice"])
+        self.assertEqual((self.out / "opamp_core.spice").read_bytes(), self.dut.read_bytes())
+        del self.env["environment"]["remote"]
+        self.assertIsNone(self.check()[0]["job_id"])
+
+    def test_snapshot_path_follows_the_caller_s_bench_rel(self):
+        self.assertEqual(self.check(bench_rel="sim/other-bench")[1],
+                         f"sim/other-bench/netlist-snapshots/{self.RID}/opamp_core.spice")
+
+    def test_refusal_is_raised_in_the_caller_s_own_exception_class(self):
+        class AnotherWriterError(Exception):
+            pass
+
+        self.env["environment"]["netlist_sha256"] = "1" * 64
+        self.refuses("is not the netlist the run simulated")
+        self.refuses("is not the netlist the run simulated", error=AnotherWriterError)
+
+    def test_bench_body_that_is_not_the_simulated_netlist_is_refused(self):
+        e = self.env["environment"]
+        body = e["netlist_closure"][0]
+        e["netlist_sha256"] = "1" * 64
+        self.assertEqual(self.refuses(), f"{self.LABEL}: the bench body {self.body} (sha256:{E.sha256_file(self.body)})"
+                                          " is not the netlist the run simulated")
+        e["netlist_sha256"] = E.sha256_file(self.body)
+        for closure in ([], [dict(body, sha256="2" * 64)], [body, dict(body)]):
+            with self.subTest(closure=closure):
+                e["netlist_closure"] = closure
+                self.refuses("the bench body", "is not the netlist the run simulated")
+        self.env = {}
+        self.refuses("the bench body", "is not the netlist the run simulated")
+
+    def test_closure_without_exactly_one_dut_is_refused(self):
+        closure = self.env["environment"]["netlist_closure"]
+        message = "netlist_closure does not name exactly one DUT beside the bench body"
+        closure.pop()
+        self.assertEqual(self.refuses(message), f"{self.LABEL}: {message} ([])")
+        first = {"path": self.DUT, "sha256": E.sha256_file(self.dut)}
+        second = {"path": "design/netlist/other.spice", "sha256": "3" * 64}
+        closure.extend([first, second])
+        self.assertEqual(self.refuses(message), f"{self.LABEL}: {message} ([{first}, {second}])")
+        closure.pop()
+        closure[-1]["path"] = ""
+        self.refuses(message)
+        closure[-1]["path"] = None
+        self.refuses(message)
+
+    def test_dut_that_no_longer_hashes_to_what_ran_stages_nothing(self):
+        recorded = E.sha256_file(self.dut)
+        self.dut.write_text("* DUT edited after the run\n", encoding="utf-8")
+        self.assertEqual(
+            self.refuses("the netlist changed during the run; nothing is staged"),
+            f"{self.LABEL}: the committed DUT {self.DUT} hashes to sha256:{E.sha256_file(self.dut)}, but the run simulated "
+            f"sha256:{recorded} -- the netlist changed during the run; nothing is staged")
+        os.remove(self.dut)
+        self.refuses(f"the committed DUT {self.DUT} hashes to None, but the run simulated sha256:{recorded}")
+
+    def test_unidentified_engine_is_refused(self):
+        e = self.env["environment"]
+        for engine, version, shown in (("ngspice", "dev", "'dev'"), ("ngspice", None, "None"), ("ltspice", "47", "'47'")):
+            with self.subTest(engine=engine, version=version):
+                e["engine"], e["engine_version"] = engine, version
+                self.assertEqual(self.refuses(), f"{self.LABEL}: engine {engine!r} {shown} is not an identified ngspice")
 
 
 if __name__ == "__main__":
