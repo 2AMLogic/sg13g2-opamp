@@ -55,9 +55,12 @@
       "126/0"
     ],
     "layers_in_stream_without_rules": [
+      "28/0",
       "30/25",
       "63/0",
       "99/50",
+      "111/0",
+      "128/0",
       "129/0",
       "189/0"
     ],
@@ -268,7 +271,7 @@
     "klt_version": "0.9.0",
     "klt_git_commit": "5dbbad05ff42265c92a6f3d2f20d1bbcd2957d49",
     "klt_reinstall_spec": "klayout-tools==0.9.0",
-    "klayout_version": "0.30.12",
+    "klayout_version": "0.30.14",
     "pdk": null,
     "deck": {
       "name": "sg13g2",
@@ -276,9 +279,9 @@
       "released": true
     },
     "input": {
-      "content_hash": "sha256:ab2d926e1974e4e04f0c0363af5139b64034f544e4fdc192df3dd7a79830aa05",
+      "content_hash": "sha256:a1f1377adf7ecf40d0d92ce41572e4823f96dcb973975f832a8536120d316e23",
       "role": "layout"
     },
-    "klayout_version_mismatch": false
+    "klayout_version_mismatch": true
   }
 }

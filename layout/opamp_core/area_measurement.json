@@ -1,14 +1,14 @@
 {
-  "area_dbu2": 2795996000,
-  "area_mm2": "0.002795996",
-  "area_um2": "2795.996",
+  "area_dbu2": 2788800000,
+  "area_mm2": "0.0027888",
+  "area_um2": "2788.8",
   "bbox_dbu": {
     "bottom": -700,
-    "height": 32740,
+    "height": 33200,
     "left": -11500,
-    "right": 73900,
-    "top": 32040,
-    "width": 85400
+    "right": 72500,
+    "top": 32500,
+    "width": 84000
   },
   "dbu_um": "0.001",
   "definition": {
@@ -22,14 +22,14 @@
       "um^2 = DBU product * dbu_um^2 and mm^2 = um^2 / 1e6, exact decimal, unrounded"
     ]
   },
-  "geometry_layer_count": 21,
-  "height_um": "32.74",
+  "geometry_layer_count": 24,
+  "height_um": "33.2",
   "schema": "sg13g2-opamp/area-measurement/1",
   "source": {
     "cell": "opamp_core",
     "gds_path": "layout/opamp_core/opamp_core.gds",
-    "gds_sha256": "ab2d926e1974e4e04f0c0363af5139b64034f544e4fdc192df3dd7a79830aa05"
+    "gds_sha256": "a1f1377adf7ecf40d0d92ce41572e4823f96dcb973975f832a8536120d316e23"
   },
   "status": "proposed -- not ratified (TBD-12 is unresolved)",
-  "width_um": "85.4"
+  "width_um": "84"
 }

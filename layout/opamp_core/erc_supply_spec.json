@@ -45,7 +45,7 @@
     "NOT declared: Metal1/2/3 here carry the signal nets too, so no supply",
     "owns a role outright and claiming one would be false. The independent",
     "evidence that no rail fragment is orphaned is the cited LVS compare",
-    "(status match, 9/9 nets, 32/32 devices) plus generate.py's own",
+    "(status match, 10/10 nets, 33/33 devices) plus generate.py's own",
     "check_connectivity re-extraction.",
     "",
     "THE ties[] DECISION, stated rather than implied (klayout-tools#2169).",
@@ -175,7 +175,11 @@
         "top_plate_via, never bottom_plate. The Miller cap's top plate (MIM",
         "36/0) and its Vmim cut (129/0) are declared nowhere in this spec,",
         "so the capacitor is correctly an open in this DC connectivity",
-        "model and cannot bridge out to d2."
+        "model and cannot bridge out to cc_rz. The nulling resistor",
+        "between cc_rz and d2 is not an open here -- its rppd body is",
+        "GatPoly, a declared conductor -- but neither net is a declared",
+        "supply or port, and the report shows every declared net still as",
+        "exactly one island."
       ]
     },
     {
@@ -184,7 +188,8 @@
       "_comment": [
         "sg13g2.lyp 'TopMetal1.drawing' 126/0 -- the top of the routing",
         "stack this block actually draws (generate.py's own _CONDUCTORS ends",
-        "here). Carries the d2 side of the Miller cap."
+        "here). Carries the cc_rz strap from the Miller cap's top plate to",
+        "the nulling resistor, which continues to d2."
       ]
     },
     {

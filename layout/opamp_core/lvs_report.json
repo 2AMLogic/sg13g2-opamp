@@ -74,24 +74,51 @@
           "reason": "secondary"
         }
       ]
+    },
+    {
+      "class": "rppd",
+      "device_kind": "resistor",
+      "layout_devices": 1,
+      "reference_devices": 1,
+      "compared": [
+        "R"
+      ],
+      "not_compared": [
+        {
+          "parameter": "L",
+          "reason": "secondary"
+        },
+        {
+          "parameter": "W",
+          "reason": "secondary"
+        },
+        {
+          "parameter": "A",
+          "reason": "secondary"
+        },
+        {
+          "parameter": "P",
+          "reason": "secondary"
+        }
+      ]
     }
   ],
-  "mismatch_count": 1,
+  "mismatch_count": 2,
   "error_count": 0,
   "category_counts": {
-    "device.geometry_not_compared": 1
+    "device.geometry_not_compared": 2
   },
   "category_error_counts": {},
   "counts": {
     "nets": {
-      "layout": 9,
-      "reference": 9,
-      "matched": 9
+      "layout": 10,
+      "reference": 10,
+      "matched": 10
     },
     "devices": {
-      "layout": 32,
-      "reference": 32,
-      "matched": 32
+      "layout": 33,
+      "reference": 33,
+      "matched": 33
     },
     "pins": {
       "layout": 6,
@@ -112,17 +139,17 @@
   ],
   "environment": {
     "engine": "klayout",
-    "engine_version": "0.30.12",
+    "engine_version": "0.30.14",
     "netgen_binary": null,
-    "layout_sha256": "ab2d926e1974e4e04f0c0363af5139b64034f544e4fdc192df3dd7a79830aa05",
-    "reference_sha256": "876a5236fc0283bfad36e19b3f08a01faf43c9bce516ceb76e5805e5c0b7d823",
+    "layout_sha256": "a1f1377adf7ecf40d0d92ce41572e4823f96dcb973975f832a8536120d316e23",
+    "reference_sha256": "f68be9d9e62ce2329e75b0293276eb0534a06bd2f81d846a40a85982a2a15447",
     "extracted_netlist": null
   },
   "provenance": {
     "klt_version": "0.9.0",
     "klt_git_commit": "5dbbad05ff42265c92a6f3d2f20d1bbcd2957d49",
     "klt_reinstall_spec": "klayout-tools==0.9.0",
-    "klayout_version": "0.30.12",
+    "klayout_version": "0.30.14",
     "pdk": null,
     "deck": {
       "name": "sg13g2",
@@ -130,10 +157,10 @@
       "released": true
     },
     "input": {
-      "content_hash": "sha256:ab2d926e1974e4e04f0c0363af5139b64034f544e4fdc192df3dd7a79830aa05",
+      "content_hash": "sha256:a1f1377adf7ecf40d0d92ce41572e4823f96dcb973975f832a8536120d316e23",
       "role": "layout"
     },
-    "klayout_version_mismatch": false
+    "klayout_version_mismatch": true
   },
   "mismatches": [
     {
@@ -163,16 +190,51 @@
       "circuit": null,
       "instance": null,
       "subcircuit": null
+    },
+    {
+      "category": "device.geometry_not_compared",
+      "severity": "warning",
+      "description": "device class 'rppd' is a resistor class, whose ['A', 'L', 'P', 'W'] parameter(s) KLayout declares *secondary*: kdb.NetlistComparer compares primary parameters only, so none of them took part in this compare and each is NOT verified -- this resistor's geometry could differ between the two sides by any amount and this run would still report 'match'. The compared parameter(s) were ['R']. Name them in options.compare_parameters to compare them (see docs/cli/lvs.md, 'device.geometry_not_compared')",
+      "side": "both",
+      "net": null,
+      "device": {
+        "layout": null,
+        "reference": null,
+        "class": "rppd"
+      },
+      "property": null,
+      "details": {
+        "device_kind": "resistor",
+        "compared_parameters": [
+          "R"
+        ],
+        "not_compared_parameters": [
+          "A",
+          "L",
+          "P",
+          "W"
+        ],
+        "layout_devices": 1,
+        "reference_devices": 1
+      },
+      "circuit": null,
+      "instance": null,
+      "subcircuit": null
     }
   ],
   "net_correspondence": [
     {
-      "layout": "\\$5",
-      "reference": "D1",
+      "layout": "\\$7",
+      "reference": "CC_RZ",
       "pin": false
     },
     {
       "layout": "\\$6",
+      "reference": "D1",
+      "pin": false
+    },
+    {
+      "layout": "\\$5",
       "reference": "D2",
       "pin": false
     },
