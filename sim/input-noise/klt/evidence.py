@@ -188,46 +188,6 @@ def _repo_rel(path: Path, repo: Path, what: str) -> str:
     return rel.replace(os.sep, "/")
 
 
-def check_identity(env: dict, repo: Path, envelope: Path, request: Path, body: Path, out: Path,
-                   rid: str, paths: dict, label: str) -> tuple[dict, str]:
-    """The run identity the record states, and the DUT snapshot staged for it.
-
-    The envelope's netlist_closure must name the bench body and exactly one DUT;
-    the committed copies must still hash to what the run simulated (a netlist
-    edited during the run stages nothing). Returns (identity, snapshot path)."""
-    e = env.get("environment")
-    e = e if isinstance(e, dict) else {}
-    closure = [x for x in e.get("netlist_closure") or [] if isinstance(x, dict)]
-    body_sha = _digest(body)
-    if "sha256:" + str(e.get("netlist_sha256")) != body_sha or [x.get("sha256") for x in closure if x.get("path") == paths["body"]] != [body_sha[7:]]:
-        raise EvidenceError(f"{label}: the bench body {body} ({body_sha}) is not the netlist the run simulated")
-    dut = [x for x in closure if x.get("path") != paths["body"]]
-    if len(dut) != 1 or not isinstance(dut[0].get("path"), str) or not dut[0]["path"]:
-        raise EvidenceError(f"{label}: netlist_closure does not name exactly one DUT beside the bench body ({dut})")
-    source = repo / dut[0]["path"]
-    source_sha = _digest(source) if source.is_file() else None
-    if "sha256:" + str(dut[0].get("sha256")) != source_sha:
-        raise EvidenceError(
-            f"{label}: the committed DUT {dut[0]['path']} hashes to {source_sha}, but the run simulated "
-            f"sha256:{dut[0].get('sha256')} -- the netlist changed during the run; nothing is staged"
-        )
-    engine, version = e.get("engine"), str(e.get("engine_version") or "")
-    if engine != "ngspice" or not re.fullmatch(r"\d+", version):
-        raise EvidenceError(f"{label}: engine {engine!r} {e.get('engine_version')!r} is not an identified ngspice")
-    (out / source.name).write_bytes(source.read_bytes())
-    remote = e.get("remote") if isinstance(e.get("remote"), dict) else {}
-    identity = {
-        "simulator": f"ngspice-{version}",
-        "job_id": remote.get("job_id"),
-        "runner_klt_version": remote.get("runner_klt_version"),
-        "dut_sha256": source_sha,
-        "request_sha256": _digest(request),
-        "bench_body_sha256": body_sha,
-        "envelope_sha256": _digest(envelope),
-    }
-    return identity, f"{BENCH_REL}/netlist-snapshots/{rid}/{source.name}"
-
-
 def record_md(rid: str, rows: list, corners: dict, identity: dict, harness_id: str, paths: dict) -> str:
     index = {name: i for i, name in enumerate(COLUMNS)}
     by = {row[0]: row for row in rows}
@@ -345,7 +305,8 @@ def write_record(a) -> Path:
         raise EvidenceError(f"{out} already exists; staging starts from an empty directory")
     evidence = out / "evidence"
     evidence.mkdir(parents=True)
-    identity, paths["snapshot"] = check_identity(env, repo, Path(a.envelope), request, body, out, rid, paths, label)
+    identity, paths["snapshot"] = E.check_identity(
+        env, repo, Path(a.envelope), request, body, out, rid, paths, label, error=EvidenceError, bench_rel=BENCH_REL)
     files, rows = {}, []
     for key in E.expected_keys():
         pid = E.key_str(key)
