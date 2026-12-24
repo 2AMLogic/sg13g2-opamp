@@ -6590,6 +6590,28 @@ class IcmrKltAudit(KltEnvelopeAuditControlMixin, RawAuditCase):
             self.edit_json("request", lambda d: d["measurements"].pop(next(i for i, m in enumerate(d["measurements"]) if m["name"] == "icmr_hi_v")))
             self.assert_error("input-cmr request: measurement icmr_hi_v is not declared")
 
+    def test_a_dropped_unpublished_integrity_measurement_is_refused(self):
+        """These bound the evidence without being CSV columns."""
+        for name in ("m5_gmax_sv", "lo_j", "hi_j"):
+            with self.subTest(name=name), self.restore_artifacts("request"):
+                self.edit_json("request", lambda d: d.update(measurements=[m for m in d["measurements"] if m["name"] != name]))
+                self.assert_error(f"input-cmr request: measurement {name} is not declared")
+
+    def test_a_failed_integrity_measurement_is_refused(self):
+        """A consistently `fail`ed envelope is still not evidence: the bench has
+        no ratified limit, so every failed bound is an artifact."""
+        def fail(doc):
+            corner = self.corner(doc)
+            measurement = next(m for m in corner["measurements"] if m["name"] == "vdsat5_frac")
+            measurement.update(value=0.8, status="fail")
+            corner["status"] = "fail"
+            statuses = [c["status"] for c in doc["corners"]]
+            doc.update(status="fail", passed=statuses.count("pass"), failed=statuses.count("fail"))
+
+        with self.restore_artifacts("envelope"):
+            self.edit_json("envelope", fail)
+            self.assert_error("integrity measurement vdsat5_frac = 0.8 failed")
+
     def test_a_redefined_sweep_is_refused(self):
         with self.restore_artifacts("request"):
             self.edit_json("request", lambda d: d["analysis"].update(args="Vcsw 0 1.32 1m"))

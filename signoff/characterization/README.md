@@ -727,8 +727,12 @@ Measured (not yet ratified). What the audit adds on top of the summary:
   one ngspice version admitted by the `sim/pdk.json` floor, and simulated the
   selected DUT snapshot and the pinned bench body at the pinned model deck;
 - the request carries the documented sweep (`dc Vcsw 0 1.32 250u`), every
-  published measurement, and its integrity limits unrelaxed (pinned
-  literally in `common.ICMR_KLT_LIMITS` from `make_requests.py`);
+  published measurement, and every integrity measurement with its limits
+  unrelaxed (pinned literally in `common.ICMR_KLT_LIMITS` from
+  `make_requests.py`);
+- the envelope passes the bench writer's own integrity gate
+  (`compare.index_envelope`): no limit here is ratified, so a failed
+  measurement is an artifact and an error, never a failing row;
 - because both bounds are read off replica cards, each replica in the pinned
   deck is held to the DUT card it stands in for on model, w, l, ng and m --
   the bench's own gate (`replica_geometry.py`), re-applied here, so a redrawn

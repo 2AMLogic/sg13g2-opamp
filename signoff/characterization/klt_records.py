@@ -1090,11 +1090,13 @@ def _load_icmr_klt_population(repo: Path, key: str, ik: dict, expected: list, sn
                               md_text: str, errors: list) -> dict | None:
     """Pin-check and strictly cross-check the batch input-cmr `klt sim` envelope
     (issue #237) and return the per-point raw values (ICMR_KLT_AUDIT_RULE).
-    A corner that merely misses a limit is a clean (failing) corner, and klt's
-    `info` diagnostics are narration; an errored/inconclusive/missing/duplicate/
-    outside corner, a `warning` diagnostic, a missing or non-finite measurement,
-    a stale DUT or bench hash, a replica card that is not the DUT's own drawn
-    device, a request that relaxed an integrity limit, or a regression
+    This request carries no ratified limit, only integrity bounds, so the
+    envelope goes through the bench's own gate (compare.index_envelope) and a
+    failed measurement invalidates the evidence. klt's `info` diagnostics are
+    narration; an errored/inconclusive/missing/duplicate/outside corner, a
+    `warning` diagnostic, a missing or non-finite measurement, a stale DUT or
+    bench hash, a replica card that is not the DUT's own drawn device, a request
+    that dropped a measurement or relaxed an integrity limit, or a regression
     reference that does not show the bench reproducing its harness is an error
     naming the artifact, corner and field."""
     expected_ids = [pid for pid, _ in expected]
@@ -1133,7 +1135,7 @@ def _load_icmr_klt_population(repo: Path, key: str, ik: dict, expected: list, sn
     if analysis.get("kind") != "dc" or analysis.get("args") != "Vcsw 0 1.32 250u":
         problems.append("input-cmr request: analysis is not `dc Vcsw 0 1.32 250u`")
     defs = {m.get("name"): m for m in req.get("measurements") or []}
-    for name in icmr_record.MEASUREMENTS:
+    for name in sorted({*icmr_record.MEASUREMENTS, *ICMR_KLT_LIMITS}):
         if name not in defs:
             problems.append(f"input-cmr request: measurement {name} is not declared")
     for name, limits in ICMR_KLT_LIMITS.items():
@@ -1181,6 +1183,11 @@ def _load_icmr_klt_population(repo: Path, key: str, ik: dict, expected: list, sn
                 f"regression reference {ref['path']}: status {reference.get('status')!r} over {reference.get('points_compared')!r} points "
                 "is not the bench's 45-point same-DUT agreement with its harness"
             )
+    # The writer's integrity gate, so bench and audit admit the same points.
+    try:
+        icmr_record.compare.index_envelope(env, label)
+    except icmr_record.compare.E.InputError as exc:
+        problems.append(str(exc))
     points: dict = {}
     for pid in expected_ids:
         corner = corners.get(pid)
