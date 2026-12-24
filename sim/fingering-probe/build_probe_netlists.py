@@ -62,7 +62,7 @@ from generate import (  # noqa: E402
 
 SCHEMATIC = REPO / "design" / "netlist" / "opamp_core.spice"
 PEX = REPO / "layout" / "opamp_core" / "opamp_core_pex.spice"
-#: lvs_reference.DUMMY_COLUMNS_PER_PAIR (one dummy column at each array end).
+#: Dummy columns per matched pair: one at each array end.
 DUMMY_COLUMNS_PER_PAIR = 2
 VARIANTS = ("lumped", "drawn", "expanded", "extracted_nopar", "extracted")
 #: Variants also written with inn AC-grounded (see inn_acgnd()).

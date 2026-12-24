@@ -280,8 +280,8 @@ so these deltas cannot be attributed to parasitics:
   (`model_mismatch.counts`). This is the intended drawn layout: each matched
   pair is an interdigitated array of half-width units plus two dummy columns,
   and each wide device is folded (`generate.PAIRS` / `generate.FOLDED`). LVS
-  matches 38/38 against the per-finger reference that `lvs_reference.py`
-  derives. Summing every extracted W gives an apparent 1.5x input pair, a 1.5x
+  of the `v0.6.0` stream matched 38/38 against the per-finger reference that
+  `lvs_reference.py` derived for it. Summing every extracted W gives an apparent 1.5x input pair, a 1.5x
   mirror load and an extra 2.2 um NMOS. All of that excess is **dummy**
   devices (gate, drain, source and body tied to the same rail), which carry no
   current. Per active device: M1/M2 = 2 x 1.6 um (schematic 3.2 um), M3/M4 =
@@ -333,7 +333,7 @@ The extraction deck is `sg13g2` with `deck.released: false` (the curated
 starter deck, not the foundry deck). The source/drain implant layers are not
 drawn by `klt gen mos_array` (klayout-tools#2580, see `layout/README.md`);
 whether that changes the extracted device list or junction capacitance was
-not investigated here (LVS matches 38 of 38 devices). Neither the starter-deck
+not investigated here (the `v0.6.0` stream's LVS matched 38 of 38 devices). Neither the starter-deck
 nor the implant caveat has been quantified.
 
 *Rows covered vs not covered post-layout.* Measured by the uncited run: DC gain, GBW, phase margin

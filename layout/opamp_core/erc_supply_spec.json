@@ -77,7 +77,7 @@
     "body_verification 'verified' -- i.e. the device-aware extractor",
     "recognised the same guard rings this spec calls taps, resolved every",
     "NMOS body to vss and every PMOS body to its own well's vdd, and matched",
-    "38/38 devices and 9/9 nets against the reference netlist. Two",
+    "32/32 devices and 9/9 nets against the reference netlist. Two",
     "independent models therefore agree about the ties, one with device",
     "recognition and one without."
   ],

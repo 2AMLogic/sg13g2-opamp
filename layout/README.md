@@ -96,7 +96,7 @@ python3 layout/opamp_core/generate.py --drc-negative-control
 | Thing | Value |
 |---|---|
 | `klt` (for `opamp_core/`) | `0.9.0` — read back from `opamp_core/drc_report.json`'s own `provenance.klt_version` rather than transcribed, so this row cannot drift from the committed bytes it describes. The LVS report records the same value. [`klt-pin.txt`](klt-pin.txt) names the `v0.9.0` tag commit (`5dbbad05ff42265c92a6f3d2f20d1bbcd2957d49`), which CI installs — in its own environment, separate from the job interpreter's `klayout` package — for the `layout-regen` regeneration gate, where a clean checkout at exactly this revision reproduces the committed bytes. It replaces the `v0.6.0` tag commit (`c622e8addb362491664d44ba4d717f354ca88bbd`), the revision through #201. |
-| `klt` (for `opamp_core/erc_report.json`) | `0.9.0` — the same build as the DRC and LVS rows; that report's own `provenance.klt_version` says so. Through `v0.6.0` this row was deliberately a newer build (`0.6.0+g5265f1a27e8f`) than the DRC/LVS one, because the two `ties[]` entries need the tie-isolation fix (klayout-tools#2169 — without it a correct tie declaration reports a false `erc.supply_short` on any routed design) and the asserted-substrate form (`well_layer: null` + `well_boxes`, klayout-tools#2255) that SG13G2's undrawn p-substrate leaves as the only truthful way to declare the `vss` tie. Both ship in `0.9.0`, so one pin now produces all three reports. `0.9.0` also accepts only `_comment` as an annotation key in a supply spec: the spec's prose blocks carry that name, and the former `_ties_decision` block was moved into the spec `_comment` word for word. |
+| `klt` (for `opamp_core/erc_report.json`) | `0.9.0` — the same build as the DRC and LVS rows; that report's own `provenance.klt_version` says so. Through `v0.6.0` this row was deliberately a newer build (`0.6.0+g5265f1a27e8f`) than the DRC/LVS one, because the two `ties[]` entries need the tie-isolation fix (klayout-tools#2169 — without it a correct tie declaration reports a false `erc.supply_short` on any routed design) and the asserted-substrate form (`well_layer: null` + `well_boxes`, klayout-tools#2255) that SG13G2's undrawn p-substrate leaves as the only truthful way to declare the `vss` tie. Both ship in `0.9.0`, so one pin now produces all three reports. `0.9.0` also accepts only `_comment` as an annotation key in a supply spec: the spec's prose blocks carry that name, and the former `_ties_decision` block was moved into the spec `_comment` word for word, apart from its LVS device count, updated (38/38 to 32/32) for the regenerated stream. |
 | Curated `sg13g2` deck | `sha256:1c95db40596afc5412e216009bcf0b775d1d74895b32738447eccbc76336dd15`, 62 rules, `released: true` (`klt deck hash --deck sg13g2`). It replaced `sha256:894326a4e37fb24fef2f7ffc6ae1da55a0e262b0f0bc1c09adc4862909278fda` (43 rules) at `klt 0.8.0`; the 19 added rules are transcribed in `sg13g2_layers.DECK_MIN_UM` and `DECK_MIN_AREA_UM2`, and none of the 43 earlier values moved. |
 | KLayout inside `klt` | `0.30.14`, which the report flags as `provenance.klayout_version_mismatch: true` — that `klt` build was tested against `klayout==0.30.10`. Per `klt`'s own warning the *verdict* is unaffected; report counts could in principle differ on the tested engine. |
 | KLayout used by `builder.py` | `0.30.10` (the host `python3`'s `klayout` package), i.e. the tested version |
@@ -408,8 +408,8 @@ claim, so the holes are disclosed here, quoted verbatim from the report's own
 **`coverage.deck_scope`** — the rule families the curated deck carries at all:
 
 ```
-["Act", "Cnt", "Gat", "M1", "M2", "M3", "M4", "M5",
- "TM1", "TM2", "TV1", "TV2", "V1", "V2", "V3", "V4"]
+["Act", "Cnt", "Gat", "M1", "M2", "M3", "M4", "M5", "MIM", "NW",
+ "TM1", "TM2", "TV1", "TV2", "V1", "V2", "V3", "V4", "pSD"]
 ```
 
 **`coverage.layers_in_stream_without_rules`** — layers the block *draws* that
@@ -463,8 +463,10 @@ because the deck lacks them.
 `mos_array`'s unit devices are drawn without any implant mask: the
 generator draws `Activ`, `GatPoly`, `Cont`, `Metal1` and (for a pfet)
 `NWell`, and no `nSD`/`pSD` over the source/drain diffusion itself. The
-curated deck carries no implant rule, so `klt drc --deck sg13g2` is silent
-about it, and both klt's and IHP's own device recognition derive
+curated deck has no `nSD` rule, and its three `pSD.*` rules constrain only the
+pSD shapes that are drawn (width, space, area). None requires an implant over a
+device's source/drain, so `klt drc --deck sg13g2` is silent about the
+omission, and both klt's and IHP's own device recognition derive
 `sg13_lv_nmos`/`sg13_lv_pmos` from `Activ ∧ GatPoly ∧ ¬NWell` rather than
 from the implant — so the stream extracts correctly. It is, however, not a
 manufacturable mask set as `klt gen` emits it, and **no claim is made here
