@@ -593,7 +593,7 @@ Selection: add `env_sidecar` and `env_sidecar_sha256` (both, or neither) to a
 |---|---|
 | `verified` | sidecar pinned, bound to this record, identity recomputes, compatible with the current `sim/pdk.json` release/simulator |
 | `legacy-unverified` | no sidecar selected (every record committed before #191); numbers and electrical verdicts are unchanged, PDK provenance is *not claimed* and is never invented retroactively -- it needs a new run and a new record |
-| `error` | sidecar missing, hash-pin mismatch, malformed, tampered, for another record, or incompatible (e.g. `release_tag` changed after the run): the record's rows grade ERROR, so a configuration change cannot relabel old records as verified |
+| `error` | sidecar missing, hash-pin mismatch, malformed, tampered, for another record, incompatible (e.g. `release_tag` changed after the run), or simulator disagreement, where the sidecar observed a different ngspice than the record's evidence ran on -- the version the summary `.md` names (`check_pdk_provenance`) or the version a pinned `klt sim` envelope ran on (`_carry_ngspice_version`), both in `records.py`: the record's rows grade ERROR, so a configuration change cannot relabel old records as verified |
 
 A `verified` record's block (`sources.<record>.pdk_provenance`) states which
 OSDI identity it carries (issue #720): `osdi_manifest_sha256` for schema 1;
