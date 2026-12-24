@@ -155,15 +155,18 @@ argument, here:
   duplication cost.
 
 **Item 3's coverage disclosure is in `layout/README.md`**, quoted verbatim
-from the cited report's own `coverage` block: `deck_scope` (16 rule
-families), `layers_in_stream_without_rules` (`31/0`, `36/0`, `63/0`, `129/0`,
-`189/0` — the n-well and the MIM plate among them) and `rules_skipped` (6 of
-43, all `no_applicable_geometry`). `klt signoff` reports those three fields
-but does not grade them, so a `met` verdict on item 3 is **not** evidence the
-gaps were disclosed; read the disclosure, not the verdict. And the deck
-itself is klayout-tools' own curated 43-rule starter deck, **not IHP's
-foundry signoff deck** — see `layout/README.md` → "Curated deck vs. IHP's
-foundry deck".
+from the cited report's own `coverage` block: `deck_scope` (19 rule
+families), `layers_in_stream_without_rules` (`30/25`, `63/0`, `99/50`,
+`129/0`, `189/0` — the matched arrays' dummy-column marker and the MIM
+plate's `Vmim` cut among them), `unchecked_rules` (`NW.b1`, net-aware, not
+run by this engine) and `rules_skipped` (6 of 62, all
+`no_applicable_geometry`). `klt signoff` reports those fields but does not
+grade them, so a `met` verdict on item 3 is **not** evidence the gaps were
+disclosed; read the disclosure, not the verdict. The deck itself is
+klayout-tools' own curated 62-rule starter deck (43 rules through the
+`v0.6.0` layout pin, when the n-wells, the tap implants and the MIM plate
+were still unchecked), **not IHP's foundry signoff deck** — see
+`layout/README.md` → "Curated deck vs. IHP's foundry deck".
 
 **Items 1, 9 and 10 are cited through artifact-anchored `generic` envelopes**
 (klayout-tools#2718, available from the pinned revision on). These items have
@@ -379,7 +382,7 @@ graded verdict rests on, stated here rather than left in the envelope:
   stream draws exactly one label per port — so it cannot, even in principle,
   report a severed-but-unlabelled rail fragment. `nets[].matched_islands: 1`
   in the report is that bound made visible. The independent evidence that no
-  fragment is orphaned is the cited LVS compare (9/9 nets, 38/38 devices,
+  fragment is orphaned is the cited LVS compare (9/9 nets, 32/32 devices,
   `status: "match"`) and the generator's own connectivity self-check — not
   this rule.
 - **The antenna half of the same envelope checked nothing.** `klt` ships an
