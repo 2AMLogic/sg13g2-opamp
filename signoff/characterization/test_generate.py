@@ -186,6 +186,9 @@ class Fixture:
                 files.update(pin["path"] for pin in rec["cmrr_psrr_klt"]["files"].values())
             if "offset_klt_raw" in rec:
                 files.update(pin["path"] for pin in rec["offset_klt_raw"]["files"].values())
+            if "icmr_klt" in rec:
+                files.update(pin["path"] for pin in rec["icmr_klt"]["files"].values())
+                files.add(rec["icmr_klt"]["regression_reference"]["path"])
         files.update({generate.SELECTION_REL, generate.GENERATOR_REL})
         for rel in files:
             dst = self.root / rel
@@ -4983,6 +4986,7 @@ class PinnedPopulationNeedsItsAudit(unittest.TestCase):
             "offset_klt_raw": OffsetKltAudit.test_pinned_artifacts_without_their_audit_are_refused,
             "slew_klt": SlewKltAudit.test_pinned_artifacts_without_their_audit_are_refused,
             "cmrr_psrr_klt": CmrrPsrrKltAudit.test_pinned_artifacts_without_their_audit_are_refused,
+            "icmr_klt": IcmrKltAudit.test_pinned_artifacts_without_their_audit_are_refused,
             "swing_two_pass": self.test_two_pass_swing_requires_the_swing_audit,
         }
         case_keys = {population for _, population, _ in self.CASES}
@@ -6319,6 +6323,275 @@ def stage_swing_two_pass_record(root: Path, rid: str, expected: list, dut_sha: s
         "grid": "pvt45", "valid_when": [["op_pass", "==", "1"]], "definition_checks": ["swing_raw_audit"],
         "swing_two_pass": {"files": files},
     }
+
+
+# ---------------------------------------------------------------------------
+# issue #237: the input-cmr batch record -- the bench's record writer
+# (sim/input-cmr/klt/record.py) and the signoff audit of the pinned envelope.
+
+# The committed first grid record (PR #680): the batch `klt sim` envelope of
+# sim/input-cmr/klt/ over the 45 points, measured on the lumped DUT with the
+# deck as of dc08f5e7. The fixtures below rebind its netlist closure to the
+# committed deck and DUT (the measurements stay), as a re-run on the committed
+# netlist would record them.
+ICMR_BATCH_RID = "20261215-040944-10113ba8"
+ICMR_HARNESS_CSV = "sim/input-cmr/records/20260921-174405-65f5fb4.csv"
+ICMR_BATCH_FILES = {
+    "envelope": f"sim/input-cmr/klt/records/{ICMR_BATCH_RID}.sim.json",
+    "request": "sim/input-cmr/klt/icmr.request.json",
+    "bench_body": "sim/input-cmr/klt/tb_cmr.body.spice",
+    "regression_reference": f"sim/input-cmr/klt/records/{ICMR_BATCH_RID}.compare.json",
+}
+
+
+def stage_icmr_batch_record(root: Path, staging: Path) -> dict:
+    """Run the bench's record writer on the committed grid envelope and install
+    what it stages -- the CSV, the Markdown twin, the DUT snapshot and the
+    selection entry, plus the pinned envelope, request, bench body and
+    regression reference -- under `root` at the repo paths the entry names.
+    Returns the entry."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("icmr_record", REPO / "sim" / "input-cmr" / "klt" / "record.py")
+    record = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(record)
+
+    class Args:
+        pass
+
+    a = Args()
+    a.rid, a.repo_root, a.out_dir, a.harness_id = ICMR_BATCH_RID, root, staging / ICMR_BATCH_RID, "20260921-174405-65f5fb4"
+    a.request, a.body = root / ICMR_BATCH_FILES["request"], root / ICMR_BATCH_FILES["bench_body"]
+    for rel in ICMR_BATCH_FILES.values():
+        dst = root / rel
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(REPO / rel, dst)
+    a.envelope = root / ICMR_BATCH_FILES["envelope"]
+    envelope = json.loads(a.envelope.read_text(encoding="utf-8"))
+    body_sha = generate.sha256_file(a.body).removeprefix("sha256:")
+    dut_sha = generate.sha256_file(root / "design/netlist/opamp_core.spice").removeprefix("sha256:")
+    for entry in envelope["environment"]["netlist_closure"]:
+        entry["sha256"] = body_sha if entry["path"] == ICMR_BATCH_FILES["bench_body"] else dut_sha
+    envelope["environment"]["netlist_sha256"] = body_sha
+    a.envelope.write_text(json.dumps(envelope), encoding="utf-8")
+    out = record.write_record(a)
+    entry = json.loads((out / f"{ICMR_BATCH_RID}.record.json").read_text(encoding="utf-8"))["record"]
+    for rel, staged in ((entry["csv"], f"{ICMR_BATCH_RID}.csv"), (entry["md"], f"{ICMR_BATCH_RID}.md"),
+                        (entry["netlist_snapshot"], "opamp_core.spice")):
+        dst = root / rel
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(out / staged, dst)
+    return entry
+
+
+class IcmrKltAudit(KltEnvelopeAuditControlMixin, RawAuditCase):
+    """Issue #237: the input-cmr batch record audited against the hash-pinned
+    batch `klt sim` envelope (definition check icmr_klt_audit). The committed
+    selection pins the local harness CSV; these tests select the record the
+    bench's own writer stages from the committed grid envelope in a fixture
+    copy."""
+
+    SUPPORTS_IN_PLACE = False  # The batch setup replaces the selected input-cmr record.
+    RECORD = "input-cmr"
+    POINT = "mos_tt_27C_1.20V"
+    RAW_KEY = "icmr_klt"
+    DEFINITION_CHECK = "icmr_klt_audit"
+    REQUIRED_ARTIFACT_KINDS = ALL_ARTIFACT_KINDS = common.ICMR_KLT_KINDS
+    ENVELOPE_KINDS = ("envelope",)
+    BENCH_BODY_KINDS = ("bench_body",)
+    MISSING_ARTIFACT_LABEL = "batch input-cmr artifact"
+    EXPECTED_NGSPICE_VERSION = 47
+    NON_AUDIT_CHECKS = ()
+
+    def setUp(self) -> None:
+        super().setUp()
+        if self.fx is None:
+            return
+        self.stage()
+
+    def fresh(self) -> None:
+        super().fresh()
+        self.stage()
+
+    def stage(self) -> dict:
+        entry = stage_icmr_batch_record(self.fx.root, self.fx.root / "staging")
+        self.fx.selection["records"][self.RECORD] = entry
+        self.fx.save_selection()
+        repoint_inventory(self.fx.root, ICMR_HARNESS_CSV, entry["csv"])
+        return entry
+
+    def rebind_body(self, doc: dict) -> None:
+        """Let the envelope claim the bench body as it now stands on disk."""
+        body_sha = generate.sha256_file(self.rawfile("bench_body")).removeprefix("sha256:")
+        for entry in doc["environment"]["netlist_closure"]:
+            if entry["path"] == self.raw()["files"]["bench_body"]["path"]:
+                entry["sha256"] = body_sha
+        doc["environment"]["netlist_sha256"] = body_sha
+
+    # --- the acceptance ---------------------------------------------------------
+
+    def test_writer_record_is_accepted_and_the_rows_stay_measured(self):
+        content = self.fx.build()
+        self.assertEqual(self.errors(content), [])
+        audit = content["sources"][self.RECORD][self.RAW_KEY]
+        self.assertEqual((audit["status"], audit["job"], audit["points"]), ("verified", "klt-sim-ec4babac54af", 45))
+        self.assertEqual(audit["regression_reference"], ICMR_BATCH_FILES["regression_reference"])
+        self.assertEqual(content["sources"][self.RECORD]["valid_points"], 45)
+        rows = rows_by_id(content)
+        for rid in ("icmr_span", "icmr_lower", "icmr_upper"):
+            self.assertEqual(rows[rid]["verdict"], "MEASURED", rid)
+            self.assertEqual(rows[rid]["source"]["csv"], self.fx.selection["records"][self.RECORD]["csv"])
+            self.assertTrue(rows[rid]["coverage"]["complete"], rid)
+        self.assertEqual(rows["icmr_lower"]["measured_worst"]["point"], "mos_ss_-40C_1.08V")
+        self.assertEqual(rows["icmr_upper"]["measured_worst"]["point"], "mos_fs_125C_1.08V")
+        # DR-0006's low-rail finding rides along as row context, counted from the record.
+        span = rows["icmr_span"]["context"][0]
+        self.assertEqual(span["label"], "points where the measured range excludes the nominal Vcm = VDD/2")
+        outside = [pid for pid, _ in records.expected_points(self.fx.selection["grids"]["pvt45"]) if self.cell("contains_vcm", pid) == "0"]
+        self.assertEqual((span["count"], span["of"]), (len(outside), 45))
+        md = generate.render_markdown(generate.make_report(content, None, self.fx.root))
+        self.assertEqual(md.count(content["icmr_klt_audit_rule"]), 1)
+
+    @no_fixture
+    def test_pinned_limits_are_the_request_generator_s(self):
+        """The audit's literal integrity limits are the ones make_requests.py pins."""
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location("icmr_compare_limits", REPO / "sim" / "input-cmr" / "klt" / "compare.py")
+        compare = importlib.util.module_from_spec(spec)
+        assert spec.loader is not None
+        spec.loader.exec_module(compare)
+        self.assertEqual(common.ICMR_KLT_LIMITS, compare.INTEGRITY_LIMITS)
+
+    @no_fixture
+    def test_every_published_measurement_is_pinned_by_the_request(self):
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location("icmr_record_columns", REPO / "sim" / "input-cmr" / "klt" / "record.py")
+        record = importlib.util.module_from_spec(spec)
+        assert spec.loader is not None
+        spec.loader.exec_module(record)
+        declared = {m["name"] for m in json.loads((REPO / ICMR_BATCH_FILES["request"]).read_text(encoding="utf-8"))["measurements"]}
+        self.assertLessEqual(set(record.MEASUREMENTS), declared)
+        self.assertEqual(set(record.KLT_COLUMNS), {"point_id", "corner", "temp_c", "vdd_v", "vcm_v", "contains_vcm", *record.FLAGS, *record.MEASUREMENTS})
+
+    # --- negative controls on the summary cells ---------------------------------
+
+    def test_edited_bound_cell_is_refused(self):
+        with self.fx.restore_csv(self.RECORD):
+            self.fx.set_cell(self.RECORD, self.POINT, "icmr_lo_v", "0.5")
+            self.definition_error()
+            self.assertTrue(any("icmr_lo_v '0.5' is not the pinned envelope's" in e for e in self.errors(self.fx.build())))
+
+    def test_edited_context_cell_is_refused(self):
+        """`contains_vcm` is DR-0006's low-rail finding as row context: it must
+        follow from the pinned bounds and Vcm = VDD/2."""
+        with self.fx.restore_csv(self.RECORD):
+            self.assertEqual(self.cell("contains_vcm"), "1")
+            self.fx.set_cell(self.RECORD, self.POINT, "contains_vcm", "0")
+            self.definition_error()
+
+    def test_a_cleared_validity_flag_withdraws_the_point(self):
+        """A validity flag is a gate, not an audited cell: cleared, its point is
+        invalid at every ICMR row (never an extremum, never a pass) -- the
+        same rule every batch record's flags follow."""
+        for column in ("op_pass", "lo_located", "hi_converged"):
+            with self.subTest(column=column), self.fx.restore_csv(self.RECORD):
+                self.assertEqual(self.cell(column), "1")
+                self.fx.set_cell(self.RECORD, self.POINT, column, "0")
+                content = self.fx.build()
+                self.assertEqual(self.errors(content), [])
+                for rid in ("icmr_span", "icmr_lower", "icmr_upper"):
+                    row = rows_by_id(content)[rid]
+                    self.assertEqual(row["verdict"], "INCOMPLETE", (column, rid))
+                    self.assertIn(self.POINT, row["coverage"]["invalid"], (column, rid))
+                    self.assertFalse(row["coverage"]["complete"], (column, rid))
+
+    def test_edited_supply_cell_is_refused(self):
+        with self.fx.restore_csv(self.RECORD):
+            self.fx.set_cell(self.RECORD, self.POINT, "vcm_v", "0.61")
+            self.definition_error()
+
+    # --- negative controls on the request and the deck --------------------------
+
+    def test_a_relaxed_integrity_limit_is_refused(self):
+        def relax(doc):
+            next(m for m in doc["measurements"] if m["name"] == "hi_crossings")["limits"]["max"] = 1.5
+
+        with self.restore_artifacts("request"):
+            self.edit_json("request", relax)
+            self.assert_error("input-cmr request: measurement hi_crossings limits are {'min': 0.99, 'max': 1.5}", "never relaxed")
+
+    def test_an_undeclared_measurement_is_refused(self):
+        with self.restore_artifacts("request"):
+            self.edit_json("request", lambda d: d["measurements"].pop(next(i for i, m in enumerate(d["measurements"]) if m["name"] == "icmr_hi_v")))
+            self.assert_error("input-cmr request: measurement icmr_hi_v is not declared")
+
+    def test_a_redefined_sweep_is_refused(self):
+        with self.restore_artifacts("request"):
+            self.edit_json("request", lambda d: d["analysis"].update(args="Vcsw 0 1.32 1m"))
+            self.assert_error("input-cmr request: analysis is not `dc Vcsw 0 1.32 250u`")
+
+    def test_a_replica_left_at_another_geometry_is_refused(self):
+        """Both bounds are read off replica cards: one that is not the DUT's own
+        drawn device measures another device's edge. This is the bench's own
+        gate (run.sh, replica_geometry.py), re-applied to the pinned deck."""
+        def widen(text):
+            line = next(l for l in text.splitlines() if l.startswith("XM5r "))
+            return text.replace(line, re.sub(r"w=\S+", "w=9.9u", line))
+
+        def split_pairs(text):
+            line = next(l for l in text.splitlines() if l.startswith("XMpairr "))
+            return text.replace(line, re.sub(r"m=\S+", "m=3", line))
+
+        for mutate, device in ((widen, "XM5 w"), (split_pairs, "XM1 m")):
+            with self.subTest(device=device), self.restore_artifacts("bench_body", "envelope"):
+                self.edit_text("bench_body", mutate)
+                self.edit_json("envelope", self.rebind_body)
+                self.assert_error(f"bench body: replica {device}: DUT ")
+
+    def test_a_supply_that_does_not_sweep_vcm_with_vdd_is_refused(self):
+        def off_centre(doc):
+            self.corner(doc)["supply_v"]["vcm"] = 0.61
+
+        with self.restore_artifacts("envelope"):
+            self.edit_json("envelope", off_centre)
+            self.assert_error("supplies", "do not put Vcm at VDD/2")
+
+    # --- the regression reference ------------------------------------------------
+
+    def test_regression_reference_must_still_show_the_same_dut_agreement(self):
+        ref = self.raw()["regression_reference"]
+        path = self.fx.root / ref["path"]
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        for status, count in (("disagree", 45), ("agree", 44)):
+            with self.subTest(status=status, count=count):
+                doc.update(status=status, points_compared=count)
+                path.write_text(json.dumps(doc), encoding="utf-8")
+                ref["sha256"] = generate.sha256_file(path)
+                self.fx.save_selection()
+                self.assert_error("is not the bench's 45-point same-DUT agreement with its harness")
+
+    def test_regression_reference_pin_still_binds(self):
+        ref = self.raw()["regression_reference"]
+        path = self.fx.root / ref["path"]
+        path.write_bytes(path.read_bytes() + b"\n")
+        self.assert_error(f"{ref['path']} does not match its selection pin")
+
+    def test_regression_reference_must_be_named_and_pinned(self):
+        ref = self.raw()
+        original = ref.pop("regression_reference")
+        try:
+            self.fx.save_selection()
+            with self.assertRaisesRegex(generate.SelectionError, re.escape("`icmr_klt` must be an object with exactly `files` and `regression_reference`")):
+                self.fx.build()
+            ref["regression_reference"] = {"path": original["path"]}
+            self.fx.save_selection()
+            with self.assertRaisesRegex(generate.SelectionError, re.escape("regression_reference needs string `path` and `sha256`")):
+                self.fx.build()
+        finally:
+            ref["regression_reference"] = original
 
 
 class SlewBatchRecordWriter(unittest.TestCase):

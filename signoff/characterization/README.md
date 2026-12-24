@@ -42,7 +42,7 @@ entrypoint.
 | [`defchecks.py`](defchecks.py) | The definition checks — per-point identities a record's derived column must obey — and the `DEFINITION_CHECKS` table `load_record` dispatches on. | `common`, `paths` |
 | [`rows.py`](rows.py) | Spec-clause bound parsing, CL/load validation and `evaluate_row`. | `common` |
 | [`raw_records.py`](raw_records.py) | Five population loaders for per-point samples, noise, slew, swing, and two-pass swing evidence. | `common`, `paths` |
-| [`klt_records.py`](klt_records.py) | Batch `klt sim` loaders for open-loop AC, slew, CMRR/PSRR, input offset and the batch-noise provenance, plus the operating-point source a batch noise record joins. They verify pinned envelopes, requests, and bench bodies. | `common`, `paths`, `rows` |
+| [`klt_records.py`](klt_records.py) | Batch `klt sim` loaders for open-loop AC, slew, CMRR/PSRR, input offset, input common-mode range and the batch-noise provenance, plus the operating-point source a batch noise record joins. They verify pinned envelopes, requests, and bench bodies. | `common`, `paths`, `rows` |
 | [`records.py`](records.py) | `load_record` dispatches to the population loaders, checks PDK and simulator provenance, the historical-record declaration and the cross-record join rule, and determines grid coverage and per-point validity. | `common`, `paths`, `defchecks`, `rows`, `raw_records`, `klt_records` |
 | [`selection.py`](selection.py) | `load_selection`, the `_validate_*_selection` family that holds every raw-artifact pin to its bench's measurement configuration, and the shape of the `historical` declarations. | `common`, `paths`, `defchecks` |
 | [`render.py`](render.py) | `render_markdown` and its cell helpers. `check()` re-renders a committed record and compares it to its `.md` twin, so this output is part of the reproduction contract. | — (leaf) |
@@ -658,6 +658,53 @@ bodies' stimulus (`check_stimulus`: unit AC magnitude on `Vinp`/`Vsrip`), the
 two decks' shared Av0 and both plateau guards -- all on the pinned artifacts,
 independent of any harness record. No spec bound moves. A control whose
 snapshot is missing, or whose CSV no longer matches its pin, is still an error.
+
+### Input common-mode range from batch evidence (issue #237)
+
+`input-cmr` may select the 45-point batch grid instead of the local harness
+CSV: `icmr_klt` = `{files: {envelope, request, bench_body},
+regression_reference}`, each file with its sha256. The batch record is minted
+by the bench itself: `sim/input-cmr/klt/record.py` derives
+`records/<id>.csv` and `.md`, the DUT snapshot `netlist-snapshots/<id>/` and
+the selection entry `klt/records/<id>.record.json` from the run's own
+envelope, as the slew-rate and input-noise runners do. Every cell is either
+an envelope measurement copied verbatim or derived by a function of that
+module (`vcm_v`, the `icmr_span_v` cross-check, `contains_vcm` and the three
+validity flags), and definition check `icmr_klt_audit` (`ICMR_KLT_AUDIT_RULE`
+in the generated report, emitted only when a record selects the family)
+re-applies the same functions to the pinned envelope.
+
+The definition does not change with the evidence: DR-0006's input-stage range,
+lower bound the `v(tail) = Vdsat(M5)` crossing and upper bound the
+pair-saturation crossing at each sample's own body bias. The ICMR row stays
+Measured (not yet ratified). What the audit adds on top of the summary:
+
+- the envelope decides all 45 corners exactly once, ran as a batch job, names
+  one ngspice version admitted by the `sim/pdk.json` floor, and simulated the
+  selected DUT snapshot and the pinned bench body at the pinned model deck;
+- the request carries the documented sweep (`dc Vcsw 0 1.32 250u`), every
+  published measurement, and its integrity limits unrelaxed (pinned
+  literally in `common.ICMR_KLT_LIMITS` from `make_requests.py`);
+- because both bounds are read off replica cards, each replica in the pinned
+  deck is held to the DUT card it stands in for on model, w, l, ng and m --
+  the bench's own gate (`replica_geometry.py`), re-applied here, so a redrawn
+  DUT can never be measured against another device's edge;
+- `regression_reference` pins PR #680's same-DUT comparison of this `klt sim`
+  form against the local harness that defined the bounds
+  (`klt/records/20261215-040944-10113ba8.compare.json`, 45 of 45 points
+  `agree`); it must still read `agree` over the 45 points. The harness record
+  is not a control for a different DUT: a re-run's own comparison with it is
+  reported by the bench, never hidden.
+
+`valid_when` is `op_pass`, `lo_located` and `hi_converged` (each `== 1`);
+`op_pass` is the harness's own centre-operating-point rule (the output is
+expected to be railed in this open-loop bench, so it is not part of it).
+`contains_vcm` -- DR-0006's low-rail finding, the points whose measured range
+excludes the nominal `Vcm = VDD/2` -- is row context, audited against the
+pinned bounds. `test_generate.py`'s `IcmrKltAudit` is the control suite: it
+stages the committed first grid envelope through the bench's writer and
+covers every refusal above; `sim/input-cmr/klt/test_record.py` covers the
+writer itself.
 
 ### Slew-rate from batch evidence (issue #501)
 

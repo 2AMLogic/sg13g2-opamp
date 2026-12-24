@@ -26,6 +26,7 @@ from common import (
 from defchecks import DEFINITION_CHECKS
 from klt_records import (
     _load_cmrr_psrr_klt_population,
+    _load_icmr_klt_population,
     _load_klt_population,
     _load_noise_klt_provenance,
     _load_noise_op_join,
@@ -357,7 +358,7 @@ def _read_record(repo: Path, key: str, spec: dict, grid: dict, env: dict, record
     # to carry the simulator version (3d, 3e, 3e'', 3g, 3h).
     batch_evidence = (spec.get("noise_raw") or {}).get("batch") is not None or any(
         spec.get(population) is not None
-        for population in ("klt_raw", "slew_klt", "cmrr_psrr_klt", "offset_klt_raw")
+        for population in ("klt_raw", "slew_klt", "cmrr_psrr_klt", "offset_klt_raw", "icmr_klt")
     )
     if len(versions) != 1 and not (not versions and batch_evidence):
         errors.append(
@@ -639,6 +640,22 @@ def _read_record(repo: Path, key: str, spec: dict, grid: dict, env: dict, record
             envelope_ngspice = f"ngspice-{cmrr_psrr_pop['version']}"
             _carry_ngspice_version(key, src, envelope_ngspice, "the pinned cmrr-psrr envelopes", spec, env, errors)
 
+    # 3e-icmr. batch input-cmr `klt sim` envelope (issue #237), cross-checked.
+    icmr_klt_pop: dict | None = None
+    ik = spec.get("icmr_klt")
+    if ik is not None:
+        icmr_klt_pop = _load_icmr_klt_population(repo, key, ik, expected, spec["netlist_snapshot"], md_text, errors)
+        src["icmr_klt"] = {
+            "status": "verified" if icmr_klt_pop is not None else "error",
+            "points": len(expected),
+            "pins_sha256": sha256_bytes(canonical_json(ik["files"]).encode("utf-8")),
+            "regression_reference": ik["regression_reference"]["path"],
+        }
+        if icmr_klt_pop is not None:
+            src["icmr_klt"]["job"] = icmr_klt_pop["job"]
+            src["icmr_klt"]["cload_f"] = icmr_klt_pop["cload_f"]
+            _carry_ngspice_version(key, src, f"ngspice-{icmr_klt_pop['version']}", "the pinned input-cmr envelope", spec, env, errors)
+
     # 3f'. batch two-pass swing evidence (issue #503), the klt-era alternative.
     swing_pop: dict | None = None
     swtp = spec.get("swing_two_pass")
@@ -723,7 +740,7 @@ def _read_record(repo: Path, key: str, spec: dict, grid: dict, env: dict, record
     def run_definition_checks(pid: str, row: dict) -> None:
         for name in spec.get("definition_checks", []):
             check, needs = DEFINITION_CHECKS[name]
-            pop = {"draws": draws_pass, "samples": sample_pop, "noise": noise_pop, "slew": slew_pop, "swing": swing_pop, "klt": klt_pop, "slew_klt": slew_klt_pop, "cmrr_psrr_klt": cmrr_psrr_pop, "offset_klt": offset_klt_pop}.get(needs)
+            pop = {"draws": draws_pass, "samples": sample_pop, "noise": noise_pop, "slew": slew_pop, "swing": swing_pop, "klt": klt_pop, "slew_klt": slew_klt_pop, "cmrr_psrr_klt": cmrr_psrr_pop, "offset_klt": offset_klt_pop, "icmr_klt": icmr_klt_pop}.get(needs)
             if needs and pop is None:
                 continue  # the population load above already reported why
             problem = check(row, pop)

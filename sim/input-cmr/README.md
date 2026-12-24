@@ -298,6 +298,53 @@ The grid path is the authoritative one: its record below, not the local one,
 is what #237 re-mints on the drawn-fingering netlist, and `run_cmr_sweep.sh`
 stays in place as the harness every grid record is joined against, untouched.
 
+### The batch record (issue #237)
+
+`klt/record.py` turns a grid envelope into the record the signoff report can
+select. After `klt/run.sh grid` has published `klt/records/<id>.sim.json`,
+run (from the repository root)
+
+    python3 sim/input-cmr/klt/record.py write-record --rid <id> --repo-root . \
+        --envelope sim/input-cmr/klt/records/<id>.sim.json \
+        --request sim/input-cmr/klt/icmr.request.json \
+        --body sim/input-cmr/klt/tb_cmr.body.spice \
+        --harness-id 20260921-174405-65f5fb4 --out-dir <new directory>
+
+and publish what it stages, no-clobber, at the paths its entry names. From
+the envelope, `icmr.request.json` and `tb_cmr.body.spice` it derives
+
+    records/<id>.csv, records/<id>.md            (sim/input-cmr/records/)
+    netlist-snapshots/<id>/opamp_core.spice      the DUT the run simulated
+    klt/records/<id>.record.json                 the record's selection entry
+
+Every cell is either an envelope measurement copied verbatim (the two bounds,
+the integrity quantities and the state read at the bounds and at the centre
+bias) or derived in that one module: `vcm_v`, `contains_vcm` (the harness's
+own rule) and the validity flags `op_pass`, `lo_located`, `hi_converged`.
+signoff/characterization's `icmr_klt_audit` re-applies the same functions to
+the pinned envelope, so bench and audit share one definition of every cell.
+The writer refuses what the audit would refuse: an envelope that is not a
+complete 45-point grid, a DUT or deck that is not the one the envelope
+simulated (a netlist edited during the run stages nothing), and a missing
+regression reference.
+
+The regression reference is `klt/records/20261215-040944-10113ba8.compare.json`
+(PR #680): the same-DUT comparison of this `klt sim` form against the local
+harness that defined the bounds. It is what shows the batch deck measures the
+harness's ICMR, so the selection entry pins it and the audit requires it to
+still read `agree` over the 45 points. The harness record
+`20260921-174405-65f5fb4` itself is not a control for a different DUT: a
+re-run on a changed netlist compares against it (`compare.json`, exit 5) and
+the differences are listed and explained in this README, never dropped.
+
+Folding this step into `klt/run.sh grid` itself, as the slew-rate and
+input-noise runners do, is left for the first live re-run that can check it
+against a real envelope.
+
+Offline controls: `python3 -m unittest discover -s sim/input-cmr/klt -p
+'test_record.py'` (the writer on the committed first grid envelope, and the
+derived cells on synthetic measurements).
+
 ### First grid record
 
 `run.sh grid` on the lumped netlist `design/netlist/opamp_core.spice`, the one
