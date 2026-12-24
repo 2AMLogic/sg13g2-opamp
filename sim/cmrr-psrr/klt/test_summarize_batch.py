@@ -1,4 +1,8 @@
-"""Exercise the offline record writer with the selected, same-DUT direct envelopes."""
+"""Exercise the offline record writer with the selected, same-DUT direct envelopes.
+
+Issue #716: a changed design netlist gets its own batch record, netlist snapshot and
+not-compared statements, through the paired runners against a stand-in klt.
+"""
 import hashlib
 import json
 import os
@@ -10,11 +14,21 @@ import tempfile
 import unittest
 
 HERE = Path(__file__).resolve().parent
+REPO = HERE.parents[2]
 sys.path.insert(0, str(HERE))
-from stimulus_fixtures import disabled_bench_cards, halve_stimulus  # noqa: E402
+sys.path.insert(0, str(HERE.parents[1] / "tools"))
+from klt_envelope import exact_pvt_key, key_str  # noqa: E402
+from stimulus_fixtures import disabled_bench_cards, halve_stimulus, shift_gains, simulate_netlist  # noqa: E402
 
 CMRR = HERE / "records/20261125-011804-02d78dd.cmrr.sim.json"
 PSRR = HERE / "records/20261125-011604-02d78dd.direct.sim.json"
+SNAPSHOT_ID = "20260921-151815-707b34c"
+SNAPSHOT_REL = f"sim/cmrr-psrr/netlist-snapshots/{SNAPSHOT_ID}/opamp_core.spice"
+NETLIST = REPO / "design/netlist/opamp_core.spice"
+RESIZED = NETLIST.read_text().replace("w=3.2u l=0.13u", "w=3.3u l=0.13u", 1)
+RECOMMENTED = NETLIST.read_text().replace("XM1 d1", "* reviewed by hand\n\nXM1 d1", 1)
+JOIN = HERE / "records/20261016-171154-ff5ee9a.compare.json"
+HARNESS = HERE.parent / "records/20260921-151815-707b34c.csv"
 
 INFO = {"severity": "info", "code": "dc_homotopy_recovery", "recovered_via": "dynamic_gmin_stepping",
         "message": "DC operating point recovered via dynamic gmin stepping"}
@@ -43,15 +57,26 @@ class BatchRecordWriter(unittest.TestCase):
         self.inputs = bench / "klt/records"
         self.inputs.mkdir(parents=True)
         self.out = bench / "records"
+        self.out.mkdir()
+        self.snapshots = bench / "netlist-snapshots"
         self.runner = bench / "run_klt_record.sh"
         shutil.copy(HERE.parent / self.runner.name, self.runner)
         (bench.parent / "record-paths.sh").symlink_to(HERE.parents[1] / "record-paths.sh")
         (bench.parent / "tools").symlink_to(HERE.parents[1] / "tools")
-        (bench / "netlist-snapshots").symlink_to(HERE.parent / "netlist-snapshots")
-        for name in ("summarize_batch.py", "compare_cmrr_direct.py",
+        self.snapshots.mkdir()
+        (self.snapshots / SNAPSHOT_ID).symlink_to(HERE.parent / "netlist-snapshots" / SNAPSHOT_ID)
+        design = self.root / "design/netlist"
+        design.mkdir(parents=True)
+        shutil.copy(NETLIST, design / NETLIST.name)
+        signoff = self.root / "signoff/characterization"
+        signoff.mkdir(parents=True)
+        (signoff / "common.py").symlink_to(REPO / "signoff/characterization/common.py")
+        for name in ("summarize_batch.py", "compare_cmrr_direct.py", "compare_direct.py",
+                     "run_direct.sh", "run_cmrr_direct.sh",
                      "tb_cmrr_direct.body.spice", "tb_psrr_direct.body.spice",
                      "cmrr_direct.request.json", "psrr_direct.request.json"):
             shutil.copy(HERE / name, bench / "klt" / name)
+        (bench.parent / "env.sh").symlink_to(HERE.parents[1] / "env.sh")
         self.restore_inputs()
 
     def restore_inputs(self):
@@ -63,11 +88,6 @@ class BatchRecordWriter(unittest.TestCase):
                               env={**os.environ, "SKIP_RUN": "1", "RECORD_ID": "test", **env})
 
     def test_live_run_compares_and_publishes_its_own_envelopes(self):
-        klt = self.inputs.parent
-        for name in ("run_direct.sh", "run_cmrr_direct.sh", "compare_direct.py"):
-            shutil.copy(HERE / name, klt / name)
-        (self.root / "sim/env.sh").symlink_to(HERE.parents[1] / "env.sh")
-
         # Stage a competing pair with consistent arithmetic but different gains.
         # The replay client publishes it while the second submission is running.
         for path, operand, rejection in ((CMRR, "acm0_db", "cmrr_db"), (PSRR, "avs0_db", "psrr_db")):
@@ -345,6 +365,7 @@ esac
             (self.inputs / path.name).write_text(json.dumps(doc))
         result = self.publish()
         self.assertNotEqual(result.returncode, 0)
+        self.assertIn("neither the current design/netlist/opamp_core.spice", result.stderr)
         self.assertIn("netlist-snapshots/20260921-151815-707b34c/opamp_core.spice", result.stderr)
         self.assertEqual(list(self.out.iterdir()), [])
 
@@ -418,3 +439,205 @@ esac
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(list(self.out.iterdir()), [self.out / "test.md"])
         self.assertEqual((self.out / "test.md").read_text(), "prior\n")
+
+    def change_netlist(self, text, d_av0=0.4, d_operand=-0.3):
+        """Stage another design netlist and both committed envelopes as simulations of it."""
+        netlist = self.root / "design/netlist/opamp_core.spice"
+        netlist.write_text(text)
+        digest = hashlib.sha256(netlist.read_bytes()).hexdigest()
+        for path in (CMRR, PSRR):
+            doc = simulate_netlist(json.loads(path.read_text()), digest)
+            if d_av0 or d_operand:
+                shift_gains(doc, d_av0, d_operand)
+            (self.root / ("changed" + "".join(path.suffixes))).write_text(json.dumps(doc))
+        return netlist.read_bytes()
+
+    def stage_body(self, envelope, body_text):
+        """Point a staged envelope at other bench bytes, consistently."""
+        doc = json.loads(envelope.read_text())
+        rel = doc["netlist"]["path"]
+        body = self.root / rel
+        body.write_text(body_text)
+        digest = hashlib.sha256(body.read_bytes()).hexdigest()
+        env = doc["environment"]
+        next(e for e in env["netlist_closure"] if e["path"] == rel)["sha256"] = digest
+        env["netlist_sha256"] = digest
+        doc["provenance"]["input"]["content_hash"] = "sha256:" + digest
+        envelope.write_text(json.dumps(doc))
+
+    def replay(self, **env):
+        """Run the paired live path against a klt stand-in that returns the staged envelopes."""
+        replay = self.root / "replay-klt"
+        replay.write_text("""#!/bin/sh
+set -eu
+case "$1" in
+    --version) echo offline-replay ;;
+    sim)
+        case "${2##*/}" in
+            psrr_direct.request.json) cat "${REPLAY_PSRR}" ;;
+            cmrr_direct.request.json) cat "${REPLAY_CMRR}" ;;
+            *) exit 2 ;;
+        esac ;;
+    *) exit 2 ;;
+esac
+""")
+        replay.chmod(0o755)
+        settings = {"SKIP_RUN": "0", "KLT": replay.name, "PATH": f"{self.root}:{os.environ['PATH']}",
+                    "REPLAY_CMRR": str(self.root / "changed.cmrr.sim.json"),
+                    "REPLAY_PSRR": str(self.root / "changed.direct.sim.json"), "PDK_ROOT": str(self.root),
+                    "PSRR_JOIN_RECORD": str(JOIN), "CMRR_HARNESS_CSV": str(HARNESS)}
+        return self.publish(**{**settings, **env})
+
+    def compare_reports(self):
+        reports = {}
+        for deck in ("direct", "cmrr"):
+            report, = self.inputs.glob(f"*.{deck}.compare.json")
+            reports[deck] = json.loads(report.read_text())
+        return reports
+
+    def snapshot_names(self):
+        return sorted(p.name for p in self.snapshots.iterdir())
+
+    def test_changed_circuit_publishes_its_own_snapshot_and_says_what_was_not_compared(self):
+        resized = self.change_netlist(RESIZED)
+        result = self.replay(RECORD_ID="changed")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        snapshot = self.snapshots / "changed/opamp_core.spice"
+        self.assertEqual(snapshot.read_bytes(), resized)
+        self.assertEqual(self.snapshot_names(), ["20260921-151815-707b34c", "changed"])
+        md = (self.out / "changed.md").read_text()
+        self.assertIn("(snapshot `sim/cmrr-psrr/netlist-snapshots/changed/opamp_core.spice`, same sha256).", md)
+        self.assertIn(f"`design/netlist/opamp_core.spice` is not the circuit of `{SNAPSHOT_REL}`", md)
+        self.assertIn("**Regression control: not compared.**", md)
+        self.assertIn("**PSRR at 1 kHz: not measured.**", md)
+        self.assertIn("do not cover this DUT's bias network", md)
+        self.assertNotIn("cover the shared bias network", md)
+        self.assertNotIn("stays selected as", md)
+        self.assertIn("into CL = 2 pF [DR-1]", md)
+        csv = (self.out / "changed.csv").read_text()
+        committed = (HERE.parent / "records/20261125-103814-7fb5ff0.csv").read_text()
+        self.assertEqual(len(csv.splitlines()), 46)
+        self.assertEqual(csv.splitlines()[0], committed.splitlines()[0])
+        cmrr = json.loads((self.root / "changed.cmrr.sim.json").read_text())
+        measured = {key_str(exact_pvt_key(c)): {m["name"]: m["value"] for m in c["measurements"]} for c in cmrr["corners"]}
+        header = csv.splitlines()[0].split(",")
+        published = {dict(zip(header, line.split(",")))["point_id"]: dict(zip(header, line.split(",")))
+                     for line in committed.splitlines()[1:]}
+        for line in csv.splitlines()[1:]:
+            row = dict(zip(header, line.split(",")))
+            m = measured[row["point_id"]]
+            self.assertAlmostEqual(float(row["cmrr_db"]), m["av0_db"] - m["acm0_db"], places=6)
+            self.assertNotEqual(row["av0_db"], published[row["point_id"]]["av0_db"])
+        reports = self.compare_reports()
+        self.assertEqual((reports["direct"]["status"], reports["direct"]["points_compared"]), ("not_compared", 0))
+        skipped, = reports["direct"]["not_compared"]
+        self.assertEqual(skipped["baseline_circuit"], SNAPSHOT_REL)
+        self.assertEqual(reports["cmrr"]["status"], "not_compared")
+        self.assertEqual(reports["cmrr"]["out_of_tolerance"], [])
+        self.assertTrue(reports["cmrr"]["not_compared"][0]["baseline_circuit"].endswith(SNAPSHOT_REL))
+        self.assertNotIn("harness_shift_db", reports["cmrr"]["row"])
+        self.assertIn("NOT compared with the two-envelope join", result.stdout)
+        self.assertNotIn("agrees with the two-envelope join", result.stdout)
+        self.assertIn("joins the PSRR direct envelope at all 45 points", result.stdout)
+        for report in reports.values():
+            self.assertNotIn("agree", json.dumps(report["status"]))
+
+    def test_committed_envelopes_of_a_changed_circuit_summarize_with_skip_run(self):
+        resized = self.change_netlist(RESIZED)
+        for path in (CMRR, PSRR):
+            shutil.copy(self.root / ("changed" + "".join(path.suffixes)), self.inputs / path.name)
+        result = self.publish(RECORD_ID="resummarized")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.snapshots / "resummarized/opamp_core.spice").read_bytes(), resized)
+        self.assertIn("**Regression control: not compared.**", (self.out / "resummarized.md").read_text())
+
+    def test_changed_circuit_needs_a_record_id_to_name_its_snapshot(self):
+        self.change_netlist(RESIZED)
+        result = subprocess.run(
+            [sys.executable, str(self.inputs.parent / "summarize_batch.py"),
+             str(self.root / "changed.cmrr.sim.json"), str(self.root / "changed.direct.sim.json"),
+             str(self.out / "bare.csv"), str(self.out / "bare.md")],
+            text=True, capture_output=True, timeout=20, cwd=self.root)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("record id", result.stderr)
+        self.assertEqual(list(self.out.iterdir()), [])
+
+    def test_comment_only_edit_is_the_same_circuit_with_its_own_snapshot(self):
+        commented = self.change_netlist(RECOMMENTED, d_av0=0, d_operand=0)
+        result = self.replay(RECORD_ID="commented")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.snapshots / "commented/opamp_core.spice").read_bytes(), commented)
+        md = (self.out / "commented.md").read_text()
+        self.assertIn(f"same circuit as `{SNAPSHOT_REL}`, comment and blank lines aside", md)
+        self.assertNotIn("not compared", md)
+        reports = self.compare_reports()
+        self.assertEqual({deck: rep["status"] for deck, rep in reports.items()}, {"direct": "agree", "cmrr": "agree"})
+        self.assertNotIn("not_compared", reports["direct"])
+        self.assertNotIn("not_compared", reports["cmrr"])
+        self.assertIn("(direct PSRR agrees with the two-envelope join at all 45 points)", result.stdout)
+        self.assertIn("(direct CMRR joins the PSRR direct envelope at all 45 points)", result.stdout)
+
+    def test_comment_only_edit_keeps_the_decisions_of_the_pinned_record(self):
+        self.change_netlist(RECOMMENTED, d_av0=0, d_operand=0)
+        for path in (CMRR, PSRR):
+            shutil.copy(self.root / ("changed" + "".join(path.suffixes)), self.inputs / path.name)
+        result = self.publish(RECORD_ID="commented")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        md = (self.out / "commented.md").read_text()
+        sentence = (f"(snapshot `sim/cmrr-psrr/netlist-snapshots/commented/opamp_core.spice`, same sha256; "
+                    f"same circuit as `{SNAPSHOT_REL}`, comment and blank lines aside).")
+        committed = (HERE.parent / "records/20261125-103814-7fb5ff0.md").read_text()
+        self.assertEqual(md.replace(sentence, f"(snapshot `{SNAPSHOT_REL}`, same sha256)."), committed)
+
+    def test_changed_circuit_with_a_swapped_stimulus_publishes_neither_file(self):
+        self.change_netlist(RESIZED)
+        self.stage_body(self.root / "changed.cmrr.sim.json", (HERE / "tb_psrr_direct.body.spice").read_text())
+        result = self.replay(RECORD_ID="swapped")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("stimulus check: CMRR body", result.stderr)
+        self.assertEqual(list(self.out.iterdir()), [])
+        self.assertEqual(self.snapshot_names(), ["20260921-151815-707b34c"])
+
+    def test_missing_baseline_snapshot_stops_the_record(self):
+        self.change_netlist(RESIZED)
+        join = json.loads(JOIN.read_text())
+        join["inputs"]["harness_csv"]["path"] = "sim/cmrr-psrr/records/20261125-103814-7fb5ff0.csv"
+        orphan = self.root / "orphan-join.compare.json"
+        orphan.write_text(json.dumps(join))
+        result = self.replay(RECORD_ID="orphan", PSRR_JOIN_RECORD=str(orphan))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("netlist snapshot", result.stderr)
+        self.assertIn("20261125-103814-7fb5ff0/opamp_core.spice is missing", result.stderr)
+        self.assertEqual(list(self.out.iterdir()), [])
+        self.assertEqual(self.snapshot_names(), ["20260921-151815-707b34c"])
+
+    def test_missing_harness_snapshot_stops_the_record(self):
+        self.change_netlist(RESIZED)
+        result = self.replay(RECORD_ID="orphan", CMRR_HARNESS_CSV=str(HERE.parent / "records/20261125-103814-7fb5ff0.csv"))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("netlist snapshot", result.stderr)
+        self.assertEqual(list(self.out.iterdir()), [])
+        self.assertEqual(self.snapshot_names(), ["20260921-151815-707b34c"])
+
+    def test_existing_snapshot_directory_refuses_the_record_id(self):
+        self.change_netlist(RESIZED)
+        (self.snapshots / "taken").mkdir()
+        result = self.replay(RECORD_ID="taken")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("already exists", result.stderr)
+        self.assertEqual(list(self.out.iterdir()), [])
+        self.assertEqual(self.snapshot_names(), ["20260921-151815-707b34c", "taken"])
+        self.assertEqual(list(self.out.parent.glob(".reserve-*")), [])
+
+    def test_failed_second_publication_rolls_back_the_snapshot_too(self):
+        self.change_netlist(RESIZED)
+        real_ln = shutil.which("ln")
+        ln = self.root / "ln"
+        ln.write_text('#!/bin/sh\ncase "$2" in *.md) echo prior > "$2";; esac\n'
+                      f'exec "{real_ln}" "$@"\n')
+        ln.chmod(0o755)
+        result = self.replay(RECORD_ID="test", PATH=f"{self.root}:{os.environ['PATH']}")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(list(self.out.iterdir()), [self.out / "test.md"])
+        self.assertEqual(self.snapshot_names(), ["20260921-151815-707b34c"])
+        self.assertEqual(list(self.out.parent.glob(".reserve-*")), [])

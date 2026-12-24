@@ -3,6 +3,31 @@ import hashlib
 import json
 import math
 
+DUT = "design/netlist/opamp_core.spice"
+
+
+def simulate_netlist(doc, digest):
+    """Present a direct-deck envelope as a simulation of the DUT netlist whose sha256 is `digest`."""
+    for entry in doc["environment"]["netlist_closure"]:
+        if entry["path"] == DUT:
+            entry["sha256"] = digest
+    return doc
+
+
+def shift_gains(doc, d_av0, d_operand):
+    """Move a direct deck's gains as another circuit would, keeping its in-deck subtraction."""
+    for corner in doc["corners"]:
+        m = {item["name"]: item for item in corner["measurements"]}
+        operand, rejection = ("avs0_db", "psrr_db") if "psrr_db" in m else ("acm0_db", "cmrr_db")
+        m["av0_db"]["value"] += d_av0
+        m[operand]["value"] += d_operand
+        result = m[rejection]
+        value = m["av0_db"]["value"] - m[operand]["value"]
+        if result["margin"] is not None:
+            result["margin"] += value - result["value"]
+        result["value"] = value
+    return doc
+
 
 def halve_stimulus(root, envelope, source):
     doc = json.loads(envelope.read_bytes())

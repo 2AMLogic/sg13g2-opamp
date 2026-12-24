@@ -427,6 +427,19 @@ class TestCliScaffold(unittest.TestCase):
             self.assertEqual(rep["inputs"]["extra"], {"path": "x"})
             self.assertEqual(self._cli(argv, status="disagree")[0], 1)
 
+    def test_ok_statuses_admits_a_skipped_comparison(self):
+        with tempfile.TemporaryDirectory() as d:
+            argv = ["compare", "--envelope", self._good(d), "--extra", "x"]
+            self.assertEqual(self._cli(argv, status="not_compared")[0], 1)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                rc = E.run_cli(argv, description="d", compare_help="h",
+                               harness_args=(("--extra", {"required": True}),),
+                               index_fn=self._index, run=lambda a, tool, env: {"status": "not_compared"},
+                               inputs=(), summary=lambda rep: f"S {rep['status']}",
+                               ok_statuses=("agree", "not_compared"))
+            self.assertEqual((rc, out.getvalue()), (0, "S not_compared\n"))
+
     def test_input_error_exits_2(self):
         with tempfile.TemporaryDirectory() as d:
             rc, out, err = self._cli(["compare", "--envelope", self._good(d), "--extra", "boom"])

@@ -9,27 +9,41 @@ weight are the negative controls, each of which must fail and name the cause:
 a swapped common-mode/supply stimulus, a stale or misjoined Av0 point (wrong
 corner, wrong DUT hash), a failed plateau guard (shown, not hidden), and an old
 fixed-harness record presented as batch evidence.
+
+Issue #716: the harness record is a control for its own circuit only. An
+envelope of a changed netlist is compared with this run's PSRR deck and the
+stimulus check, never with the harness Acm0, and the report says so.
 """
 
 from __future__ import annotations
 
+import contextlib
 import copy
 import glob
+import hashlib
+import io
 import json
 import os
+from pathlib import Path
 import sys
+import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.normpath(os.path.join(HERE, "..", "..", "tools")))
 import compare_cmrr_direct as C  # noqa: E402
 from klt_envelope import InputError  # noqa: E402
+from stimulus_fixtures import shift_gains, simulate_netlist  # noqa: E402
 
 RECORDS = os.path.join(HERE, "records")
 CMRR = sorted(glob.glob(os.path.join(RECORDS, "*.cmrr.sim.json")))[-1]
 PSRR = sorted(glob.glob(os.path.join(RECORDS, "*.direct.sim.json")))[-1]
 HARNESS = os.path.join(HERE, "..", "records", "20260921-151815-707b34c.csv")
+NETLIST = Path(HERE).parents[2] / C.DUT
+RESIZED = NETLIST.read_text().replace("w=3.2u l=0.13u", "w=3.3u l=0.13u", 1)
+RECOMMENTED = NETLIST.read_text().replace("XM1 d1", "* reviewed by hand\n\nXM1 d1", 1)
 
 
 def _load(path):
@@ -52,10 +66,24 @@ class CompareCmrrDirect(unittest.TestCase):
         self.harness = C.load_harness(HARNESS)
         self.cbody, self.pbody = _read(C.DEFAULT_CMRR_BODY), _read(C.DEFAULT_PSRR_BODY)
 
-    def _compare(self, cmrr=None, psrr=None, cbody=None, pbody=None):
+    def _compare(self, cmrr=None, psrr=None, cbody=None, pbody=None, harness_csv=HARNESS):
         cmrr, psrr = cmrr or self.cmrr, psrr or self.psrr
         return C.compare(C.index_envelope(cmrr), C.index_envelope(psrr, "psrr", C.PSRR_MEASUREMENTS), self.harness,
-                         cmrr, psrr, cbody or self.cbody, pbody or self.pbody)
+                         cmrr, psrr, cbody or self.cbody, pbody or self.pbody, harness_csv)
+
+    def _changed(self, text, d_av0=0.4, d_operand=-0.3):
+        """A staged design netlist and both envelopes as simulations of it, with moved gains."""
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        netlist = Path(temp.name) / "opamp_core.spice"
+        netlist.write_text(text)
+        cmrr, psrr = copy.deepcopy(self.cmrr), copy.deepcopy(self.psrr)
+        digest = hashlib.sha256(netlist.read_bytes()).hexdigest()
+        for doc in (cmrr, psrr):
+            simulate_netlist(doc, digest)
+            if d_av0 or d_operand:
+                shift_gains(doc, d_av0, d_operand)
+        return netlist, cmrr, psrr
 
     def test_baseline_agrees(self):
         rep = self._compare()
@@ -285,6 +313,111 @@ class CompareCmrrDirect(unittest.TestCase):
             psrr_req = json.load(f)
         for k in ("corners", "models", "analysis", "options"):  # same run conditions as the PSRR deck
             self.assertEqual(req[k], psrr_req[k], k)
+
+    def test_changed_circuit_skips_the_harness_control_and_says_so(self):
+        netlist, cmrr, psrr = self._changed(RESIZED)
+        with mock.patch.object(C, "CURRENT_DUT", netlist):
+            rep = self._compare(cmrr=cmrr, psrr=psrr)
+            self.assertEqual(self._compare()["status"], "agree")
+        self.assertEqual((rep["status"], rep["out_of_tolerance"]), ("not_compared", []))
+        self.assertEqual(rep["points_compared"], 45)
+        skipped, = rep["not_compared"]
+        self.assertIn("acm0_db", skipped["check"])
+        self.assertIn("harness record", skipped["check"])
+        self.assertEqual(skipped["baseline"], HARNESS)
+        self.assertEqual(skipped["baseline_circuit"], C.SNAPSHOT.as_posix())
+        self.assertEqual(skipped["simulated_circuit"], str(netlist))
+        self.assertEqual(skipped["tolerance_db"], C.ACM0_HARNESS_ABS_DB)
+        self.assertIn("another circuit", skipped["reason"])
+        self.assertIn("check_stimulus", skipped["lost_coverage"])
+        self.assertNotIn("harness_shift_db", rep["row"])
+        self.assertNotIn("acm0_vs_harness_abs_db", rep["tolerances"])
+        self.assertEqual(sorted(rep["tolerances"]), ["av0_vs_psrr_deck_abs_db", "consistency_abs_db"])
+        for name in ("acm0_vs_harness_delta_db", "av0_vs_harness_shift_db", "cmrr_vs_harness_shift_db"):
+            self.assertNotIn(name, rep["points"][0])
+        self.assertTrue(all(abs(q["av0_vs_psrr_deck_delta_db"]) < C.AV0_JOIN_ABS_DB for q in rep["points"]))
+        self.assertEqual(rep["row"]["worst"]["verdict"], "pass")
+        text = C._summary(rep)
+        self.assertIn("status not_compared", text)
+        self.assertIn("NOT COMPARED: ", text)
+        self.assertIn("Av0 vs this run's PSRR direct envelope", text)
+        self.assertNotIn("harness record: Av0", text)
+
+    def test_same_circuit_report_carries_no_not_compared_stanza(self):
+        rep = self._compare()
+        self.assertNotIn("not_compared", rep)
+        self.assertEqual(sorted(rep["tolerances"]), ["acm0_vs_harness_abs_db", "av0_vs_psrr_deck_abs_db",
+                                                     "consistency_abs_db"])
+        self.assertIn("harness_shift_db", rep["row"])
+        self.assertNotIn("NOT COMPARED", C._summary(rep))
+
+    def test_changed_circuit_keeps_the_av0_join_and_the_consistency_checks(self):
+        netlist, cmrr, psrr = self._changed(RESIZED)
+        shift_gains(cmrr, 0.3, 0)
+        with mock.patch.object(C, "CURRENT_DUT", netlist):
+            rep = self._compare(cmrr=cmrr, psrr=psrr)
+        self.assertEqual(rep["status"], "disagree")
+        self.assertEqual(len(rep["out_of_tolerance"]), 45)
+        self.assertTrue(all("stale or misjoined Av0" in m for m in rep["out_of_tolerance"]))
+        self.assertEqual(len(rep["not_compared"]), 1)
+        self.assertIn("OUT OF TOLERANCE: ", C._summary(rep))
+
+    def test_changed_circuit_keeps_the_stimulus_check(self):
+        netlist, cmrr, psrr = self._changed(RESIZED)
+        swapped = self.cbody.replace("Vcmb inpb midb dc 0 ac 1", "Vsrip vddb vdd dc 0 ac 1")
+        with mock.patch.object(C, "CURRENT_DUT", netlist):
+            with self.assertRaisesRegex(InputError, "swapped stimulus|AC sources"):
+                self._compare(cmrr=cmrr, psrr=psrr, cbody=swapped)
+            with self.assertRaisesRegex(InputError, "Vcmb"):
+                self._compare(cmrr=cmrr, psrr=psrr, pbody=self.pbody + "Vcmb inpb midb dc 0 ac 1\n")
+
+    def test_comment_only_edit_is_the_same_circuit(self):
+        self.assertEqual(C.normalized_netlist_hash(NETLIST),
+                         C.normalized_netlist_hash(C.REPO / C.SNAPSHOT))
+        netlist, cmrr, psrr = self._changed(RECOMMENTED, d_av0=0, d_operand=0)
+        self.assertNotEqual(hashlib.sha256(netlist.read_bytes()).hexdigest(),
+                            hashlib.sha256(NETLIST.read_bytes()).hexdigest())
+        with mock.patch.object(C, "CURRENT_DUT", netlist):
+            rep = self._compare(cmrr=cmrr, psrr=psrr)
+        baseline = self._compare()
+        self.assertEqual(rep["status"], "agree")
+        self.assertNotIn("not_compared", rep)
+        self.assertEqual({k: v for k, v in rep.items() if k != "conditions"},
+                         {k: v for k, v in baseline.items() if k != "conditions"})
+
+    def test_unknown_dut_is_refused(self):
+        cmrr, psrr = simulate_netlist(copy.deepcopy(self.cmrr), "a" * 64), simulate_netlist(copy.deepcopy(self.psrr), "a" * 64)
+        with self.assertRaisesRegex(InputError, "neither the current " + C.DUT):
+            self._compare(cmrr=cmrr, psrr=psrr)
+        with self.assertRaisesRegex(InputError, C.SNAPSHOT.as_posix()):
+            self._compare(cmrr=cmrr, psrr=psrr)
+
+    def test_missing_harness_snapshot_is_refused(self):
+        orphan = os.path.join(HERE, "..", "records", "20261125-103814-7fb5ff0.csv")
+        with self.assertRaisesRegex(InputError, "20261125-103814-7fb5ff0/opamp_core.spice is missing"):
+            self._compare(harness_csv=orphan)
+
+    def test_cli_exits_zero_on_a_not_compared_report(self):
+        netlist, cmrr, psrr = self._changed(RESIZED)
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        paths = []
+        for name, doc in (("cmrr.sim.json", cmrr), ("direct.sim.json", psrr)):
+            path = os.path.join(temp.name, name)
+            with open(path, "w") as f:
+                json.dump(doc, f)
+            paths.append(path)
+        report = os.path.join(temp.name, "report.json")
+        out = io.StringIO()
+        with mock.patch.object(C, "CURRENT_DUT", netlist), contextlib.redirect_stdout(out):
+            rc = C.main(["compare", "--envelope", paths[0], "--psrr-envelope", paths[1],
+                         "--harness-csv", HARNESS, "--json-out", report])
+        self.assertEqual(rc, 0, out.getvalue())
+        with open(report) as f:
+            saved = json.load(f)
+        self.assertEqual(saved["status"], "not_compared")
+        self.assertEqual(saved["inputs"]["harness_csv"]["path"], HARNESS)
+        self.assertIn("NOT COMPARED: ", out.getvalue())
 
 
 if __name__ == "__main__":

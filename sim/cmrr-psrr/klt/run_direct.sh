@@ -17,6 +17,11 @@
 #
 #   records/<id>.direct.compare.json
 #
+# The join record is a regression control for its own circuit only (issue
+# #716): a changed design netlist is not compared with it. The compare record
+# then says so (`not_compared`, status `not_compared`) and carries the bound as
+# klt sim graded it in the envelope; this runner's exit-0 note says the same.
+#
 # Backend: the request declares `"backend": "batch"`: 45 AC corners is a grid,
 # and grids do not run on shared dispatch hosts. If the submit fails, report
 # the error; do NOT fall back to the full grid locally. KLT selects the klt
@@ -26,10 +31,11 @@
 # On success, write the checked envelope's absolute path to a new KLT_ENVELOPE_PATH_FILE
 # when requested by run_klt_record.sh.
 #
-# Exit status: 0 records written and in agreement; 3 preflight failed; 4 no
-# gradable envelope (nothing written); 5 records written but the cross-check
-# found a point outside tolerance or a verdict disagreement (reported, never
-# hidden). A missed PSRR limit is a result, not a failure of this script.
+# Exit status: 0 records written, and the join either agrees or was not
+# compared; 3 preflight failed; 4 no gradable envelope (nothing written); 5
+# records written but the cross-check found a point outside tolerance or a
+# verdict disagreement, or the join could not be read (reported, never hidden).
+# A missed PSRR limit is a result, not a failure of this script.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -50,7 +56,6 @@ klt_check_client
 # the machine that ran the simulation (same stance as open-loop-ac/klt/run.sh).
 KLT_IDENTITY=0
 KLT_COMPARE_PY=compare_direct.py
-KLT_OK_NOTE="direct PSRR agrees with the two-envelope join at all 45 points"
 JOIN_RECORD="${PSRR_JOIN_RECORD:-sim/cmrr-psrr/klt/records/20261016-171154-ff5ee9a.compare.json}"
 
 klt_begin_record psrr-direct .direct
@@ -61,6 +66,11 @@ klt_require_complete
 klt_write_envelope "${out}"
 
 KLT_PROVENANCE_EXTRA=("submit_mode=single")
+if python3 "${SCRIPT_DIR}/compare_direct.py" applies --envelope "${out}" --join-record "${JOIN_RECORD}"; then
+  KLT_OK_NOTE="direct PSRR agrees with the two-envelope join at all 45 points"
+else
+  KLT_OK_NOTE="direct PSRR NOT compared with the two-envelope join, which simulated another circuit; PSRR is graded in the envelope"
+fi
 klt_compare_and_finish --join-record "${JOIN_RECORD}"
 if [[ -n "${KLT_ENVELOPE_PATH_FILE:-}" ]]; then
   set -o noclobber
