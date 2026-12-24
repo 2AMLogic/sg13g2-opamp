@@ -69,15 +69,15 @@
 
 * Diode replica reproducing the DUT's ibias node voltage (Vgs5).
 Irbias 0 rbx dc 10u
-XMbiasr rbx rbx 0 0 sg13_lv_nmos w=2.2u l=0.52u ng=1 m=1
+XMbiasr rbx rbx 0 0 sg13_lv_nmos w=1.1u l=0.52u ng=1 m=2
 * Tail-device replica (M5): gate on the reproduced bias, source=bulk=VSS.
 Vd5r p5 0 dc 0
-XM5r p5 rbx 0 0 sg13_lv_nmos w=2.2u l=0.52u ng=1 m=1
+XM5r p5 rbx 0 0 sg13_lv_nmos w=1.1u l=0.52u ng=1 m=2
 * Pair-device replica (M1/M2 geometry) at the probed body bias.
 Vps psn 0 dc @@PAIR_SRC_V@@
 Vdp pdn 0 dc @@PAIR_DRN_V@@
 Vgpv gpv 0 dc 0
-XMpairr pdn gpv psn 0 sg13_lv_nmos w=3.2u l=0.13u ng=1 m=1
+XMpairr pdn gpv psn 0 sg13_lv_nmos w=1.6u l=0.13u ng=1 m=2
 
 .control
 pre_osdi @@OSDI_DIR@@/psp103.osdi

@@ -2,10 +2,22 @@
 """Emit the plain-element LVS reference netlist ``klt lvs`` compares against.
 
 ``design/netlist/opamp_core.spice`` is a *simulation-form* netlist: nine
-lumped instances (``XM1``..``XM7``, ``XMbias``, ``XCc``), each ``ng=1 m=1``.
-The layout this repo commits is *not* lumped -- ``layout/opamp_core/
+instances (``XM1``..``XM7``, ``XMbias``, ``XCc``). Since DR 0008 (issue
+#237) each MOS card is written as the layout draws it -- the matched pairs
+as ``w=<unit> ng=1 m=2``, the two wide devices as ``w=<total> ng=<fingers>
+m=1`` -- where it used to carry nine lumped ``ng=1 m=1`` devices. What the
+schematic still does not name are the structures the layout adds around
+those cards: ``layout/opamp_core/
 generate.py`` draws each matched pair as a ``B A A B`` interdigitated array
-of four half-width unit devices plus two dummy columns, and each wide device
+``design/netlist/opamp_core.spice`` is a *simulation-form* netlist: nine
+instances (``XM1``..``XM7``, ``XMbias``, ``XCc``). Since DR 0008 (issue
+#237) each MOS card is written as the layout draws it -- the matched pairs
+as ``w=<unit> ng=1 m=2``, the two wide devices as ``w=<total> ng=<fingers>
+m=1`` -- where it used to carry nine lumped ``ng=1 m=1`` devices. What the
+schematic still does not name are the structures the layout adds around
+those cards: ``layout/opamp_core/
+generate.py`` draws each matched pair as a ``B A A B`` interdigitated array
+of the pair's unit devices plus two dummy columns, and each wide device
 as a folded multi-finger MOS -- so extraction sees **32** devices (the dummy
 columns are dropped, see below) where the schematic names **9**. ``klt lvs`` offers exactly one built-in for that gap,
 ``options.combine_devices``, and on this block it does not work: KLayout's
@@ -20,15 +32,14 @@ devices: its ``reference.form: "subckt-call"`` converter expands a
 (``netlist_normalize._expand_mos_fingers``, klayout-tools #1487 -- one card
 per drawn finger, ``W = w_total / nf``, is "the same per-finger width a real
 drawn multi-finger layout extracts as", that module's own words). This
-script applies the identical expansion to **every** drawn split in this
-block, sourced from the same tables ``generate.py`` draws from --
-:data:`generate.PAIRS` (units per device, dummy columns and their body-rail
-strapping), :data:`generate.FOLDED` (fingers), the Miller cap -- so the
-reference can never describe an array topology the layout does not draw.
-The schematic itself is never edited (``design/netlist/opamp_core.spice``
-is a read-only reference): what this script writes is a *derived* artifact,
-and it refuses to run if the tables have drifted from the schematic
-(:func:`generate.verify_against_netlist` runs first).
+script applies the identical expansion to **every** card, reading ``w``,
+``ng`` and ``m`` off the netlist card itself (``m * ng`` fingers of width
+``w / ng``), plus the Miller cap; the arrays' dummy columns are not listed
+(see below). :func:`generate.verify_against_netlist` runs first and holds
+every card's ``w``/``ng``/``m`` to the layout's own tables
+(:data:`generate.drawn_form`), so the reference can never describe an
+array topology the layout does not draw, and a card that is not the drawn
+unit is refused rather than expanded.
 
 The Miller capacitor gets a real ``C`` value, not the ``0`` placeholder the
 subckt-call converter emits (klayout-tools #1907 -- that form excludes the
@@ -54,7 +65,7 @@ Usage (from the repo root)::
     python3 layout/opamp_core/lvs_reference.py --negative-control
 
 Output is byte-for-byte deterministic (plain text, no timestamps), so
-``--check`` fails only when the arrays, the netlist, or the cap model
+``--check`` fails only when the netlist cards, the arrays or the cap model
 coefficients actually changed.
 """
 
@@ -83,7 +94,7 @@ from generate import (  # noqa: E402
     CAP_TOP_NET,
     FOLDED,
     PAIRS,
-    UNITS_PER_DEVICE,
+    unit_geometry,
     verify_against_netlist,
 )
 
@@ -137,6 +148,20 @@ def _inst_base(inst: str) -> str:
     return rest if rest[:1].upper() == "M" else "M" + rest
 
 
+def _fingers(inst: str, l_um: float) -> tuple[str, int]:
+    """One netlist MOS card as the plain-element fingers it expands to:
+    (``L=..U W=..U`` of one finger, how many parallel finger cards).
+
+    Read off the card itself: ``m * ng`` fingers, each of width ``w / ng``.
+    For a pair card (``w=<unit> ng=1 m=2``) that is its two parallel units;
+    for a folded card (``w=<total> ng=<fingers> m=1``) its fingers.
+    :func:`verify_against_netlist` has already held both to what the layout
+    draws (:func:`generate.drawn_form`).
+    """
+    w, ng, m = unit_geometry(inst)
+    return f"L={_fmt(l_um)} W={_fmt(w / ng)}", m * ng
+
+
 def build_reference() -> str:
     """The plain-element reference, as text. Raises if tables drift."""
     drift = verify_against_netlist()
@@ -159,22 +184,20 @@ def build_reference() -> str:
     ]
     for pair in PAIRS:
         cls = _MOS_CLASS[pair.flavour]
-        w_unit = pair.w_total_um / UNITS_PER_DEVICE
-        geometry = f"L={_fmt(pair.l_um)} W={_fmt(w_unit)}"
         for inst, drain, gate in (
             (pair.inst_a, pair.drain_a, pair.gate_a),
             (pair.inst_b, pair.drain_b, pair.gate_b),
         ):
-            for unit in range(UNITS_PER_DEVICE):
+            geometry, units = _fingers(inst, pair.l_um)
+            for unit in range(units):
                 lines.append(
                     f"{_inst_base(inst)}_u{unit} {drain} {gate} "
                     f"{pair.source_net} {pair.body_net} {cls} {geometry}"
                 )
     for dev in FOLDED:
         cls = _MOS_CLASS[dev.flavour]
-        w_finger = dev.w_total_um / dev.fingers
-        geometry = f"L={_fmt(dev.l_um)} W={_fmt(w_finger)}"
-        for finger in range(dev.fingers):
+        geometry, fingers = _fingers(dev.inst, dev.l_um)
+        for finger in range(fingers):
             lines.append(
                 f"{_inst_base(dev.inst)}_f{finger} {dev.drain_net} "
                 f"{dev.gate_net} {dev.source_net} {dev.body_net} {cls} {geometry}"
@@ -295,10 +318,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     REFERENCE_PATH.write_text(text, encoding="utf-8")
-    n_devices = (
-        sum(UNITS_PER_DEVICE * 2 for _pair in PAIRS)
-        + sum(dev.fingers for dev in FOLDED)
-        + 1
+    n_devices = sum(
+        line.startswith("M") or line.startswith("Cc ") for line in text.splitlines()
     )
     print(f"wrote {REFERENCE_PATH.relative_to(REPO_ROOT)} ({n_devices} device cards)")
     return 0

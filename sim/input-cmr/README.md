@@ -290,7 +290,7 @@ itself in `test_run.py` (the real runner driven end to end in a throwaway
 tree for both modes; set `SIM_TEST_BASH32` to a Bash 3.2 binary to also run its
 unset-attach grid case there). `test_run.py` also drives the deck through the
 replica-geometry gate `run.sh` applies first (issue #691): the committed
-geometry and a matching drawn geometry are submitted, a card changed on one
+geometry and the same devices in their other form are submitted, a card changed on one
 side only, or a `Bsv` current left behind by a resized pair, stops both modes
 with exit 3 before any helper runs.
 

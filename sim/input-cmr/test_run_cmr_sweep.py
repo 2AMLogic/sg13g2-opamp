@@ -13,7 +13,7 @@ records the deck it was handed and fails (or reaches the first replica
 probe). What is under test is admission through the first solver calls:
 
   * the committed geometry passes the guard, and the solver is reached;
-  * XM2 m=1 -> m=2 on the DUT alone, or ng=1 -> ng=2 on the tail replica
+  * XM2 m=2 -> m=1 on the DUT alone, or ng=1 -> ng=2 on the tail replica
     alone, stops the runner with exit 3 before any solver call, names the
     DUT device and the parameter, and reserves no record;
   * a matching drawn geometry (DR-0008's w x m form) on both sides passes,
@@ -48,25 +48,28 @@ COPIES = (
     "design/netlist/opamp_core.spice",
 )
 
-# The cards, as committed (test_replica_geometry.py spells the set out).
-XM1 = "XM1 d1 inn tail vss sg13_lv_nmos w=3.2u l=0.13u ng=1 m=1"
-XM2 = "XM2 d2 inp tail vss sg13_lv_nmos w=3.2u l=0.13u ng=1 m=1"
-XM5 = "XM5 tail ibias vss vss sg13_lv_nmos w=2.2u l=0.52u ng=1 m=1"
-XMBIAS = "XMbias ibias ibias vss vss sg13_lv_nmos w=2.2u l=0.52u ng=1 m=1"
-R_PAIR = "XMpairr pdn gpv psn 0 sg13_lv_nmos w=3.2u l=0.13u ng=1 m=1"
-R_TAIL = "XM5r p5 rbx 0 0 sg13_lv_nmos w=2.2u l=0.52u ng=1 m=1"
-R_BIAS = "XMbiasr rbx rbx 0 0 sg13_lv_nmos w=2.2u l=0.52u ng=1 m=1"
+# The cards, as committed: DR-0008's drawn form (test_replica_geometry.py
+# spells the set out).
+XM1 = "XM1 d1 inn tail vss sg13_lv_nmos w=1.6u l=0.13u ng=1 m=2"
+XM2 = "XM2 d2 inp tail vss sg13_lv_nmos w=1.6u l=0.13u ng=1 m=2"
+XM5 = "XM5 tail ibias vss vss sg13_lv_nmos w=1.1u l=0.52u ng=1 m=2"
+XMBIAS = "XMbias ibias ibias vss vss sg13_lv_nmos w=1.1u l=0.52u ng=1 m=2"
+R_PAIR = "XMpairr pdn gpv psn 0 sg13_lv_nmos w=1.6u l=0.13u ng=1 m=2"
+R_TAIL = "XM5r p5 rbx 0 0 sg13_lv_nmos w=1.1u l=0.52u ng=1 m=2"
+R_BIAS = "XMbiasr rbx rbx 0 0 sg13_lv_nmos w=1.1u l=0.52u ng=1 m=2"
 
-# DR-0008's drawn form: the same totals as parallel units. A fixture.
-DRAWN = {XM1: XM1.replace("w=3.2u l=0.13u ng=1 m=1", "w=1.6u l=0.13u ng=1 m=2"),
-         XM2: XM2.replace("w=3.2u l=0.13u ng=1 m=1", "w=1.6u l=0.13u ng=1 m=2"),
-         XM5: XM5.replace("w=2.2u l=0.52u ng=1 m=1", "w=1.1u l=0.52u ng=1 m=2"),
-         XMBIAS: XMBIAS.replace("w=2.2u l=0.52u ng=1 m=1", "w=1.1u l=0.52u ng=1 m=2"),
-         R_PAIR: R_PAIR.replace("w=3.2u l=0.13u ng=1 m=1", "w=1.6u l=0.13u ng=1 m=2"),
-         R_TAIL: R_TAIL.replace("w=2.2u l=0.52u ng=1 m=1", "w=1.1u l=0.52u ng=1 m=2"),
-         R_BIAS: R_BIAS.replace("w=2.2u l=0.52u ng=1 m=1", "w=1.1u l=0.52u ng=1 m=2")}
+# The lumped form DR-0008's drawn cards replaced: the same totals in one
+# unit. A fixture.
+LUMPED = {XM1: XM1.replace("w=1.6u l=0.13u ng=1 m=2", "w=3.2u l=0.13u ng=1 m=1"),
+          XM2: XM2.replace("w=1.6u l=0.13u ng=1 m=2", "w=3.2u l=0.13u ng=1 m=1"),
+          XM5: XM5.replace("w=1.1u l=0.52u ng=1 m=2", "w=2.2u l=0.52u ng=1 m=1"),
+          XMBIAS: XMBIAS.replace("w=1.1u l=0.52u ng=1 m=2", "w=2.2u l=0.52u ng=1 m=1"),
+          R_PAIR: R_PAIR.replace("w=1.6u l=0.13u ng=1 m=2", "w=3.2u l=0.13u ng=1 m=1"),
+          R_TAIL: R_TAIL.replace("w=1.1u l=0.52u ng=1 m=2", "w=2.2u l=0.52u ng=1 m=1"),
+          R_BIAS: R_BIAS.replace("w=1.1u l=0.52u ng=1 m=2", "w=2.2u l=0.52u ng=1 m=1")}
 
-COMMITTED_CC = 100e-9 * (3.2 / 0.13)
+# 100 nA * m*W/L at the committed pair (two 1.6 um units).
+COMMITTED_CC = 100e-9 * (2 * 1.6 / 0.13)
 
 # Stand-in for sim/preflight.sh (the real one needs a PDK install and the
 # OSDI build): no checks; the functions the runner reaches before its first
@@ -235,17 +238,18 @@ class LocalRunner(unittest.TestCase):
                 self.assertEqual(self.reserved(), [])
 
     def test_dut_multiplicity_alone_stops_before_the_solver(self):
-        # The issue's probe: XM2 m=1 -> m=2, the probes left as shipped.
-        _rewrite(self.dut, (XM2, XM2.replace("m=1", "m=2")))
-        self.assertStopped(self.run_sweep(), ("XM2 m: DUT m=2, replica XMpairr m=1", R_PAIR))
+        # One multiplicity changed on the DUT alone: XM2 m=2 -> m=1, the
+        # probes left as shipped.
+        _rewrite(self.dut, (XM2, XM2.replace("m=2", "m=1")))
+        self.assertStopped(self.run_sweep(), ("XM2 m: DUT m=1, replica XMpairr m=2", R_PAIR))
 
     def test_spaced_multiplicity_stops_before_the_solver(self):
-        _rewrite(self.dut, (XM2, XM2.replace("m=1", "m = 2")))
-        self.assertStopped(self.run_sweep(), ("XM2 m: DUT m=2, replica XMpairr m=1", R_PAIR))
+        _rewrite(self.dut, (XM2, XM2.replace("m=2", "m = 1")))
+        self.assertStopped(self.run_sweep(), ("XM2 m: DUT m=1, replica XMpairr m=2", R_PAIR))
 
     def test_commented_multiplicity_stops_before_the_solver(self):
-        _rewrite(self.dut, (XM2, XM2.replace("m=1", "m=2 ; was m=1")))
-        self.assertStopped(self.run_sweep(), ("XM2 m: DUT m=2, replica XMpairr m=1", R_PAIR))
+        _rewrite(self.dut, (XM2, XM2.replace("m=2", "m=1 ; was m=2")))
+        self.assertStopped(self.run_sweep(), ("XM2 m: DUT m=1, replica XMpairr m=2", R_PAIR))
 
     def test_params_marker_does_not_hide_a_model_change(self):
         _rewrite(self.dut, (XM1, XM1.replace(" w=", " PARAMS: w=")),
@@ -258,7 +262,7 @@ class LocalRunner(unittest.TestCase):
         sweep = self.template.with_name("tb_cmr.spice.tmpl")
         sibling = self.dut.with_name("other.spice")
         shutil.copyfile(self.dut, sibling)
-        _rewrite(sibling, (XM2, XM2.replace("m=1", "m=2")))
+        _rewrite(sibling, (XM2, XM2.replace("m=2", "m=1")))
         _rewrite(sweep, ('.include "@@DUT_NETLIST@@"', f'.include "{sibling}"'))
 
         r = self.run_sweep()
@@ -282,8 +286,8 @@ class LocalRunner(unittest.TestCase):
         original = self.dut.read_bytes()
         regenerated = self.root / "regenerated.spice"
         regenerated.write_bytes(original)
-        _rewrite(regenerated, (XM1, XM1.replace("w=3.2u", "w=4u")),
-                 (XM2, XM2.replace("m=1", "m=2")))
+        _rewrite(regenerated, (XM1, XM1.replace("w=1.6u", "w=4u")),
+                 (XM2, XM2.replace("m=2", "m=1")))
 
         r = self.run_sweep(STUB_REGENERATED_DUT=str(regenerated))
 
@@ -334,28 +338,30 @@ class LocalRunner(unittest.TestCase):
     def test_a_pair_resize_on_both_sides_passes_and_moves_the_threshold(self):
         # The guard passes once the replica follows the DUT; the threshold
         # is read from the same cards, so it follows too.
-        _rewrite(self.dut, *((c, c.replace("w=3.2u", "w=4u")) for c in (XM1, XM2)))
-        _rewrite(self.template, (R_PAIR, R_PAIR.replace("w=3.2u", "w=4u")))
+        _rewrite(self.dut, *((c, c.replace("w=1.6u", "w=4u")) for c in (XM1, XM2)))
+        _rewrite(self.template, (R_PAIR, R_PAIR.replace("w=1.6u", "w=4u")))
         r = self.run_sweep()
         self.assertReached(r)
-        self.assertEqual(self.threshold(r), 100e-9 * (4 / 0.13))
+        self.assertEqual(self.threshold(r), 100e-9 * (2 * 4 / 0.13))
 
-    def test_matching_drawn_geometry_reaches_the_solver_at_the_same_threshold(self):
-        # DR-0008's drawn form on both sides: 2 x 1.6 um is the 3.2 um it
-        # replaces, so the threshold stays where it was (to an ulp).
-        _rewrite(self.dut, *((c, DRAWN[c]) for c in (XM1, XM2, XM5, XMBIAS)))
-        _rewrite(self.template, *((c, DRAWN[c]) for c in (R_PAIR, R_TAIL, R_BIAS)))
+    def test_matching_lumped_geometry_reaches_the_solver_at_the_same_threshold(self):
+        # The lumped form the drawn cards replaced, on both sides: one 3.2 um
+        # unit is the 2 x 1.6 um of the committed cards, so the threshold
+        # stays where it is (to an ulp).
+        _rewrite(self.dut, *((c, LUMPED[c]) for c in (XM1, XM2, XM5, XMBIAS)))
+        _rewrite(self.template, *((c, LUMPED[c]) for c in (R_PAIR, R_TAIL, R_BIAS)))
         r = self.run_sweep()
         self.assertReached(r)
         self.assertTrue(math.isclose(self.threshold(r), COMMITTED_CC, rel_tol=1e-15), r.stdout)
 
     def test_one_side_left_lumped_stops_before_the_solver(self):
-        _rewrite(self.dut, *((c, DRAWN[c]) for c in (XM1, XM2, XM5, XMBIAS)))
+        # A DUT still on the lumped cards against the committed (drawn) probes.
+        _rewrite(self.dut, *((c, LUMPED[c]) for c in (XM1, XM2, XM5, XMBIAS)))
         self.assertStopped(self.run_sweep(),
-                           ("XM1 w: DUT w=1.6u, replica XMpairr w=3.2u", R_PAIR),
-                           ("XM2 m: DUT m=2, replica XMpairr m=1", R_PAIR),
-                           ("XM5 w: DUT w=1.1u, replica XM5r w=2.2u", R_TAIL),
-                           ("XMbias m: DUT m=2, replica XMbiasr m=1", R_BIAS))
+                           ("XM1 w: DUT w=3.2u, replica XMpairr w=1.6u", R_PAIR),
+                           ("XM2 m: DUT m=1, replica XMpairr m=2", R_PAIR),
+                           ("XM5 w: DUT w=2.2u, replica XM5r w=1.1u", R_TAIL),
+                           ("XMbias m: DUT m=1, replica XMbiasr m=2", R_BIAS))
 
 
 if __name__ == "__main__":
