@@ -27,14 +27,14 @@ The structure mirrors `2AMLogic/sg13g2-bandgap`'s: shared drawing modules at
 
 | Path | What it is |
 |---|---|
-| `sg13g2_layers.py` | The SG13G2 layer table + the curated deck's 43 rule minima, each with its provenance inline. `verify_deck_minima()` re-derives the minima from the installed `klt` and raises on drift. Counterpart of the precedent's `common.py` layer table. |
+| `sg13g2_layers.py` | The SG13G2 layer table + the curated deck's 62 rule minima (61 linear values and one area minimum), each with its provenance inline. `verify_deck_minima()` re-derives the minima from the installed `klt` and raises on drift. Counterpart of the precedent's `common.py` layer table. |
 | `builder.py` | `Builder`: one `kdb.Layout` at `dbu = 0.001`, micron-valued `box`/`label`/`pr_boundary`/`route_h`/`route_v`/`cut_array`/`landing_pad`/`via`/`via_stack`, `place_stream` for importing a generator stream, and a timestamp-free `write`. Counterpart of `_klayout_builder_base.py`. |
 | `devices.py` | `lv_nmos()` / `lv_pmos()` / `cmim_cap()` / `rppd_res()` — thin, validated wrappers over `klt gen mos_array` / `klt gen cap_array` / `klt gen res_array` against the `ihp-sg13g2` PDK — plus `patch_mim_bottom_plate()` and `run_drc()`, the one implementation each of the MIM.c correction and of the signoff `klt drc` run + report shaping that `opamp_core/` uses. |
 | `opamp_core/floorplan.py` | Every coordinate of the block in one file: device placements, the Metal3 track ordinates and the Metal2 lanes, with the invariants they rest on asserted at import time. |
 | `opamp_core/generate.py` | Places and routes the block, cross-checks itself against the netlist file, re-extracts the drawn connectivity, writes the GDS and runs DRC. Also `--check`, `--devices`, `--negative-control` and `--drc-negative-control`. |
 | `opamp_core/opamp_core.gds` | **The committed layout.** |
 | `opamp_core/drc_report.json` | Its committed `klt drc --deck sg13g2 --format json` report. |
-| `opamp_core/lvs_reference.py` | Emits `opamp_core.lvs_reference.spice`, the plain-element LVS reference: the schematic's ten instances expanded to the 39 drawn units (matched-array unit/dummy columns, folded fingers, the capacitor and the nulling resistor), sourced from `generate.py`'s own tables. Also `--check` and `--negative-control`. |
+| `opamp_core/lvs_reference.py` | Emits `opamp_core.lvs_reference.spice`, the plain-element LVS reference: the schematic's ten instances expanded to the 33 compared units (matched-array unit columns, folded fingers, the capacitor and the nulling resistor; the dummy columns are dropped at extraction), sourced from `generate.py`'s own tables. Also `--check` and `--negative-control`. |
 | `opamp_core/lvs_request.json` | The committed `klt lvs` request: layout = the committed GDS under the curated `sg13g2` deck, reference = the expanded plain-element netlist. Paths inside resolve relative to this file's own directory. |
 | `opamp_core/lvs_report.json` | The committed `klt lvs --format json` verdict (see ["The LVS verdict"](#the-lvs-verdict-opamp_corelvs_reportjson)). |
 | `opamp_core/run_lvs.sh` | Regenerates `lvs_report.json` from the committed request, verdict intact whatever it is. |
@@ -95,26 +95,28 @@ python3 layout/opamp_core/generate.py --drc-negative-control
 
 | Thing | Value |
 |---|---|
-| `klt` (for `opamp_core/`) | `0.6.0` — read back from `opamp_core/drc_report.json`'s own `provenance.klt_version` rather than transcribed, so this row cannot drift from the committed bytes it describes. (The prior stream's report recorded `0.6.0+gd574697ed72c`; the #57 regeneration's report records the plain `0.6.0` this install reports. The LVS report records the same value.) Since #201 this is an installable pin, not just a recorded string: [`klt-pin.txt`](klt-pin.txt) names the `v0.6.0` tag commit (`c622e8addb362491664d44ba4d717f354ca88bbd`), which CI installs — in its own environment, separate from the job interpreter's `klayout` package — for the `layout-regen` regeneration gate, where a clean checkout at exactly this revision reproduces the committed bytes. |
-| `klt` (for `opamp_core/erc_report.json`) | `0.6.0+g5265f1a27e8f` — read back from that report's own `provenance.klt_version`. **Deliberately a different, newer build than the DRC/LVS row above**, and the difference is load-bearing rather than incidental: the ERC report's two `ties[]` entries need both the tie-isolation fix (klayout-tools#2169 — without it a correct tie declaration reports a false `erc.supply_short` on any routed design) and the asserted-substrate form (`well_layer: null` + `well_boxes`, klayout-tools#2255) that SG13G2's undrawn p-substrate leaves as the only truthful way to declare the `vss` tie. Neither the DRC nor the LVS verdict depends on the build that produced the ERC one; nothing was regenerated to obtain this row. |
-| Curated `sg13g2` deck | `sha256:894326a4e37fb24fef2f7ffc6ae1da55a0e262b0f0bc1c09adc4862909278fda`, 43 rules, `released: yes` (`klt deck hash --deck sg13g2`) — unchanged across the `klt` revisions above |
-| KLayout inside `klt` | `0.30.12`, which the report flags as `provenance.klayout_version_mismatch: true` — that `klt` build was tested against `klayout==0.30.10`. Per `klt`'s own warning the *verdict* is unaffected; report counts could in principle differ on the tested engine. |
-| KLayout used by `builder.py` | `0.30.10` (the host `python3`'s `klayout` package), i.e. the tested version |
+| `klt` (for `opamp_core/`) | `0.9.0` — read back from `opamp_core/drc_report.json`'s own `provenance.klt_version` rather than transcribed, so this row cannot drift from the committed bytes it describes. The LVS report records the same value. [`klt-pin.txt`](klt-pin.txt) names the `v0.9.0` tag commit (`5dbbad05ff42265c92a6f3d2f20d1bbcd2957d49`), which CI installs — in its own environment, separate from the job interpreter's `klayout` package — for the `layout-regen` regeneration gate, where a clean checkout at exactly this revision reproduces the committed bytes. It replaces the `v0.6.0` tag commit (`c622e8addb362491664d44ba4d717f354ca88bbd`), the revision through #201. |
+| `klt` (for `opamp_core/erc_report.json`) | `0.9.0` — the same build as the DRC and LVS rows; that report's own `provenance.klt_version` says so. Through `v0.6.0` this row was deliberately a newer build (`0.6.0+g5265f1a27e8f`) than the DRC/LVS one, because the two `ties[]` entries need the tie-isolation fix (klayout-tools#2169 — without it a correct tie declaration reports a false `erc.supply_short` on any routed design) and the asserted-substrate form (`well_layer: null` + `well_boxes`, klayout-tools#2255) that SG13G2's undrawn p-substrate leaves as the only truthful way to declare the `vss` tie. Both ship in `0.9.0`, so one pin now produces all three reports. `0.9.0` also accepts only `_comment` as an annotation key in a supply spec: the spec's prose blocks carry that name, and the former `_ties_decision` block was moved into the spec `_comment` word for word. |
+| Curated `sg13g2` deck | `sha256:1c95db40596afc5412e216009bcf0b775d1d74895b32738447eccbc76336dd15`, 62 rules, `released: true` (`klt deck hash --deck sg13g2`). It replaced `sha256:894326a4e37fb24fef2f7ffc6ae1da55a0e262b0f0bc1c09adc4862909278fda` (43 rules) at `klt 0.8.0`; the 19 added rules are transcribed in `sg13g2_layers.DECK_MIN_UM` and `DECK_MIN_AREA_UM2`, and none of the 43 earlier values moved. |
+| KLayout inside `klt` | `0.30.14`, which the report flags as `provenance.klayout_version_mismatch: true` — that `klt` build was tested against `klayout==0.30.10`. Per `klt`'s own warning the *verdict* is unaffected; report counts could in principle differ on the tested engine. |
 | PDK | IHP-Open-PDK `v0.3.0`, variant `ihp-sg13g2` — the release `sim/pdk.json` pins for this repo's evidence records |
 
 **These are deliberately not `signoff/klt-pin.txt`.** That pin
-(`b15edf5e3a2e56467a3406c98a2555eb1a5ae45c`, `klt 0.5.0`) exists so `klt
+(`c572046be644e0407f693f2410f3abb799d68a3a`, `klt 0.8.0`) exists so `klt
 signoff --manifest`'s *T1 checklist skeleton* cannot move under the committed
 verdict of record. It governs **how the register is graded**, not how the
-evidence is produced, and the two are independent on purpose: the DRC
-envelope `signoff/block-manifest.json` now cites for items 2 and 3 was
-produced by the `klt` in the first row, and is *graded* by the pinned one.
-Both were checked to agree — `klt signoff --manifest` renders items 2 and 3
-`met` with byte-identical citation blocks at `0.5.0+gb15edf5e3a2e` (via
-`uvx --from git+…@b15edf5e3a2e…`, the revision CI installs) and at
-`0.6.0+gd574697ed72c` (the host `klt`), both re-grades matching the committed
-record verbatim. A future change that makes them disagree owns reconciling
-the two revisions, and must say which one moved.
+evidence is produced, and the two are independent on purpose: the DRC, LVS
+and ERC envelopes `signoff/block-manifest.json` cites for items 2, 3, 4 and
+11 were produced by the `klt` in the first row, and are *graded* by the
+pinned one. The layout pin was held at `v0.6.0` while the signoff pin moved
+to `v0.8.0` (#311) because the 0.8.0 deck changed the rule set
+`DECK_MIN_UM` is verified against; it moved to `v0.9.0` here, once those
+rules were transcribed and the evidence regenerated.
+`python3 signoff/check_signoff.py --run-klt` re-grades with the pinned
+revision and fails on any drift from the newest committed record, so that
+record is the standing statement that the two revisions agree. A future
+change that makes them disagree owns reconciling the two revisions, and
+must say which one moved.
 
 ## Which option was chosen, and why
 
@@ -179,9 +181,9 @@ generator's output had to be corrected.
 
 # The op-amp layout (`opamp_core/`)
 
-84.9 µm × 33.1 µm (`prBoundary` 189/0 at `(-11.5, -0.7)`–`(73.4, 32.42)`),
+84.0 µm × 33.2 µm (`prBoundary` 189/0 at `(-11.5, -0.7)`–`(72.5, 32.5)`),
 ten instances, ten nets, six labelled ports.
-`sha256:8f5e66fd8914501f35291500913bbc87880500ec4fbcd564455f198eb0edf22f`.
+`sha256:a1f1377adf7ecf40d0d92ce41572e4823f96dcb973975f832a8536120d316e23`.
 Since #430 the third column also holds the nulling resistor, laid along the
 capacitor's top edge.
 
@@ -195,7 +197,7 @@ Three columns, read left to right:
 | 2 | Stage 2: output tail XM7 below, the folded gain device XM6 above | 21 … 41.4 |
 | 3 | The Miller capacitor XCc, with the nulling resistor XRz along its top edge | 46 … 72.4 |
 
-XCc alone is 26.3 µm × 28.4 µm — **larger than the entire amplifier** — which
+XCc alone is 25.5 µm × 27.64 µm — **larger than the entire amplifier** — which
 is why it gets a column rather than a corner. The left channel (x < 0) carries
 the vertical links between channels and the five left-edge port pads.
 
@@ -324,7 +326,7 @@ The netlist writes `XCc out cc_rz`, with `XRz` from `cc_rz` to `d2` (#430;
 before it the capacitor went straight to `d2`). Which terminal becomes
 which plate is the layout's decision, and the layout makes it
 deliberately: **the `Metal5` bottom plate carries `out`, and the `MIM` top
-plate carries `cc_rz`.** The bottom plate is a 26.3 µm square sitting over
+plate carries `cc_rz`.** The bottom plate is a 25.5 µm square sitting over
 the substrate, so it has far more parasitic capacitance to ground than the
 MIM plate above it; that parasitic belongs on `out`, stage 2's
 low-impedance output, not on the series node behind the resistor and XM6's
@@ -421,7 +423,7 @@ without a murmur. That is the exact size of the gap between "DRC clean" and
 
 ## What the DRC verdict is worth (`opamp_core/drc_report.json`)
 
-`status: clean`, `violation_count: 0`, **37 of the deck's 43 rules checked**.
+`status: clean`, `violation_count: 0`, **56 of the deck's 62 rules checked**.
 Per T1 item 3, a clean status from a deck with undisclosed holes is a false
 claim, so the holes are disclosed here, quoted verbatim from the report's own
 `coverage` block.
@@ -432,42 +434,42 @@ claim, so the holes are disclosed here, quoted verbatim from the report's own
 ["Act", "Cnt", "Gat", "M1", "M2", "M3", "M4", "M5",
  "TM1", "TM2", "TV1", "TV2", "V1", "V2", "V3", "V4"]
 ```
-
 **`coverage.layers_in_stream_without_rules`** — layers the block *draws* that
 the deck has **no rule of any kind** for:
 
 ```
-["7/0", "14/0", "30/25", "31/0", "36/0", "63/0", "129/0", "189/0"]
+["28/0", "30/25", "63/0", "99/50", "111/0", "128/0", "129/0", "189/0"]
 ```
 
-i.e. `nSD` (7/0), `pSD` (14/0), `Metal3.text` (30/25), `NWell` (31/0), `MIM`
-(36/0), `TEXT` (63/0), `Vmim` (129/0), `prBoundary` (189/0). Read plainly:
-**the clean verdict says nothing about the two n-wells that hold the PMOS
-groups, nor about their separation, nothing about the Miller capacitor's
-plate, and nothing about the tap-implant bands drawn over the guard rings**
-— several of the things a reviewer would most
-want checked about this block. (The merged 31/0 in the committed stream is two
-disjoint polygons — the mirror's, (0, 22)–(12.6, 25.88), and the gain device's,
-(21, 21)–(41.38, 28.65), 8.4 µm apart — so both the wells themselves and the
-gap between them are entirely unchecked; that is IHP `NW.*` territory, which
-the curated deck does not carry.) `TEXT`, `Metal3.text` and `prBoundary` are
-documentation/text layers and legitimately carry no rules; the implant layers
-are drawn (over the guard rings, since #57) and carry no rule in this deck —
-IHP's own `nSD`/`pSD` rules are unchecked here, same as its `NW.*`.
+i.e. `SalBlock` (28/0), `Metal3.text` (30/25), `TEXT` (63/0), the matched
+arrays' dummy-column marker (99/50), `EXTBlock` (111/0), `PolyRes` (128/0),
+`Vmim` (129/0) and `prBoundary` (189/0). Read plainly: **the clean verdict
+says nothing about the nulling resistor's salicide-block, extension-block and
+poly-resistor marker layers, nor about the Miller capacitor's `Vmim` cut**.
+`TEXT`, `Metal3.text` and `prBoundary` are documentation/text layers and
+legitimately carry no rules, and the dummy marker is a device-identification
+layer.
 
-**`coverage.rules_skipped`** — 6 of the deck's 43 rules had no applicable
+What changed with the pin. At `klt 0.6.0` this list also held `nSD` (7/0),
+`pSD` (14/0), `NWell` (31/0) and `MIM` (36/0): the 43-rule deck had no rule
+for the two n-wells, the tap-implant bands or the capacitor plate, so its
+clean verdict said nothing about them. The 62-rule deck carries `NW.*`
+(fourteen rules), `pSD.*` (three) and `MIM.*` (two), and on this stream they
+all ran — and one of them bites: the first regeneration under the new deck
+failed `nwell.enclosing.nactiv.1` (NW.e, 0.24 µm) eight times, on the `mirror`
+and `gain` guard rings, because `klt gen mos_array` through `v0.8.0` drew the
+n-tap ring 0.15 µm inside `NWell`
+([klayout-tools#4426](https://github.com/2AMLogic/klayout-tools/issues/4426),
+fixed by klayout-tools#4427 and released in `v0.9.0`). That is the DRC verdict
+diff this pin move produced: same verdict, 56 rules behind it instead of 37,
+and a generator fix the new rule forced before the block could be clean
+again. One well rule is still not run: `coverage.unchecked_rules` carries
+`NW.b1` (1.80 µm between wells of different nets), which is net-aware and
+beyond this engine — only the geometric `nwell.space.1` (0.62 µm) ran. The
+stream's two wells are about 10 µm apart, clear of both numbers.
+
+**`coverage.rules_skipped`** — 6 of the deck's 62 rules had no applicable
 geometry in this stream (every one with `reason: "no_applicable_geometry"`):
-
-```
-["topmetal1.enclosing.topvia2.1", "topmetal2.enclosing.topvia2.1",
- "topmetal2.space.1", "topmetal2.width.1", "topvia2.space.1",
- "topvia2.width.1"]
-```
-
-These are the TopMetal2 level and the TopVia2 cut, which the block does not
-draw — it routes on Metal1–Metal3 and reaches Metal5/TopMetal1 only for the
-capacitor. They are skipped for the honest reason (no such geometry), not
-because the deck lacks them.
 
 ### `klt gen mos_array` draws no source/drain implants
 
@@ -494,13 +496,17 @@ description.
 
 ## The LVS verdict (`opamp_core/lvs_report.json`)
 
-**`status: match`** — `mismatch_count: 0`, `error_count: 0`,
-`category_counts: {}` (not even a warning-severity entry survives: no
-tolerated parameter differences, no placeholder values, no exclusions).
-Counts, quoted from the report: nets 10 vs 10 (10 matched), devices 39 vs 39
-(39 matched), pins 6 vs 0 (6 matched — the reference is a flat plain-element
+**`status: match`** — `error_count: 0`, `category_error_counts: {}`. Counts,
+quoted from the report: nets 10 vs 10 (10 matched), devices 33 vs 33
+(33 matched), pins 6 vs 0 (6 matched — the reference is a flat plain-element
 netlist, so its side declares no pins; the layout's six port labels all
-paired).
+paired). `mismatch_count` is 2, and both entries are warning-severity
+`device.geometry_not_compared`: klt `0.9.0` reports that KLayout compares a
+capacitor's and a resistor's *primary* parameter only (`C` and `R`), so the
+capacitor's `A`/`P` and the resistor's `A`/`L`/`P`/`W` did not take part in
+the compare. `options.compare_parameters` is not set; the card values below
+are therefore what the compare saw, and the geometry is checked by DRC and by
+the byte-for-byte regeneration gate instead.
 
 - **`body_verification.status: "verified"`** — every MOS body terminal in
   the layout resolved to a real drawn/derived net, i.e. the #57 baseline's
@@ -516,15 +522,27 @@ paired).
   (`vdd`, `vss`, `inn`, `inp`, `out`, `ibias`, all `pin: true`) plus
   `tail`, `d1`, `d2` and `cc_rz` (internal, anonymous on the layout side —
   topology pairs them, which is all the compare requires).
+- **The dummy columns are not compared.** Each matched array is drawn with a
+  dummy column at each end (six in all), strapped to the array's body rail.
+  klt (>= 0.9.0) drops devices under the deck's `dummy` marker layer
+  (`99/50`) at extraction by contract — they are matching geometry, not
+  circuit (klayout-tools `docs/cli/extract.md`, "Dummy devices: the
+  ``dummy`` marker layer"). `lvs_reference.py` therefore emits no cards for
+  them, and the reference lists the 33 devices the extractor reports. The
+  dummies stay drawn and DRC-checked; only the device compare skips them.
 - **The nulling resistor is recognised and paired** (since #430). The
   curated deck extracts the drawn body as class `rppd` and pairs it with
-  the reference's `Rz d2 cc_rz vss 1942.2000 rppd L=7.47U W=1U`. That
-  value is the pinned deck's own formula, `260 Ω/sq × L/W`, which carries
-  neither the contact resistance nor the width offset of the PDK symbol's
-  expression (2000.6 Ω); `lvs_reference.py` mirrors the deck's formula the
-  same way it mirrors the capacitor's, so the compare is the model agreeing
-  with itself on both sides of one geometry, and the electrical nominal
-  remains the one in `design/opamp_sizing.md`.
+  the reference's
+  `Rz d2 cc_rz vss 2000.6163 rppd L=7.47U W=1U A=7.47P P=16.94U`. The
+  value is the deck's own `ResistorDevice` model for `rppd` — the sheet
+  term at the PDK's effective width, `260 Ω/sq × L / (W + 0.006 µm)`, plus
+  the end term `70 Ω·µm / W` — which is the `rppd` symbol's own expression
+  to four decimals (2000.6 Ω), and `A`/`P` are the drawn body's area and
+  perimeter. `lvs_reference.py` mirrors the deck's coefficients the same way
+  it mirrors the capacitor's, so the compare is the model agreeing with
+  itself on both sides of one geometry. (At `klt 0.6.0` the extractor
+  applied the plain sheet formula and the card read `1942.2000` with no
+  `A`/`P`; under `0.9.0` that card is a mismatch on all three parameters.)
 - **`power_connectivity.status: "unchecked"`**, with the report's own
   reason: the reference is plain-element SPICE whose power pins already
   take part in the ordinary compare, so the gate-level-verilog-only power
@@ -532,7 +550,7 @@ paired).
   miswire.
 - **What the reference is**: `opamp_core.lvs_reference.spice`
   (`lvs_reference.py` output) — the schematic's ten instances expanded to
-  the 39 drawn units, because the layout draws interdigitated arrays and
+  the 33 compared units, because the layout draws interdigitated arrays and
   folded fingers while the schematic lumps, and `options.combine_devices`
   cannot close that gap on this block (KLayout `combine_devices()` internal
   error on the matched-vs-dummy partial-match groups, klayout-tools #1185 —
@@ -543,26 +561,27 @@ paired).
   subckt-call converter emits — #57's finding 1). The expansion is sourced
   from `generate.py`'s tables, which `verify_against_netlist()` pins to
   `design/netlist/opamp_core.spice` — the schematic itself is read-only.
-- **Provenance**: produced with `klt 0.6.0` / KLayout `0.30.12` under the
+- **Provenance**: produced with `klt 0.9.0` / KLayout `0.30.14` under the
   curated `sg13g2` deck
-  (`sha256:894326a4…`, `released: true`); the report records
+  (`sha256:1c95db40…`, `released: true`); the report records
   `provenance.klayout_version_mismatch: true` (that `klt` build was tested
   against `klayout==0.30.10`) — same disclosure as the DRC report's row in
   the revisions table above. The report pins its layout input at
-  `sha256:8f5e66fd…` — the committed `opamp_core.gds` — which is what
-  `klt lvs --check lvs_report.json` (run from `layout/opamp_core/`) re-hashes,
-  and what `signoff/` pins for items 2, 3 **and now 4**.
+  `sha256:a1f1377a…` — the committed `opamp_core.gds` — and its reference at
+  the committed `opamp_core.lvs_reference.spice` hash, which is what
+  `klt lvs --check lvs_report.json` (run from `layout/opamp_core/`)
+  re-hashes, and what `signoff/` pins for items 2, 3 and 4.
 - **Shown to fail**: `python3 layout/opamp_core/lvs_reference.py
   --negative-control` perturbs one net in a scratch copy of the reference
-  and asserts the compare flips to `mismatch` with real unmatched devices —
-  an LVS whose reference cannot fail proves nothing.
+  and asserts the compare flips to `mismatch` with real unmatched devices
+  (at the pinned revision: `mismatch_count=7`, one `device.unmatched` entry)
+  — an LVS whose reference cannot fail proves nothing.
 - **What this is still not**: a foundry signoff claim. The compare runs
   klayout-tools' own curated deck and engine, not IHP's signoff LVS setup,
-  and it extracts zero parasitics (item 7 remains unrun). "Match" here
-  means exactly: drawn geometry and drawn connectivity are equivalent to
-  the expanded reference of the committed schematic netlist, under the
-  curated deck's recognition rules.
-
+  and it extracts zero parasitics (post-layout comparison is `klt pex`, a
+  separate report). "Match" here means exactly: drawn geometry and drawn
+  connectivity are equivalent to the expanded reference of the committed
+  schematic netlist, under the curated deck's recognition rules.
 ## The ERC supply verdict (`opamp_core/erc_report.json`)
 
 **`erc_status: "clean"`, `erc_finding_count: 0`** — the structural
@@ -571,38 +590,41 @@ power-delivery read T1 item 11 asks for, computed over
 envelope's `status` or on `klt erc`'s exit code: both answer the *antenna*
 question, and `klt` ships an antenna-ratio limit table for sky130 only, so a
 clean run on this PDK reports `status: "not_checked"` and exits 4 however
-correct the design is. All 49 gate×level antenna work items are in
-`coverage.skipped` with reason `missing_antenna_pdk`.
+correct the design is. All 49 gate×metal-level antenna work items (7 gates ×
+7 metal levels) are in `coverage.skipped` with reason `missing_antenna_pdk`,
+and the 7 `gatpoly` items are `inapplicable` (`gate_reference_level`);
+nothing was checked.
 
 - **Two supplies declared, both resolving to one island.** `vdd` and `vss`,
   each `"kind": "supply"` with an explicit `islands: 1`, each reporting
   `matched_islands: 1`. No `erc.unconnected_net`, no `erc.supply_short`, no
   `erc.multiply_driven_net` against the four declared signal ports, no
-  `erc.floating_gate` on any of the 7 gate nets.
+  `erc.floating_gate` on any of the 7 gate nets. `erc.supply_short` itself is
+  `inapplicable` here (`substrate_continuity_not_modelled`).
 - **Both well/substrate ties computed, neither skipped.**
   `erc_coverage.checked` carries `erc.missing_tie:["nwell_tie_vdd"]` and
   `erc.missing_tie:["psub_tie_vss"]`; `erc_coverage.skipped` is empty.
   `ties_disclosure` is `null` — the ties are declared and answered, not
-  disclosed away (see the spec's own `_ties_decision` block for why
+  disclosed away (the spec's `_comment` block states that decision and why
   klayout-tools#2169 no longer forces the disclosure route here).
 - **The n-well tie is derived, the substrate tie is asserted.** SG13G2 draws
   no dedicated tap mask — the curated deck's `EXTRACTION_DECK.tap` is `None`
   and it derives ties from the opposite-doping implant — so both ties use
   `Activ` narrowed by an implant: `nSD` inside `NWell` for `vdd`, `pSD` for
-  `vss`. The narrowing is measured, not assumed (inside the two wells, 88.55
-  µm² of drawn `Activ` narrows to 34.97 µm² of tap), so neither tie is the
-  degenerate form klayout-tools#2199 records as skipped work. But SG13G2
-  draws **no p-substrate layer at all**, so `psub_tie_vss` has to assert its
-  region (`well_layer: null` + `well_boxes`, klayout-tools#2255) as the three
-  NMOS guard-ring extents, one box each. The report says so itself:
-  `erc_coverage.checked_by_well_assertion` names that tie. That is weaker
-  provenance than the drawn `NWell` the `vdd` tie grades against.
+  `vss`. But SG13G2 draws **no p-substrate layer at all**, so `psub_tie_vss`
+  has to assert its region (`well_layer: null` + `well_boxes`,
+  klayout-tools#2255) as the three NMOS guard-ring extents, one box each. The
+  report says so itself: `erc_coverage.checked_by_well_assertion` names that
+  tie, and klt `0.9.0` quantifies it in `well_assertion_coverage` — of
+  157.45 µm² of drawn tap, 88.55 µm² (56 %) lies outside the asserted boxes,
+  covering 94 % of their extent. That is weaker provenance than the drawn
+  `NWell` the `vdd` tie grades against.
 - **What a clean `erc.unconnected_net` here does not prove.** The rule counts
   islands *carrying the declared label* (klayout-tools#2497), and
   `Router.pin` draws exactly one label per port — so a severed, unlabelled
   rail fragment is invisible to it by construction, not by luck.
   `nets[].matched_islands` in the report is that bound made explicit. The
-  independent evidence against a severed rail is the LVS compare above (9/9
+  independent evidence against a severed rail is the LVS compare above (10/10
   nets) and `generate.py`'s own connectivity self-check, which re-extracts
   the drawn metal. The `nets[].roles` remainder measurement
   (klayout-tools#2510) is deliberately not declared: Metal1–Metal3 carry the
@@ -618,91 +640,107 @@ correct the design is. All 49 gate×level antenna work items are in
   reach the primary graph. Consequence worth stating: supply continuity here
   is proven **in metal only** — the guard rings are not allowed to stand in
   for a missing strap.
-- **`erc_coverage.layers_in_stream_without_declaration` is empty** under
-  `--deck sg13g2`, i.e. every conducting layer this stream draws is declared
-  somewhere in the spec. (Without a deck that list is the unfiltered one,
-  markers and implants included; the deck narrows it to routing, which is
-  what makes an empty list meaningful.)
-- **The Miller capacitor is correctly an open.** The MIM top plate (36/0) and
-  its `Vmim` cut (129/0) are declared nowhere, and `--deck sg13g2`'s
-  device-marker auto-detection lists both in `provenance.devices` with
-  `"on": null` — so `out` and `d2` cannot bridge through the cap in this DC
-  connectivity model. `Metal5` stays a full conductor role on purpose: a MiM
-  *bottom* plate is ordinary metal carrying the same net's real routing.
+- **`erc_coverage.layers_in_stream_without_declaration` is `["63/0"]`** under
+  `--deck sg13g2`: the one drawn layer the deck treats as conducting and the
+  spec does not declare is `TEXT.drawing`, a documentation layer. Every
+  routing layer the stream draws is declared. (Under `klt 0.6.0` this list
+  was empty; klt `0.9.0` no longer filters the text layer out.)
+- **The Miller capacitor is correctly an open; the nulling resistor is not.**
+  The MIM top plate (36/0) and its `Vmim` cut (129/0) are declared nowhere,
+  and `--deck sg13g2`'s device-marker auto-detection lists both in
+  `provenance.devices` with `"on": null` — so `out` and `cc_rz` cannot bridge
+  through the cap in this DC connectivity model. `Metal5` stays a full
+  conductor role on purpose: a MiM *bottom* plate is ordinary metal carrying
+  the same net's real routing. The `rppd` body, by contrast, is `GatPoly`
+  (`provenance.devices` lists it with `"on": "gatpoly"`, 7.47 µm²), a
+  declared conductor, so `cc_rz` and `d2` are joined through the resistor
+  here while the device-aware LVS compare keeps them two nets. Neither is a
+  declared net, and every declared net still reports one island.
 
 ### The ERC supply check has been shown to fail
 
 A clean verdict from a check that cannot fail is worth nothing, and a supply
 spec is unusually easy to write so that it passes for the wrong reason. Three
-perturbations of the committed spec were run against the committed,
-unmodified GDS. None is committed — reproduce them by editing a scratch copy
-of `erc_supply_spec.json` and re-running `klt erc` against it:
+perturbations of the committed spec were run against the committed GDS, first
+at `klt 0.6.0+g5265f1a27e8f` and again at the pinned `0.9.0` when this
+revision was regenerated. None is committed — reproduce them by editing a
+scratch copy of `erc_supply_spec.json` and re-running `klt erc` against it:
 
-| Perturbation | Result |
-|---|---|
-| Delete the `via2` role (the Metal2↔Metal3 cut) — severs every rail at its own track | `erc_status: "violations"`, 5 × `erc.missing_tie` (every well and every asserted substrate box loses its path to the rail) |
-| Point `nwell_tie_vdd.tap_requires` at `ThickGateOx` 44/0, a layer this stream never draws | `erc_status: "violations"`, 2 × `erc.missing_tie` — *"well/tub region has no 'nwell_tie_vdd' tap contact drawn inside it"*, one per well |
-| Drop `tap_requires` from both ties, leaving the bare `Activ` tap the docs warn against | `erc_status: "clean_partial"`, **0 findings**, both ties in `erc_coverage.skipped` with reason `degenerate_tap_declaration` — and `klt signoff` renders item 11 `unmet` / `supply_spec_incomplete` off exactly that, *not* `met` off the zero findings |
+| Perturbation | `klt 0.6.0+g5265f1a27e8f` | `klt 0.9.0` (pinned) |
+|---|---|---|
+| Point `nwell_tie_vdd.tap_requires` at `ThickGateOx` 44/0, a layer this stream never draws | `erc_status: "violations"`, 2 × `erc.missing_tie` — *"well/tub region has no 'nwell_tie_vdd' tap contact drawn inside it"*, one per well | the same: `"violations"`, 2 × `erc.missing_tie`, one per well |
+| Drop `tap_requires` from both ties, leaving the bare `Activ` tap the docs warn against | `erc_status: "clean_partial"`, **0 findings**, both ties in `erc_coverage.skipped` with reason `degenerate_tap_declaration` — and `klt signoff` renders item 11 `unmet` / `supply_spec_incomplete` off exactly that, *not* `met` off the zero findings | the same: `"clean_partial"`, 0 findings, both ties skipped `degenerate_tap_declaration` |
+| Delete the `via2` role (the Metal2↔Metal3 cut) — severs every rail at its own track | `erc_status: "violations"`, 5 × `erc.missing_tie` (every well and every asserted substrate box loses its path to the rail) | **`erc_status: "clean"`, 0 findings** — every declared net still `matched_islands: 1`, both ties still checked |
 
-The third row is the one worth reading twice: an unfalsifiable tie
+The second row is the one worth reading twice: an unfalsifiable tie
 declaration produces a *finding-free* report, and the only thing standing
 between that and a green item-11 row is the register's refusal to read
 skipped work as a clean answer.
 
-The first row also demonstrates the single-label bound from the section
-above, from the other direction: severing every rail at every Metal3 track
-produces **zero** `erc.unconnected_net` findings. The orphaned pieces carry
-no label, so the rule cannot see them; the defect surfaces only because the
-taps happen to land on the far side of the cut. That is the documented
-behaviour (klayout-tools#2497), measured here rather than taken on trust.
-
+The third row changed with the pin, and it is a loss of demonstrated
+sensitivity, not a design change. At `0.6.0` the severed rails surfaced
+through the taps; at `0.9.0` the same perturbation is invisible to the ERC
+supply check on this stream: neither `erc.unconnected_net` nor
+`erc.missing_tie` fires. `erc.unconnected_net` was always blind to it (the
+orphaned pieces carry no label — the single-label bound above); what the new
+run shows is that the tie path no longer depends on the spec's `via2` role
+either. Whether klt `0.9.0` takes the via stack from the deck rather than
+the spec, so that deleting the role is a no-op, or whether the tie check lost
+a path it had, is not determined here. Until it is, the tie-declaration rows
+are the only perturbations this check has been shown to catch, and the
+connectivity self-check and the LVS compare — not ERC — are what stand
+behind rail continuity on this block.
 ---
 
 ## Curated deck vs. IHP's foundry deck — not a hypothetical gap
 
 **This section applies to every DRC verdict in this repository**, the block's.
 
-`klt drc --deck sg13g2` runs **klayout-tools' own curated starter deck**: 43
-rules. **It is not IHP's foundry signoff deck**, and no result in this
-repository is a signoff-DRC result. IHP's signoff deck under
+`klt drc --deck sg13g2` runs **klayout-tools' own curated starter deck**: 62
+rules at deck content hash `sha256:1c95db40…` (43 through `klt 0.6.0`). **It
+is not IHP's foundry signoff deck**, and no result in this repository is a
+signoff-DRC result. IHP's signoff deck under
 `$PDK_ROOT/ihp-sg13g2/libs.tech/klayout/tech/drc/rule_decks/` emits **111
 distinct rule ids**, plus its templated `M2..M5` / `V2..V4` families. Whole
-families the curated deck does not carry include every `NW.*` (n-well), every
-`MIM.*`, `TGO.*` (thick-gate-oxide), `pSD.*`, `Cnt.e`/`Cnt.g1`/`Cnt.g2`,
-`Gat.a1`/`Gat.a2`/`Gat.g`, `M1.e`/`M1.f`/`M1.g`/`M1.i` (wide-line spacing and
-45° bends), and the antenna, density, latch-up, seal-ring and pad tables.
+families the curated deck still does not carry include most of `NW.*` (it
+carries `NW.a`–`NW.f` and their variants, not the net-aware `NW.b1`), `TGO.*`
+(thick-gate-oxide), `Cnt.e`/`Cnt.g1`/`Cnt.g2`,
+`Gat.a1`/`Gat.a2`/`Gat.g`, `M1.e`/`M1.f`/`M1.g`/`M1.i` (wide-line spacing
+and 45° bends), and the antenna, density, latch-up, seal-ring and pad tables.
+The deck's own `coverage.unmodeled_rules` lists the `LU.*` and `Pad.*` rules
+it knows about and does not model.
 
 **A curated-deck-clean verdict from this repo is therefore not, and must never
 be reported as, signoff-clean.** That holds for `opamp_core/drc_report.json`
-as for any other verdict here: 37 rules checked out of a 43-rule
+as for any other verdict here: 56 rules checked out of a 62-rule
 starter deck is not 111 rules plus the antenna, density, latch-up, seal-ring
-and pad tables. Concretely, found while building the scaffold and
-present in the block:
+and pad tables.
 
 > `klt gen cap_array --pdk ihp-sg13g2` draws `Metal5` enclosing the `MIM`
 > plate by **0.50 µm**. IHP's own **`MIM.c`** requires **0.60 µm**
 > (`rule_decks/beol/6_11_mim.drc`, "Rule MIM.c: Min. Metal5 enclosure of MIM
 > is 0.60 um"; `drc_rules/Mim_c = 0.6` in
-> `rule_decks/sg13g2_tech_default.json`). The curated deck carries no MIM
-> rule, so it reports the shortfall as clean.
+> `rule_decks/sg13g2_tech_default.json`). Through `klt 0.6.0` the curated
+> deck carried no MIM rule and reported the shortfall as clean; since deck
+> hash `1c95db40…` it checks the rule as `metal5.enclosing.mim.1`, so an
+> unpatched generator stream now fails and the patched block passes it.
 
-Rather than commit geometry known to violate a foundry rule, the block
-widens the bottom plate itself — `devices.patch_mim_bottom_plate()`,
+Rather than rely on the generator, the block widens the bottom plate itself —
+`devices.patch_mim_bottom_plate()`,
 against `devices.MIM_METAL5_ENCLOSURE_UM`. The patch is reported in each
 generator's stdout and is a no-op (returning `None`) if a future `klt` fixes
 the generator, so it cannot silently double-draw. It lives in `devices.py`,
-not in either `generate.py`, precisely because a foundry rule that no
-`klt drc` run in this repo checks must have exactly one implementation: two
-copies would drift, and only one of the two committed streams would clear
-MIM.c. **This one rule is the exception, not a general audit**: the other
-uncarried rule ids have not been checked by hand, and nothing here claims
-they pass.
+not in either `generate.py`, precisely so that this foundry rule has exactly
+one implementation: two copies would drift, and only one of the two committed
+streams would clear MIM.c. **This one rule is the exception, not a general
+audit**: the other uncarried rule ids have not been checked by hand, and
+nothing here claims they pass.
 
 Filed upstream per this repo's friction protocol as a generic tool gap:
 [`2AMLogic/klayout-tools#2576`](https://github.com/2AMLogic/klayout-tools/issues/2576)
-(generator draws below the PDK's own plate-enclosure minimum; curated deck has
-no rule that can catch it). The stale `klt gen --help` family claim quoted
-above is filed separately as
+(generator draws below the PDK's own plate-enclosure minimum; curated deck
+had no rule that could catch it). The stale `klt gen --help` family claim
+quoted above is filed separately as
 [`2AMLogic/klayout-tools#2577`](https://github.com/2AMLogic/klayout-tools/issues/2577).
 
 ### The DRC flow has been shown to fail
@@ -743,7 +781,7 @@ bytes or in the DRC report's `status` / `violation_count` / `coverage`.
 
 | Stream | sha256 (= its report's `provenance.input.content_hash`) |
 |---|---|
-| `opamp_core/opamp_core.gds` | `8f5e66fd8914501f35291500913bbc87880500ec4fbcd564455f198eb0edf22f` |
+| `opamp_core/opamp_core.gds` | `a1f1377adf7ecf40d0d92ce41572e4823f96dcb973975f832a8536120d316e23` |
 
 Three things make that hold:
 
@@ -768,7 +806,8 @@ Three things make that hold:
 (device geometry comes from its generators), or a curated-deck revision that
 moves a rule minimum this code sizes against — the latter fails loudly first,
 because `verify_deck_minima()` runs before anything is drawn and raises on any
-drift from the transcribed 43 values, naming both content hashes. A *change
+drift from the 62 transcribed values (61 in `DECK_MIN_UM`, one area minimum
+   in `DECK_MIN_AREA_UM2`), naming both content hashes. A *change
 to the netlist* would also change the bytes, and would fail loudly first for
 the same reason: `verify_against_netlist()` runs before anything is drawn.
 

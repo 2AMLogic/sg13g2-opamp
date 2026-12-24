@@ -37,17 +37,19 @@ v {xschem version=3.4.8RC file_version=1.3
 *            (stage-1 output), drain = out.
 *   M7       sg13_lv_nmos output current sink, drain = out, gate = ibias
 *            (mirrors Mbias, same L, scaled W), source = vss.
-*   Cc       cap_cmim Miller compensation cap, from out to cc_rz.
-*   Rz       rppd nulling resistor from cc_rz to d2, in series with Cc on
-*            the d2 side (the M6 gate). Added for issue #430: the drawn
-*            klt 0.9.0 extraction measured 59.8136 deg at mos_ff / 1.32 V /
-*            125 C against the 60 deg bound with a bare capacitor; the
-*            screening in sim/post-layout/rz-nulling-430 sized the fix.
-*            Nominal 2 kOhm (R = 70e-6/w + 260*l/(w+6e-9), the rppd symbol's
-*            own value expression, rsh_rppd = 260 Ohm/sq at res_typ), and
-*            Cc reduced to 25.3 um to recover the falling slew the smaller
-*            capacitor buys. Its body pin is tied to vss, like every other
-*            body in this block; see opamp_sizing.md Rz and Cc sections.
+*   Cc       cap_cmim Miller compensation cap, w = l = 24.3 um, from out to
+*            cc_rz. The 24.3 um trim clears DR-0012's nine passive slew
+*            sections at the binding slow corner (sim/post-layout/
+*            rz-trim-430); the first-cut 25.7 um square is superseded.
+*   Rz       rppd nulling resistor from cc_rz to d2, w = 1 um, l = 7.47 um,
+*            in series with Cc on the d2 side (the M6 gate). Added for
+*            issue #430: the drawn klt 0.9.0 extraction measured 59.8136 deg
+*            at mos_ff / 1.32 V / 125 C against the 60 deg bound with a bare
+*            capacitor; the screening in sim/post-layout/rz-nulling-430 sized
+*            the fix. Nominal 2 kOhm (R = 70e-6/w + 260*l/(w+6e-9), the rppd
+*            symbol's own value expression, rsh_rppd = 260 Ohm/sq at res_typ).
+*            Its body pin is tied to vss, like every other body in this
+*            block; see opamp_sizing.md Rz and Cc sections.
 *
 * -------------------------------------------------------------- polarity
 * Small-signal path from inp [M2 gate] to out: raising inp steers relatively
