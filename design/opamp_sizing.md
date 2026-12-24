@@ -53,7 +53,7 @@ CSV row: `nmos,0.13u,mos_tt,0.3900,0.6000,1.560450e-05,3.452262e-04,1.809463e-05
 - `gm/Id = 22.1235 /V`, `gm/gds = 19.0789`, `Cgg = 1.35595e-14 F`,
   `fT = 4.0521e9 Hz`, all at the CSV's `W = 10 um` reference.
 - **Target branch current**: `I_D1 = I_D2 = 5 uA`.
-- **Sizing**: `W = 10 um * (5 uA / 15.6045 uA) = 3.20 um` → **`W1 = W2 = 3.2 um`, `L = 0.13 um`** (`sg13_lv_nmos`, `ng=1`, `m=1`).
+- **Sizing**: `W = 10 um * (5 uA / 15.6045 uA) = 3.20 um` → **`W1 = W2 = 3.2 um`, `L = 0.13 um`** (`sg13_lv_nmos`; the schematic draws it as `w=1.6u ng=1 m=2`, see "Device summary").
 - **Scaled**: `gm1 = 22.1235/V * 5 uA = 110.6 uS`; `gds1 = gm1 / 19.0789 = 5.80 uS`;
   `Cgg1(scaled) = 1.35595e-14 F * 0.32 = 4.34 fF`.
 
@@ -277,6 +277,19 @@ rather than a hand estimate.
 | M6 | `sg13_lv_pmos` | 33 um | 1.04 um | 54.2 uA | `pmos,1.04u,mos_tt,0.55` |
 | M7 | `sg13_lv_nmos` | 11.9 um | 0.52 um | 54.1 uA | `nmos,0.52u,mos_tt,0.35` |
 | Cc | `cap_cmim` | 25.7 um x 25.7 um | — | — | (model formula, not gm/ID) |
+
+**As drawn.** The widths above are each device's total. Since
+[DR 0008](../spec/decision-records/0008-drawn-fingering-device-representation.md)
+the schematic and `design/netlist/opamp_core.spice` write every card as the
+layout draws it, with the same totals: M1/M2 `w=1.6u l=0.13u ng=1 m=2`,
+M3/M4 `w=0.52u l=0.52u ng=1 m=2`, M5/Mbias `w=1.1u l=0.52u ng=1 m=2`,
+M7 `w=11.9u l=0.52u ng=7 m=1` and M6 `w=33u l=1.04u ng=12 m=1`. No sizing
+decision on this page changed. The branch currents in the table are the
+lumped first-order expectation; on the drawn cards the circuit settles at a
+different operating point (the
+[`sim/fingering-probe/`](../sim/fingering-probe/) records measure about
+25 % less `Iq`), and the measured figures are the signoff characterization
+report's, from its own evidence.
 
 Pin list (matches `design/opamp_core.sym`): `vdd`, `vss`, `inn`, `inp`,
 `out`, `ibias`. `inn = M1` gate (inverting), `inp = M2` gate

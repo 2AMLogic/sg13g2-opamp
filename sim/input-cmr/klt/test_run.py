@@ -21,10 +21,11 @@ joins and agrees, as a real in-tolerance run would). Three views:
                unbound variable).
 * ReplicaGeometryGate -- the deck's replica cards against the DUT before
                anything is begun or submitted (issue #691): the committed
-               geometry and a matching drawn geometry reach the pipeline; a
-               DUT or replica card changed on one side only, or a servo
-               current left behind by a resized pair, stops both modes with
-               exit 3, before the first helper and the `klt sim` call.
+               geometry and the same devices in their other form reach the
+               pipeline; a DUT or replica card changed on one side only, or
+               a servo current left behind by a resized pair, stops both
+               modes with exit 3, before the first helper and the `klt sim`
+               call.
 """
 
 from __future__ import annotations
@@ -367,10 +368,10 @@ class Pipeline(unittest.TestCase):
         # The gate sits before klt_begin_record (ReplicaGeometryGate pins
         # its call order), so over the real helpers nothing is reserved
         # either: no klt call, no records/ entry.
-        _rewrite(self.fx.root / "design/netlist/opamp_core.spice", (XM2, XM2.replace("m=1", "m=2")))
+        _rewrite(self.fx.root / "design/netlist/opamp_core.spice", (XM2, XM2.replace("m=2", "m=1")))
         r = self.fx.invoke("grid")
         self.assertEqual(r.returncode, 3, r.stderr)
-        self.assertIn("XM2 m: DUT m=2, replica XMpairr m=1", r.stderr)
+        self.assertIn("XM2 m: DUT m=1, replica XMpairr m=2", r.stderr)
         self.assertEqual(self.fx.sim_calls(), [])
         self.assertEqual(self.fx.published(), [])
 
@@ -378,7 +379,7 @@ class Pipeline(unittest.TestCase):
         dut = self.fx.root / "design/netlist/opamp_core.spice"
         other = dut.with_name("other.spice")
         shutil.copyfile(dut, other)
-        _rewrite(other, (XM2, XM2.replace("m=1", "m=2")))
+        _rewrite(other, (XM2, XM2.replace("m=2", "m=1")))
         _rewrite(self.fx.klt_dir / "tb_cmr.body.spice",
                  (".include ../../../design/netlist/opamp_core.spice",
                   ".include ../../../design/netlist/other.spice"))
@@ -404,7 +405,7 @@ class Pipeline(unittest.TestCase):
                     shutil.copyfile(Path(REPO) / path.relative_to(self.fx.root), path)
                 expected = {str(p.relative_to(self.fx.root)): _sha256(p) for p in (req, deck, dut)}
                 edits = {str(req): req.read_text() + "\n", str(deck): deck.read_text() + "* edited\n",
-                         str(dut): dut.read_text().replace(XM2, XM2.replace("m=1", "m=2"))}
+                         str(dut): dut.read_text().replace(XM2, XM2.replace("m=2", "m=1"))}
 
                 self.fx.park(_nominal_envelope() if suffix else _grid_envelope())
                 r = self.fx.invoke(mode, env={"STUB_UPDATE_INPUTS": json.dumps(edits),
@@ -452,25 +453,25 @@ class Pipeline(unittest.TestCase):
                 self.assertTrue(any(s.startswith(f"{point} icmr_hi_v") for s in rep["out_of_tolerance"]), rep["out_of_tolerance"])
 
 
-# The replica cards and their DUT devices, as committed
-# (test_replica_geometry.py spells the whole set out), and DR-0008's drawn
-# form of the same devices: the same totals as parallel units. Fixtures.
-XM1 = "XM1 d1 inn tail vss sg13_lv_nmos w=3.2u l=0.13u ng=1 m=1"
-XM2 = "XM2 d2 inp tail vss sg13_lv_nmos w=3.2u l=0.13u ng=1 m=1"
-XM5 = "XM5 tail ibias vss vss sg13_lv_nmos w=2.2u l=0.52u ng=1 m=1"
-XMBIAS = "XMbias ibias ibias vss vss sg13_lv_nmos w=2.2u l=0.52u ng=1 m=1"
-R_PAIR = "XMpairr pdn gpv psn 0 sg13_lv_nmos w=3.2u l=0.13u ng=1 m=1"
-R_TAIL = "XM5r p5 rbx 0 0 sg13_lv_nmos w=2.2u l=0.52u ng=1 m=1"
-R_BIAS = "XMbiasr rbx rbx 0 0 sg13_lv_nmos w=2.2u l=0.52u ng=1 m=1"
+# The replica cards and their DUT devices, as committed: DR-0008's drawn
+# form (test_replica_geometry.py spells the whole set out), and the lumped
+# form they replaced: the same totals in one unit. A fixture.
+XM1 = "XM1 d1 inn tail vss sg13_lv_nmos w=1.6u l=0.13u ng=1 m=2"
+XM2 = "XM2 d2 inp tail vss sg13_lv_nmos w=1.6u l=0.13u ng=1 m=2"
+XM5 = "XM5 tail ibias vss vss sg13_lv_nmos w=1.1u l=0.52u ng=1 m=2"
+XMBIAS = "XMbias ibias ibias vss vss sg13_lv_nmos w=1.1u l=0.52u ng=1 m=2"
+R_PAIR = "XMpairr pdn gpv psn 0 sg13_lv_nmos w=1.6u l=0.13u ng=1 m=2"
+R_TAIL = "XM5r p5 rbx 0 0 sg13_lv_nmos w=1.1u l=0.52u ng=1 m=2"
+R_BIAS = "XMbiasr rbx rbx 0 0 sg13_lv_nmos w=1.1u l=0.52u ng=1 m=2"
 SERVO = "Bsv 0 vthp i = 1e8 * (2.4615384615e-6 - i(Vsn))"
-DRAWN_PAIR, DRAWN_TAIL = "w=1.6u l=0.13u ng=1 m=2", "w=1.1u l=0.52u ng=1 m=2"
-DRAWN = {XM1: XM1.replace("w=3.2u l=0.13u ng=1 m=1", DRAWN_PAIR),
-         XM2: XM2.replace("w=3.2u l=0.13u ng=1 m=1", DRAWN_PAIR),
-         XM5: XM5.replace("w=2.2u l=0.52u ng=1 m=1", DRAWN_TAIL),
-         XMBIAS: XMBIAS.replace("w=2.2u l=0.52u ng=1 m=1", DRAWN_TAIL),
-         R_PAIR: R_PAIR.replace("w=3.2u l=0.13u ng=1 m=1", DRAWN_PAIR),
-         R_TAIL: R_TAIL.replace("w=2.2u l=0.52u ng=1 m=1", DRAWN_TAIL),
-         R_BIAS: R_BIAS.replace("w=2.2u l=0.52u ng=1 m=1", DRAWN_TAIL)}
+LUMPED_PAIR, LUMPED_TAIL = "w=3.2u l=0.13u ng=1 m=1", "w=2.2u l=0.52u ng=1 m=1"
+LUMPED = {XM1: XM1.replace("w=1.6u l=0.13u ng=1 m=2", LUMPED_PAIR),
+          XM2: XM2.replace("w=1.6u l=0.13u ng=1 m=2", LUMPED_PAIR),
+          XM5: XM5.replace("w=1.1u l=0.52u ng=1 m=2", LUMPED_TAIL),
+          XMBIAS: XMBIAS.replace("w=1.1u l=0.52u ng=1 m=2", LUMPED_TAIL),
+          R_PAIR: R_PAIR.replace("w=1.6u l=0.13u ng=1 m=2", LUMPED_PAIR),
+          R_TAIL: R_TAIL.replace("w=1.1u l=0.52u ng=1 m=2", LUMPED_TAIL),
+          R_BIAS: R_BIAS.replace("w=1.1u l=0.52u ng=1 m=2", LUMPED_TAIL)}
 
 
 def _rewrite(path, *swaps):
@@ -601,13 +602,13 @@ class ReplicaGeometryGate(unittest.TestCase):
                 self.assertSubmitted(self.submit(mode), mode)
 
     def test_dut_multiplicity_alone_stops_both_modes(self):
-        # The issue's probe: XM2 m=1 -> m=2, the deck left as shipped. The
-        # nominal point runs on the local backend and is stopped too: it
-        # simulates the same stale replica.
-        _rewrite(self.dut, (XM2, XM2.replace("m=1", "m=2")))
+        # One multiplicity changed on the DUT alone: XM2 m=2 -> m=1, the
+        # deck left as shipped. The nominal point runs on the local backend
+        # and is stopped too: it simulates the same stale replica.
+        _rewrite(self.dut, (XM2, XM2.replace("m=2", "m=1")))
         for mode in ("nominal", "grid"):
             with self.subTest(mode=mode):
-                self.assertStopped(self.submit(mode), "XM2 m: DUT m=2, replica XMpairr m=1")
+                self.assertStopped(self.submit(mode), "XM2 m: DUT m=1, replica XMpairr m=2")
 
     def test_params_marker_preserves_the_called_model_in_both_modes(self):
         _rewrite(self.dut, (XM1, XM1.replace(" w=", " PARAMS: w=")),
@@ -620,21 +621,21 @@ class ReplicaGeometryGate(unittest.TestCase):
             self.assertStopped(self.submit(mode), "XM2 model: DUT sg13_lv_pmos, replica XMpairr sg13_lv_nmos")
 
     def test_spaced_multiplicity_stops_both_modes(self):
-        _rewrite(self.dut, (XM2, XM2.replace("m=1", "m = 2")))
+        _rewrite(self.dut, (XM2, XM2.replace("m=2", "m = 1")))
         for mode in ("nominal", "grid"):
             with self.subTest(mode=mode):
-                self.assertStopped(self.submit(mode), "XM2 m: DUT m=2, replica XMpairr m=1")
+                self.assertStopped(self.submit(mode), "XM2 m: DUT m=1, replica XMpairr m=2")
 
     def test_commented_multiplicity_stops_both_modes(self):
-        _rewrite(self.dut, (XM2, XM2.replace("m=1", "m=2 ; was m=1")))
+        _rewrite(self.dut, (XM2, XM2.replace("m=2", "m=1 ; was m=2")))
         for mode in ("nominal", "grid"):
             with self.subTest(mode=mode):
-                self.assertStopped(self.submit(mode), "XM2 m: DUT m=2, replica XMpairr m=1")
+                self.assertStopped(self.submit(mode), "XM2 m: DUT m=1, replica XMpairr m=2")
 
     def test_an_include_of_a_different_dut_stops_both_modes(self):
         other = self.dut.with_name("other.spice")
         shutil.copyfile(self.dut, other)
-        _rewrite(other, (XM2, XM2.replace("m=1", "m=2")))
+        _rewrite(other, (XM2, XM2.replace("m=2", "m=1")))
         _rewrite(self.deck, (".include ../../../design/netlist/opamp_core.spice",
                              ".include ../../../design/netlist/other.spice"))
         for mode in ("nominal", "grid"):
@@ -666,27 +667,29 @@ class ReplicaGeometryGate(unittest.TestCase):
         _rewrite(self.deck, (R_BIAS, R_BIAS.replace("sg13_lv_nmos", "sg13_lv_pmos")))
         self.assertStopped(self.submit(), "XMbias model: DUT sg13_lv_nmos, replica XMbiasr sg13_lv_pmos")
 
-    def test_one_side_left_behind_by_the_drawn_fingering_stops_the_grid(self):
-        # #237's change on the DUT with the deck not yet followed: every
-        # card the change touches is named, each with the value to copy.
-        _rewrite(self.dut, *((c, DRAWN[c]) for c in (XM1, XM2, XM5, XMBIAS)))
+    def test_one_side_left_on_the_lumped_cards_stops_the_grid(self):
+        # A DUT put back on the lumped cards while the deck stays drawn:
+        # every card the change touches is named, each with the value to
+        # copy. The mirror image of the redraw this bench has already
+        # followed once.
+        _rewrite(self.dut, *((c, LUMPED[c]) for c in (XM1, XM2, XM5, XMBIAS)))
         self.assertStopped(self.submit("grid"),
-                           "XM1 w: DUT w=1.6u, replica XMpairr w=3.2u",
-                           "XM1 m: DUT m=2, replica XMpairr m=1",
-                           "XM2 w: DUT w=1.6u, replica XMpairr w=3.2u",
-                           "XM2 m: DUT m=2, replica XMpairr m=1",
-                           "XM5 w: DUT w=1.1u, replica XM5r w=2.2u",
-                           "XM5 m: DUT m=2, replica XM5r m=1",
-                           "XMbias w: DUT w=1.1u, replica XMbiasr w=2.2u",
-                           "XMbias m: DUT m=2, replica XMbiasr m=1")
+                           "XM1 w: DUT w=3.2u, replica XMpairr w=1.6u",
+                           "XM1 m: DUT m=1, replica XMpairr m=2",
+                           "XM2 w: DUT w=3.2u, replica XMpairr w=1.6u",
+                           "XM2 m: DUT m=1, replica XMpairr m=2",
+                           "XM5 w: DUT w=2.2u, replica XM5r w=1.1u",
+                           "XM5 m: DUT m=1, replica XM5r m=2",
+                           "XMbias w: DUT w=2.2u, replica XMbiasr w=1.1u",
+                           "XMbias m: DUT m=1, replica XMbiasr m=2")
 
     def test_a_resized_pair_with_the_shipped_servo_current_is_not_submitted(self):
         # The cards follow the DUT, the Bsv literal does not: the replica
         # would be driven at the old pair's threshold.
-        _rewrite(self.dut, *((c, c.replace("w=3.2u", "w=4u")) for c in (XM1, XM2)))
-        _rewrite(self.deck, (R_PAIR, R_PAIR.replace("w=3.2u", "w=4u")))
+        _rewrite(self.dut, *((c, c.replace("w=1.6u", "w=4u")) for c in (XM1, XM2)))
+        _rewrite(self.deck, (R_PAIR, R_PAIR.replace("w=1.6u", "w=4u")))
         self.assertStopped(self.submit("grid"), "Bsv: servo current 2.4615384615e-6 A, but 100 nA * m*W/L at XM1 "
-                           "(w=4u l=0.13u m=1)")
+                           "(w=4u l=0.13u m=2)")
 
     def test_a_card_the_guard_cannot_find_stops_the_grid_too(self):
         # Not a match, and not a geometry difference either: stopped with
@@ -700,18 +703,19 @@ class ReplicaGeometryGate(unittest.TestCase):
         self.assertNotIn("update the replica cards", r.stderr)
         self.assertFalse(self.fx.helper_log.exists(), r.stderr)
 
-    def test_matching_drawn_geometry_is_submitted_with_the_shipped_servo(self):
-        # 2 x 1.6 um is the 3.2 um it replaces: the servo literal stays put.
-        _rewrite(self.dut, *((c, DRAWN[c]) for c in (XM1, XM2, XM5, XMBIAS)))
-        _rewrite(self.deck, *((c, DRAWN[c]) for c in (R_PAIR, R_TAIL, R_BIAS)))
+    def test_matching_lumped_geometry_is_submitted_with_the_shipped_servo(self):
+        # One 3.2 um unit is the 2 x 1.6 um it replaces: the servo literal
+        # stays put.
+        _rewrite(self.dut, *((c, LUMPED[c]) for c in (XM1, XM2, XM5, XMBIAS)))
+        _rewrite(self.deck, *((c, LUMPED[c]) for c in (R_PAIR, R_TAIL, R_BIAS)))
         for mode in ("nominal", "grid"):
             with self.subTest(mode=mode):
                 self.assertSubmitted(self.submit(mode), mode)
 
     def test_a_resized_pair_with_an_updated_servo_current_is_submitted(self):
-        _rewrite(self.dut, *((c, c.replace("w=3.2u", "w=4u")) for c in (XM1, XM2)))
-        _rewrite(self.deck, (R_PAIR, R_PAIR.replace("w=3.2u", "w=4u")),
-                 (SERVO, SERVO.replace("2.4615384615e-6", repr(100e-9 * (4 / 0.13)))))
+        _rewrite(self.dut, *((c, c.replace("w=1.6u", "w=4u")) for c in (XM1, XM2)))
+        _rewrite(self.deck, (R_PAIR, R_PAIR.replace("w=1.6u", "w=4u")),
+                 (SERVO, SERVO.replace("2.4615384615e-6", repr(100e-9 * (2 * 4 / 0.13)))))
         self.assertSubmitted(self.submit("grid"), "grid")
 
 
