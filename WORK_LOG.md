@@ -11,6 +11,8 @@
 
 ### 2026-12-24
 
+- **PR #743**: feat: gate merges on a call-signature check of the merge tree
+- **Issue #740** (closed): Semantically conflicting PRs can merge green and leave main red (no re-test against a moved base)
 - **PR #745**: refactor: share one batch run identity check across the record writers
 - **PR #744**: chore(loom): resync installed Loom to v0.20.176
 - **PR #737**: fix: correct the ERC supply spec annotation-key sentence
