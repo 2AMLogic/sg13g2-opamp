@@ -9,6 +9,10 @@
 
 ## Entries
 
+### 2026-12-24
+
+- **PR #714**: feat: make deterministic rows re-mintable from batch klt sim evidence
+
 ### 2026-12-23
 
 - **PR #712**: fix: admit klt info diagnostics as narration in every batch audit
@@ -408,9 +412,4 @@
 ### 2026-10-25
 
 - **PR #301**: docs: request EE and market key review of DR-0011
-
-### 2026-10-24
-
-- **PR #223**: feat: manifest-forward artifact store writer and CI check for new sim evidence
-- **Issue #222** (closed): Adopt the common artifact store for sim evidence (manifests in git, bytes via klt artifact)
 

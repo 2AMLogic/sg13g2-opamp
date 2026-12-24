@@ -3,7 +3,7 @@
 This work plan reflects GitHub labels at the time shown below. The [roadmap](ROADMAP.md) describes the project's direction.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-23T23:51:17Z (snapshot; compare against live labels)_
+_Generated: 2026-12-24T02:05:47Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -48,12 +48,14 @@ _None._
 Issues currently being built (`loom:building`).
 
 - **#497**: characterization: let selection.json re-mint deterministic rows from batch klt sim records across a netlist change
+- **#713**: Published audit-rule prose still says 'diagnostic-free' after the #709 info-diagnostic policy
+- **#716**: cmrr-psrr batch runners reject a changed circuit against the old baseline
 
 ## PRs Awaiting Review
 
 PRs waiting on Judge (`loom:review-requested`).
 
-- **#714**: feat: make deterministic rows re-mintable from batch klt sim evidence
+- **#717**: fix: state the info-diagnostic policy in the published audit rules
 
 ## Approved (Awaiting Merge)
 
@@ -78,6 +80,8 @@ Issues carrying `loom:curated`.
 - **#429**: post-layout: attribute the klt 0.9.0 extracted phase-margin miss (ff / 1.32 V / 125 C) and the tt / 1.08 V / 27 C non-convergence, then route #312 to a design or klt follow-up *(curated)* *(held)*
 - **#435**: Resubmit the 1 MΩ and 1 GΩ TT substrate-tie probes and record the results on PR #431 *(curated)* *(held)*
 - **#497**: characterization: let selection.json re-mint deterministic rows from batch klt sim records across a netlist change *(curated)*
+- **#713**: Published audit-rule prose still says 'diagnostic-free' after the #709 info-diagnostic policy *(curated)*
+- **#716**: cmrr-psrr batch runners reject a changed circuit against the old baseline *(curated)*
 
 ## Proposed (Architect / Hermit)
 
@@ -96,11 +100,11 @@ _None._
 | Very important | 2 |
 | Important | 9 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
-| In Progress (`loom:building`) | 1 |
+| In Progress (`loom:building`) | 3 |
 | Held, no other bucket | 4 |
 | PRs awaiting review | 1 |
 | Approved PRs awaiting merge | 3 |
-| Curated | 11 |
+| Curated | 13 |
 | Architect / Hermit proposals | 2 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->
