@@ -11,6 +11,10 @@
 
 ### 2026-12-24
 
+- **PR #719**: chore: commit the first batch slew-rate record from the Spot fleet
+- **PR #717**: fix: state the info-diagnostic policy in the published audit rules
+- **Issue #713** (closed): Published audit-rule prose still says 'diagnostic-free' after the #709 info-diagnostic policy
+- **Issue #497** (closed): characterization: let selection.json re-mint deterministic rows from batch klt sim records across a netlist change
 - **PR #714**: feat: make deterministic rows re-mintable from batch klt sim evidence
 
 ### 2026-12-23
