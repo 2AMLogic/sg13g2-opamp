@@ -3,12 +3,13 @@
 This work plan reflects GitHub labels at the time shown below. The [roadmap](ROADMAP.md) describes the project's direction.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-24T07:05:04Z (snapshot; compare against live labels)_
+_Generated: 2026-12-24T13:01:17Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
 
 - **#303**: docs: submit DR-0011 for two-key ratification (status flip) *(held: champion merge-risk hold)*
+- **#743**: feat: gate merges on a call-signature check of the merge tree *(held: champion merge-risk hold)*
 
 ## Very Important
 
@@ -29,7 +30,7 @@ Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human 
 - **#342**: design: raise PSRR+ via bias/topology change, re-run 45 corners, carry bounds into spec (PR #303 operator ruling) *(held)*
 - **#429**: post-layout: attribute the klt 0.9.0 extracted phase-margin miss (ff / 1.32 V / 125 C) and the tt / 1.08 V / 27 C non-convergence, then route #312 to a design or klt follow-up *(held)*
 - **#435**: Resubmit the 1 MΩ and 1 GΩ TT substrate-tie probes and record the results on PR #431 *(held)*
-- **#734**: main is red: input-cmr audit calls _carry_ngspice_version with the old signature (TypeError after #731)
+- **#740**: Semantically conflicting PRs can merge green and leave main red (no re-test against a moved base)
 
 ## Ready
 
@@ -47,15 +48,13 @@ _None._
 
 Issues currently being built (`loom:building`).
 
-- **#730**: erc_supply_spec.json's _comment block names a `comment` key the file no longer has
-- **#733**: characterization README: the error provenance status table omits simulator disagreement as a cause
-- **#734**: main is red: input-cmr audit calls _carry_ngspice_version with the old signature (TypeError after #731)
+- **#740**: Semantically conflicting PRs can merge green and leave main red (no re-test against a moved base)
 
 ## PRs Awaiting Review
 
 PRs waiting on Judge (`loom:review-requested`).
 
-- **#738**: fix: pass record state to the input-cmr envelope version carrier
+_None._
 
 ## Approved (Awaiting Merge)
 
@@ -64,6 +63,7 @@ PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-me
 - **#303**: docs: submit DR-0011 for two-key ratification (status flip) *(held: champion merge-risk hold)*
 - **#333**: docs(DR-0011): revision 5 restates swing as output range, discloses CMRR/gain gaps
 - **#490**: docs: record the open TT tie measurements and replacement procedure
+- **#743**: feat: gate merges on a call-signature check of the merge tree — closes #740 *(held: champion merge-risk hold)*
 
 ## Proposed
 
@@ -79,9 +79,7 @@ Issues carrying `loom:curated`.
 - **#342**: design: raise PSRR+ via bias/topology change, re-run 45 corners, carry bounds into spec (PR #303 operator ruling) *(curated)* *(held)*
 - **#429**: post-layout: attribute the klt 0.9.0 extracted phase-margin miss (ff / 1.32 V / 125 C) and the tt / 1.08 V / 27 C non-convergence, then route #312 to a design or klt follow-up *(curated)* *(held)*
 - **#435**: Resubmit the 1 MΩ and 1 GΩ TT substrate-tie probes and record the results on PR #431 *(curated)* *(held)*
-- **#730**: erc_supply_spec.json's _comment block names a `comment` key the file no longer has *(curated)*
-- **#733**: characterization README: the error provenance status table omits simulator disagreement as a cause *(curated)*
-- **#734**: main is red: input-cmr audit calls _carry_ngspice_version with the old signature (TypeError after #731) *(curated)*
+- **#740**: Semantically conflicting PRs can merge green and leave main red (no re-test against a moved base) *(curated)*
 
 ## Proposed (Architect / Hermit)
 
@@ -89,8 +87,8 @@ Issues carrying `loom:curated`.
 - **#711**: Remove the shard regeneration test that ties the retired PSRR bridge to the live DUT netlist *(hermit)* *(held)*
 - **#723**: Retire the delivered #222 guard repro script and its CI tests, keeping the report *(hermit)* *(held)*
 - **#727**: Retire the superseded two-envelope PSRR runner (sim/cmrr-psrr/klt/run.sh), keeping its records and comparator *(hermit)* *(held)*
-- **#735**: Share one batch run identity check across the input-cmr, input-noise and slew-rate record writers *(hermit)*
-- **#736**: Retire the delivered #237 fingering-probe scripts, keeping their records *(hermit)*
+- **#736**: Retire the delivered #237 fingering-probe scripts, keeping their records *(hermit)* *(held)*
+- **#742**: Retire the closed #451 solver-investigation generator (sim/post-layout/rz_solver.py), keeping its records *(hermit)* *(held)*
 
 ## Epics
 
@@ -100,15 +98,15 @@ _None._
 
 | Bucket | Count |
 |------|-------|
-| Operator merge-risk holds | 1 |
+| Operator merge-risk holds | 2 |
 | Very important | 2 |
 | Important | 9 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
-| In Progress (`loom:building`) | 3 |
+| In Progress (`loom:building`) | 1 |
 | Held, no other bucket | 4 |
-| PRs awaiting review | 1 |
-| Approved PRs awaiting merge | 3 |
-| Curated | 13 |
+| PRs awaiting review | 0 |
+| Approved PRs awaiting merge | 4 |
+| Curated | 11 |
 | Architect / Hermit proposals | 6 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->
