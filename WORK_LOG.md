@@ -11,6 +11,17 @@
 
 ### 2026-12-24
 
+- **PR #745**: refactor: share one batch run identity check across the record writers
+- **PR #744**: chore(loom): resync installed Loom to v0.20.176
+- **PR #737**: fix: correct the ERC supply spec annotation-key sentence
+- **PR #741**: docs: list simulator disagreement as a PDK provenance error cause
+- **PR #738**: fix: pass record state to the input-cmr envelope version carrier
+- **PR #731**: fix: check the sidecar simulator against every batch envelope
+- **Issue #735** (closed): Share one batch run identity check across the input-cmr, input-noise and slew-rate record writers
+- **Issue #730** (closed): erc_supply_spec.json's _comment block names a `comment` key the file no longer has
+- **Issue #733** (closed): characterization README: the error provenance status table omits simulator disagreement as a cause
+- **Issue #734** (closed): main is red: input-cmr audit calls _carry_ngspice_version with the old signature (TypeError after #731)
+- **Issue #726** (closed): characterization: sidecar simulator version is checked against the batch envelope only on the klt_raw path
 - **PR #729**: feat: make the ICMR batch grid a selectable, auditable signoff record
 - **PR #725**: chore: pin the layout to klt 0.9.0 and regenerate DRC, LVS, ERC
 - **PR #724**: fix: grade schema-2 environment sidecars in PDK provenance
