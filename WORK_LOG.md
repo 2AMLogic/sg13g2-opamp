@@ -11,6 +11,10 @@
 
 ### 2026-12-24
 
+- **PR #724**: fix: grade schema-2 environment sidecars in PDK provenance
+- **Issue #720** (closed): characterization: records.py crashes (KeyError) on a schema-2 environment sidecar after it verifies clean
+- **PR #721**: fix: gate cmrr-psrr baseline comparisons on circuit identity
+- **Issue #716** (closed): cmrr-psrr batch runners reject a changed circuit against the old baseline
 - **PR #719**: chore: commit the first batch slew-rate record from the Spot fleet
 - **PR #717**: fix: state the info-diagnostic policy in the published audit rules
 - **Issue #713** (closed): Published audit-rule prose still says 'diagnostic-free' after the #709 info-diagnostic policy

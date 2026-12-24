@@ -3,7 +3,7 @@
 This work plan reflects GitHub labels at the time shown below. The [roadmap](ROADMAP.md) describes the project's direction.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-24T03:35:13Z (snapshot; compare against live labels)_
+_Generated: 2026-12-24T05:05:32Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -48,14 +48,12 @@ Issues currently being built (`loom:building`).
 
 - **#237**: design: reconcile schematic device representation with drawn fingering before citing post-layout (T1 item 7)
 - **#312**: Move layout/klt-pin.txt to klt 0.8.0: re-transcribe DECK_MIN_UM and regenerate layout evidence
-- **#716**: cmrr-psrr batch runners reject a changed circuit against the old baseline
-- **#720**: characterization: records.py crashes (KeyError) on a schema-2 environment sidecar after it verifies clean
 
 ## PRs Awaiting Review
 
 PRs waiting on Judge (`loom:review-requested`).
 
-- **#721**: fix: gate cmrr-psrr baseline comparisons on circuit identity
+- **#725**: chore: pin the layout to klt 0.9.0 and regenerate DRC, LVS, ERC
 
 ## Approved (Awaiting Merge)
 
@@ -79,13 +77,13 @@ Issues carrying `loom:curated`.
 - **#342**: design: raise PSRR+ via bias/topology change, re-run 45 corners, carry bounds into spec (PR #303 operator ruling) *(curated)* *(held)*
 - **#429**: post-layout: attribute the klt 0.9.0 extracted phase-margin miss (ff / 1.32 V / 125 C) and the tt / 1.08 V / 27 C non-convergence, then route #312 to a design or klt follow-up *(curated)* *(held)*
 - **#435**: Resubmit the 1 MΩ and 1 GΩ TT substrate-tie probes and record the results on PR #431 *(curated)* *(held)*
-- **#716**: cmrr-psrr batch runners reject a changed circuit against the old baseline *(curated)*
-- **#720**: characterization: records.py crashes (KeyError) on a schema-2 environment sidecar after it verifies clean *(curated)*
 
 ## Proposed (Architect / Hermit)
 
 - **#105**: signoff: express the statistical rows as klt yield evidence for T1 item 6 (offset MC, mismatch CMRR) *(architect)* *(held)*
 - **#711**: Remove the shard regeneration test that ties the retired PSRR bridge to the live DUT netlist *(hermit)* *(held)*
+- **#723**: Retire the delivered #222 guard repro script and its CI tests, keeping the report *(hermit)*
+- **#727**: Retire the superseded two-envelope PSRR runner (sim/cmrr-psrr/klt/run.sh), keeping its records and comparator *(hermit)*
 
 ## Epics
 
@@ -99,11 +97,11 @@ _None._
 | Very important | 2 |
 | Important | 8 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
-| In Progress (`loom:building`) | 4 |
+| In Progress (`loom:building`) | 2 |
 | Held, no other bucket | 4 |
 | PRs awaiting review | 1 |
 | Approved PRs awaiting merge | 3 |
-| Curated | 12 |
-| Architect / Hermit proposals | 2 |
+| Curated | 10 |
+| Architect / Hermit proposals | 4 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->
