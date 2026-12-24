@@ -305,24 +305,75 @@ carrying a diagnostic other than klt's `info` narration, a non-positive
 crossing interval, a reported rate off its own crossings, a request without a flag's limits, a DUT or bench body that is not
 the one the envelope simulated), and `run.sh` then publishes nothing (exit 4).
 
-Applied offline to the committed same-DUT envelope, the writer's record
-reproduces the harness record's four flags at all 45 points and its rates
-within `compare.py`'s 2e-3 tolerance; `signoff/characterization`'s
-`SlewKltAudit` selects that record in a fixture copy. The committed envelope
-predates the writer, so no batch slew record is committed yet; the next
-`klt/run.sh` publishes one.
+Applied offline to the 2026-10-15 envelope, the writer's record reproduces
+the harness record's four flags at all 45 points and its rates within
+`compare.py`'s 2e-3 tolerance; `signoff/characterization`'s `SlewKltAudit`
+selects that record in a fixture copy.
 
-`klt/run.sh` now takes the batch identity path of its siblings (issue #428):
-on the batch backend the submitting host needs neither built OSDI models nor
+`klt/run.sh` takes the batch identity path of its siblings (issue #428): on
+the batch backend the submitting host needs neither built OSDI models nor
 ngspice, only the PDK path klt resolves models through, and the record's
-PDK/OSDI identity is the fleet runner's own report in the envelope. Two live
-runs on 2026-12-23 (jobs `klt-sim-5d25891befd1` and `klt-sim-568491a73514`)
-passed that preflight and were submitted with `--wait-for-capacity 600`, but
-the fleet refused every launch of both for their whole capacity wait
-(`batch_no_capacity`: the shared Spot vCPU budget was exceeded), so `run.sh`
-exited 4 and published nothing -- the runner's contract, not a defect. No
-local grid was run; the first fleet run with capacity publishes the first
-batch slew record.
+PDK/OSDI identity is the fleet runner's own report in the envelope.
+
+### Status (2026-12-24): the first batch slew record is committed
+
+`klt/run.sh` ran on the Spot fleet and exited 0: job `klt-sim-a754b7d89e9b`
+(c7i.4xlarge spot, runner klt 0.10.0, ngspice-47; client klt 0.10.11;
+capacity wait 150 s over 3 launch attempts; 106 s on the runner). It
+published record `20261224-015657-817c55fb`, unmodified:
+
+- the envelope
+  [`klt/records/20261224-015657-817c55fb.sim.json`](klt/records/20261224-015657-817c55fb.sim.json)
+  (45 corners, all decided and `pass`) with its `.env.json` identity
+  sidecar;
+- the summary record
+  [`records/20261224-015657-817c55fb.csv`](records/20261224-015657-817c55fb.csv)
+  and [`.md`](records/20261224-015657-817c55fb.md), with the DUT snapshot
+  [`netlist-snapshots/20261224-015657-817c55fb/opamp_core.spice`](netlist-snapshots/20261224-015657-817c55fb/opamp_core.spice),
+  which is byte-identical to `design/netlist/opamp_core.spice`;
+- the selection entry
+  [`klt/records/20261224-015657-817c55fb.record.json`](klt/records/20261224-015657-817c55fb.record.json);
+- the join to the harness record,
+  [`klt/records/20261224-015657-817c55fb.compare.json`](klt/records/20261224-015657-817c55fb.compare.json).
+
+What the record shows:
+
+- **Ratified row:** both edges pass at all 45 corners. Worst is the falling
+  edge at `mos_ss_-40C_1.08V`, 7.51441 V/µs against ≥ 7.51 (margin 0.0044;
+  the rising edge is 7.53777 V/µs there): the harness record's binding
+  corner. All four validity flags are `1` at all 45 points.
+- **Against the harness record:** `compare.json` reports 45 points, status
+  `agree`, no out-of-tolerance point and no bound-verdict disagreement. The
+  four flags agree at all 45 points. Of the 45 x 17 numeric cells the two
+  CSVs share, 111 differ, none by more than 2.3 units in the harness CSV's
+  sixth significant digit: the largest relative difference is 4.7e-6
+  (`vtail_dc_v` at `mos_tt_27C_1.08V`) and the rates differ by at most
+  2.6e-6, against the 2e-3 tolerance.
+- **Against the 2026-10-15 envelope** (runner klt 0.7.0, ngspice-46, an
+  m7i instance): all 45 x 26 reported measurement values are identical.
+- **Diagnostics:** 44 corners carry klt's `info` `dc_homotopy_recovery`
+  narration, which the writer admits (issue #709); no corner carries an
+  error- or warning-severity record. The envelope carries the fleet's
+  standing `batch_ngspice_init_unverified` warning, as every committed
+  ngspice-47 fleet envelope does.
+
+Two submissions on 2026-12-23 (jobs `klt-sim-5d25891befd1` and
+`klt-sim-568491a73514`) were refused `batch_no_capacity` for their whole
+`--wait-for-capacity 600` wait, so `run.sh` exited 4 and published nothing:
+the runner's contract, not a defect. No local grid was run then, or for this
+record.
+
+**Not selected yet.** The default `selection.json` still selects the harness
+record, so the committed report is unchanged. Selecting the batch record is a
+two-file edit: paste the `record` object of the `.record.json` under
+`records` in `signoff/characterization/selection.json`, and repoint the
+`Slew rate (CL = 2 pF)` line of `signoff/evidence/testbenches.txt` at the new
+CSV. Checked on a scratch copy: with only the selection changed,
+`generate.py --selection <copy>` audits the record with no error (45 of 45
+points valid, `slew_klt` verified) but holds the row at `ERROR`, because the
+item 9 inventory still names the harness CSV. With both files changed, the
+row is `PASS` and the overall verdict stays `FAIL`: the three rows that miss
+their bounds are unchanged.
 
 ### Grid encoding
 
