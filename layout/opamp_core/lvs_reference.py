@@ -98,14 +98,14 @@ REQUEST_PATH = HERE / "lvs_request.json"
 CAP_AREA_F_UM2 = 1.5e-15  # CJ = cap_carea (cornerCAP.lib, typical corner)
 CAP_PERIM_F_UM = 4.0e-17  # CJSW = 40E-18 (cmim_core)
 
-#: The dummy columns ``generate.generate_devices`` draws (``dummy=1``: one at
-#: each end of every matched row, strapped to the body rail by
-#: :func:`generate.route_pair`) are deliberately NOT emitted as reference
-#: cards. They sit under the deck's ``dummy`` marker layer, and klt (>= 0.9.0)
-#: drops devices under that marker by contract -- they are matching geometry,
-#: not circuit (klayout-tools ``docs/cli/extract.md``, "Dummy devices: the
-#: ``dummy`` marker layer"; the extract reports ``dummy_devices_dropped``).
-#: They stay drawn and DRC-checked; only the LVS device compare skips them.
+# The dummy columns ``generate.generate_devices`` draws (``dummy=1``: one at
+# each end of every matched row, strapped to the body rail by
+# :func:`generate.route_pair`) are deliberately NOT emitted as reference
+# cards. They sit under the deck's ``dummy`` marker layer, and klt (>= 0.9.0)
+# drops devices under that marker by contract -- they are matching geometry,
+# not circuit (klayout-tools ``docs/cli/extract.md``, "Dummy devices: the
+# ``dummy`` marker layer"; the extract reports ``dummy_devices_dropped``).
+# They stay drawn and DRC-checked; only the LVS device compare skips them.
 
 _MOS_CLASS = {"sg13_lv_nmos": "nfet", "sg13_lv_pmos": "pfet"}
 

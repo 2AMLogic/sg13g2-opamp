@@ -598,9 +598,11 @@ nothing was checked.
   NMOS guard-ring extents, one box each. The report says so itself:
   `erc_coverage.checked_by_well_assertion` names that tie, and klt `0.9.0`
   quantifies it in `well_assertion_coverage` — of 157.45 µm² of drawn tap,
-  88.55 µm² (56 %) lies outside the asserted boxes, covering 94 % of their
-  extent. That is weaker provenance than the drawn `NWell` the `vdd` tie
-  grades against.
+  88.55 µm² (56 %) lies outside the asserted boxes (the in-well `Activ`
+  above, which no box reaches). The boxes themselves cover 158.52 µm² of the
+  block's 2795.996 µm² extent: `extent_uncovered_fraction` is 0.9433, so the
+  assertion leaves 94 % of the top-cell extent out. That is weaker provenance
+  than the drawn `NWell` the `vdd` tie grades against.
 - **What a clean `erc.unconnected_net` here does not prove.** The rule counts
   islands *carrying the declared label* (klayout-tools#2497), and
   `Router.pin` draws exactly one label per port — so a severed, unlabelled
