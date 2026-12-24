@@ -6603,6 +6603,12 @@ class IcmrKltAudit(KltEnvelopeAuditControlMixin, RawAuditCase):
         self.assertLessEqual(set(record.MEASUREMENTS), declared)
         self.assertEqual(set(record.KLT_COLUMNS), {"point_id", "corner", "temp_c", "vdd_v", "vcm_v", "contains_vcm", *record.FLAGS, *record.MEASUREMENTS})
 
+    def test_sidecar_observing_another_simulator_than_the_envelope_is_an_error(self):
+        """Issue #726, the icmr_klt path: the summary names no version, so
+        the envelope carries the simulator; a pinned sidecar that observed
+        ngspice-46 while it ran ngspice-47 is an error, never `verified`."""
+        self.assert_schema1_sidecar_is_held_to_the_envelope(self.RECORD, "the pinned input-cmr envelope", "ngspice-47")
+
     # --- negative controls on the summary cells ---------------------------------
 
     def test_edited_bound_cell_is_refused(self):
