@@ -100,9 +100,9 @@ FAIL signoff/characterization/records.py:695: _carry_ngspice_version(key, src, f
 
 Run directly on extracted trees, the check fails on `6d10896b` and passes on
 `1ac56207` (1.4 s each). Over the 150 first-parent commits of `main` up to
-`1ac56207` (back to 2026-11-24) it flags exactly the two that carried the breakage (`6d10896b`,
-`d9ec089b`) and nothing else. On `1ac56207` it resolves 3367 calls in 135
-modules.
+`1ac56207` (back to 2026-11-24) it flags exactly the two that carried the
+breakage (`6d10896b`, `d9ec089b`) and nothing else. On `1ac56207` it resolves
+3367 calls in 135 modules.
 
 ## Operating the gate
 
