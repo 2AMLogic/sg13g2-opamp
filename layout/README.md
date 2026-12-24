@@ -442,7 +442,8 @@ and a generator fix the new rule forced before the block could be clean
 again. One well rule is still not run: `coverage.unchecked_rules` carries
 `NW.b1` (1.80 µm between wells of different nets), which is net-aware and
 beyond this engine — only the geometric `nwell.space.1` (0.62 µm) ran. The
-stream's two wells are about 10 µm apart, clear of both numbers.
+stream's two wells, `NWell` (31/0) at (0.0, 22.0)–(12.8, 26.08) and
+(21.0, 21.0)–(41.58, 28.85) µm, are 8.2 µm apart, clear of both numbers.
 
 **`coverage.rules_skipped`** — 6 of the deck's 62 rules had no applicable
 geometry in this stream (every one with `reason: "no_applicable_geometry"`):
