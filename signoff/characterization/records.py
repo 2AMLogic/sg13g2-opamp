@@ -171,6 +171,11 @@ def check_pdk_provenance(repo: Path, key: str, spec: dict, env: dict, state: dic
     selected must exist, match its pin, parse, belong to THIS record and be
     compatible with the configured baseline, or the record is an ERROR: it can
     never silently inherit the current PDK label.
+
+    A verified sidecar's OSDI identity is recorded under its own schema's keys
+    (#428, #720): the build-manifest digest for schema 1, the fleet runner's
+    digest map for schema 2. Whatever is wrong with a sidecar -- including a
+    verifier that fails on it -- is this record's error, never a crashed report.
     """
     prov = state["source"]["pdk_provenance"]
     errors = state["errors"]
@@ -206,7 +211,14 @@ def check_pdk_provenance(repo: Path, key: str, spec: dict, env: dict, state: dic
         errors.append(f"record {key}: PDK provenance error: no readable PDK pin to check {rel} against")
         return
     record_id = Path(spec["csv"]).stem
-    problems = env_identity.verify(sidecar, pin, record_id, env.get("ngspice"))
+    try:
+        problems = env_identity.verify(sidecar, pin, record_id, env.get("ngspice"))
+    except Exception as exc:
+        errors.append(
+            f"record {key}: PDK provenance error: {rel}: sim/tools/env_identity.py could not check this sidecar "
+            f"({type(exc).__name__}: {exc})"
+        )
+        return
     if problems:
         for problem in problems:
             errors.append(f"record {key}: PDK provenance error: {rel}: {problem}")
@@ -219,6 +231,14 @@ def check_pdk_provenance(repo: Path, key: str, spec: dict, env: dict, state: dic
             f"but sidecar {rel} observed {sidecar_ngspice!r}"
         )
         return
+    osdi = sidecar["osdi"]
+    if sidecar["schema"] == env_identity.SCHEMA_RUNNER:
+        identity = {
+            "osdi_source": osdi["source"],
+            "osdi_runner_sha256": {name: osdi["digests"][name] for name in sorted(osdi["digests"])},
+        }
+    else:
+        identity = {"osdi_manifest_sha256": osdi["manifest_sha256"]}
     prov.update(
         {
             "status": PROV_VERIFIED,
@@ -226,7 +246,7 @@ def check_pdk_provenance(repo: Path, key: str, spec: dict, env: dict, state: dic
             "observed_release_marker": sidecar["observed"]["release_marker"],
             "configured_release": f"{sidecar['configured']['source']} {sidecar['configured']['release_tag']}",
             "model_files": len(sidecar["models"]["files"]),
-            "osdi_manifest_sha256": sidecar["osdi"]["manifest_sha256"],
+            **identity,
         }
     )
 

@@ -110,14 +110,18 @@ def identity_of(models_files: list, osdi: dict) -> str:
     runner-identity sidecar binds the canonical {basename: sha256} map the
     fleet runner reported (`osdi_runner_sha256`). The two keys differ, so a
     manifest identity can never be confused with a runner one, and the schema 1
-    payload -- hence every committed sidecar's digest -- is unchanged."""
+    payload -- hence every committed sidecar's digest -- is unchanged.
+
+    A malformed `osdi` block (a digest map that is no map) is folded onto the
+    manifest payload, never raised on: `verify` reports the block itself."""
     payload = {
         "models": [[f["path"], f["sha256"]] for f in sorted(models_files, key=lambda f: f["path"])],
     }
-    if isinstance(osdi, dict) and osdi.get("source") == OSDI_SOURCE_RUNNER:
-        payload["osdi_runner_sha256"] = {name: osdi["digests"][name] for name in sorted(osdi["digests"])}
+    digests = osdi.get("digests") if isinstance(osdi, dict) else None
+    if isinstance(digests, dict) and osdi.get("source") == OSDI_SOURCE_RUNNER:
+        payload["osdi_runner_sha256"] = {name: digests[name] for name in sorted(digests)}
     else:
-        payload["osdi_manifest_sha256"] = osdi.get("manifest_sha256")
+        payload["osdi_manifest_sha256"] = osdi.get("manifest_sha256") if isinstance(osdi, dict) else None
     return sha256_bytes(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8"))
 
 
@@ -407,11 +411,15 @@ def _configured_release_errors(cfg: dict, obs: dict, pin: dict) -> list[str]:
 def _verify_manifest(sidecar: dict, osdi: dict, files: list) -> list[str]:
     """Schema 1: the build-manifest identity of a run simulated on this host.
 
-    Only this schema's own rules -- the build-manifest digest and the identity
-    digest computed over it; the checks every sidecar shares are `verify`'s."""
+    Exactly one OSDI identity, the build manifest's: its digest, no runner
+    identity beside it (the mirror of schema 2's rule, issue #720), and the
+    identity digest computed over it. Only this schema's own rules; the checks
+    every sidecar shares are `verify`'s."""
     errs: list[str] = []
     if not (isinstance(osdi.get("manifest_sha256"), str) and _SHA_RE.match(osdi["manifest_sha256"])):
         errs.append("sidecar carries no OSDI build-manifest identity (osdi.manifest_sha256)")
+    if osdi.get("source") == OSDI_SOURCE_RUNNER or osdi.get("digests") is not None:
+        errs.append("sidecar carries a runner OSDI identity beside the build-manifest identity (osdi.source and osdi.digests must be absent)")
     if not isinstance(sidecar.get("identity_sha256"), str) or sidecar["identity_sha256"] != identity_of(files, osdi):
         errs.append("identity_sha256 does not match the recorded model closure and OSDI manifest (tampered or corrupt)")
     return errs

@@ -642,6 +642,9 @@ class CommittedEvidence(unittest.TestCase):
         self.assertIn([*render, "--check", str(record.relative_to(REPO))], calls)
 
 
+IDENTITY_FIELDS = frozenset({"identity_sha256", "osdi_manifest_sha256", "osdi_source", "osdi_runner_sha256"})
+
+
 class PdkProvenance(EvidenceCase):
     """Issue #191: selected records pin a run-time PDK/model identity sidecar."""
 
@@ -749,6 +752,65 @@ class PdkProvenance(EvidenceCase):
         side["identity_sha256"] = self.ei.identity_of(side["models"]["files"], side["osdi"])
         self.select(side)
         self.assert_provenance_error("observed install release")
+
+    def test_manifest_sidecar_reports_exactly_the_build_manifest_identity(self):
+        """Issue #720 control: a schema-1 sidecar's `verified` block is
+        unchanged -- the build-manifest digest under its own key, and no
+        runner-identity field; the Sources table cell is unchanged too."""
+        side = self.good()
+        self.select(side)
+        content = self.fx.build()
+        self.assertEqual(self.prov(content), {
+            "status": "verified",
+            "sidecar": self.side_rel,
+            "sidecar_sha256": generate.sha256_file(self.fx.root / self.side_rel),
+            "identity_sha256": side["identity_sha256"],
+            "observed_release_marker": "0.3.0",
+            "configured_release": f"{self.pin['source']} {self.pin['release_tag']}",
+            "model_files": len(side["models"]["files"]),
+            "osdi_manifest_sha256": side["osdi"]["manifest_sha256"],
+        })
+        md = generate.render_markdown(generate.make_report(content, None, self.fx.root))
+        row = next(line for line in md.splitlines() if line.startswith(f"| {self.KEY} |"))
+        self.assertIn(f"| ngspice-46 | verified (`{side['identity_sha256'][:12]}`) |", row)
+
+    def test_runner_block_beside_the_manifest_identity_is_error(self):
+        """Issue #720: a schema-1 sidecar carrying the runner form of `osdi` is
+        a wrong-schema sidecar. The reader reports it naming the field; it
+        never crashes on the digest map it must not read."""
+        digests = {name: "0" * 64 for name in self.ei.REQUIRED_OSDI_FILES}
+        needle = "osdi.source and osdi.digests must be absent"
+        for label, mutate, expected in (
+            ("a runner source beside the manifest", lambda o: o.update(source="runner"), [needle]),
+            ("a malformed runner digest map", lambda o: o.update(source="runner", digests="not a map"), [needle]),
+            ("a well-formed runner digest map", lambda o: o.update(source="runner", digests=digests), [needle]),
+            ("a digest map without the source", lambda o: o.update(digests=digests), [needle]),
+            (
+                "no manifest digest, a runner block instead",
+                lambda o: (o.pop("manifest_sha256"), o.update(source="runner", digests="not a map")),
+                ["no OSDI build-manifest identity (osdi.manifest_sha256)", needle],
+            ),
+        ):
+            with self.subTest(defect=label):
+                side = self.good()
+                mutate(side["osdi"])
+                self.select(side)
+                for fragment in expected:
+                    self.assert_named_provenance_error(fragment)
+
+    def assert_named_provenance_error(self, *needles: str) -> str:
+        """Build, and require ONE record error to name the record, the sidecar
+        and every fragment of `needles`; a failed sidecar records no identity."""
+        content = self.fx.build()
+        prov = self.prov(content)
+        self.assertEqual(prov["status"], "error")
+        self.assertFalse(IDENTITY_FIELDS & set(prov), prov)
+        self.assertEqual(rows_by_id(content)["input_noise"]["verdict"], "ERROR")
+        errors = content["errors"] + [e for row in content["rows"] for e in row["errors"]]
+        head = f"record {self.KEY}: PDK provenance error: {self.side_rel}: "
+        hit = [e for e in errors if e.startswith(head) and all(n in e for n in needles)]
+        self.assertTrue(hit, (needles, errors))
+        return hit[0]
 
     @in_place
     def test_sidecar_pin_must_come_in_pairs(self):
@@ -6488,6 +6550,164 @@ class SlewBatchRecordWriter(unittest.TestCase):
             [sys.executable, "-I", str(REPO / "sim/slew-rate/slew_post.py"), str(tran), row["vcm_v"], "0.15", "0.075", "300", "550", "800"],
             capture_output=True, text=True, check=True).stdout.split()
         self.assertEqual(out, [row[f] for f in slew_post.FIELDS])
+
+
+SLEW_RUNNER_RID = "20261224-015657-817c55fb"
+SLEW_RUNNER_RECORD = f"sim/slew-rate/klt/records/{SLEW_RUNNER_RID}.record.json"
+SLEW_RUNNER_SIDECAR = f"sim/slew-rate/klt/records/{SLEW_RUNNER_RID}.env.json"
+SLEW_LOCAL_SIDECAR = "sim/slew-rate/klt/records/20261015-063443-80878d7.env.json"
+
+
+def runner_sidecar() -> dict:
+    """The first batch slew record committed with a schema-2 sidecar (issue
+    #497): the sidecar sim/slew-rate/klt/run.sh published beside its envelope."""
+    return json.loads((REPO / SLEW_RUNNER_SIDECAR).read_text(encoding="utf-8"))
+
+
+class RunnerSidecarProvenance(RawAuditCase):
+    """Issue #720: the reader grades whichever sidecar schema the selection
+    pins. Schema 2 (`sg13g2-opamp/env-identity/2`, a `klt sim` batch run, issue
+    #428) carries the fleet runner's OSDI identity where schema 1 carries the
+    build-manifest digest; the reader used to reach for the manifest digest
+    unconditionally and crashed with KeyError after the sidecar had verified
+    clean. Here that record's committed selection entry is pasted under
+    `records` with its sidecar pinned: graded `verified` with the runner
+    identity, and every malformed or wrong-schema sidecar graded `error` --
+    never a traceback. SLEW_LOCAL_SIDECAR, the harness run's schema-1 sidecar,
+    stands in for the other `osdi` form. The entry names evidence the
+    committed selection does not, so there is no in-place variant."""
+
+    SUPPORTS_IN_PLACE = False
+    RECORD = "slew-rate"
+    ROW = "slew_rate"
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.select_batch_slew_record()
+
+    def select_batch_slew_record(self) -> dict:
+        """Paste the record's committed selection entry under `records` (what
+        sim/slew-rate/klt/run.sh stages it for) with the files it names and
+        the sidecar published beside it."""
+        entry = json.loads((REPO / SLEW_RUNNER_RECORD).read_text(encoding="utf-8"))["record"]
+        rels = [entry[k] for k in ("csv", "md", "netlist_snapshot")]
+        rels += [pin["path"] for pin in entry["slew_klt"]["files"].values()]
+        rels.append(SLEW_RUNNER_SIDECAR)
+        for rel in rels:
+            dst = self.fx.root / rel
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(REPO / rel, dst)
+        self.fx.selection["records"][self.RECORD] = entry
+        self.pin_sidecar()
+        repoint_inventory(self.fx.root, SLEW_HARNESS_CSV, entry["csv"])
+        return entry
+
+    def pin_sidecar(self, sidecar=None) -> None:
+        """Write `sidecar` (by default the committed one, byte for byte) beside
+        the record and pin it: a deliberate re-selection, so the pin matches
+        and the reader is reached with what the sidecar says."""
+        path = self.fx.root / SLEW_RUNNER_SIDECAR
+        if sidecar is not None:
+            path.write_text(sidecar if isinstance(sidecar, str) else json.dumps(sidecar), encoding="utf-8")
+        rec = self.fx.selection["records"][self.RECORD]
+        rec["env_sidecar"], rec["env_sidecar_sha256"] = SLEW_RUNNER_SIDECAR, generate.sha256_file(path)
+        self.fx.save_selection()
+
+    def prov(self, content: dict) -> dict:
+        return content["sources"][self.RECORD]["pdk_provenance"]
+
+    def assert_record_error(self, *needles: str) -> str:
+        """Build, and require ONE error to name the record, the sidecar and
+        every fragment of `needles`; a failed sidecar records no identity and
+        fails the row that reads it."""
+        content = self.fx.build()
+        prov = self.prov(content)
+        self.assertEqual(prov["status"], "error")
+        self.assertFalse(IDENTITY_FIELDS & set(prov), prov)
+        self.assertEqual(rows_by_id(content)[self.ROW]["verdict"], "ERROR")
+        self.assertEqual(content["environment"]["pdk_provenance"]["verified"], [])
+        errors = content["errors"] + [e for row in content["rows"] for e in row["errors"]]
+        hit = [e for e in errors if all(n in e for n in (f"record {self.RECORD}: PDK provenance error", SLEW_RUNNER_SIDECAR, *needles))]
+        self.assertTrue(hit, (needles, errors))
+        return hit[0]
+
+    def test_committed_runner_sidecar_is_verified_with_the_runner_identity(self):
+        """The issue's reproduction: PR #719's record with the sidecar it
+        published, pinned. Graded, not crashed; the runner's OSDI digest map
+        is recorded in place of the build-manifest digest."""
+        side = runner_sidecar()
+        content = self.fx.build()
+        self.assertEqual(self.errors(content), [])
+        self.assertEqual(self.prov(content), {
+            "status": "verified",
+            "sidecar": SLEW_RUNNER_SIDECAR,
+            "sidecar_sha256": generate.sha256_file(REPO / SLEW_RUNNER_SIDECAR),
+            "identity_sha256": side["identity_sha256"],
+            "observed_release_marker": side["observed"]["release_marker"],
+            "configured_release": f"{side['configured']['source']} {side['configured']['release_tag']}",
+            "model_files": len(side["models"]["files"]),
+            "osdi_source": "runner",
+            "osdi_runner_sha256": side["osdi"]["digests"],
+        })
+        self.assertEqual(content["sources"][self.RECORD]["ngspice"], side["observed"]["ngspice"])
+        self.assertEqual(content["environment"]["pdk_provenance"]["verified"], [self.RECORD])
+        self.assertFalse(content["environment"]["pdk_provenance"]["pdk_reproducibility_verified"])
+
+    def test_report_states_which_osdi_identity_the_record_carries(self):
+        side = runner_sidecar()
+        content = self.fx.build()
+        md = generate.render_markdown(generate.make_report(content, None, self.fx.root))
+        self.assertIn("verified 1 (slew-rate)", md)
+        row = next(line for line in md.splitlines() if line.startswith(f"| {self.RECORD} |"))
+        self.assertIn(f"| {side['observed']['ngspice']} | verified (`{side['identity_sha256'][:12]}`; runner OSDI identity) |", row)
+
+    def test_malformed_and_wrong_schema_runner_sidecars_are_record_errors(self):
+        manifest = json.loads((REPO / SLEW_LOCAL_SIDECAR).read_text(encoding="utf-8"))["osdi"]
+        for label, sidecar, expected in (
+            (
+                "a build-manifest digest beside the runner identity",
+                lambda s: s["osdi"].update(manifest_sha256=manifest["manifest_sha256"]),
+                ["osdi.manifest_sha256 must be absent"],
+            ),
+            (
+                "the schema-1 osdi form under the schema-2 label",
+                lambda s: s.update(osdi=dict(manifest)),
+                ["no runner OSDI identity (osdi.source 'runner'"],
+            ),
+            ("a runner digest map that is not a map", lambda s: s["osdi"].update(digests="not a map"), ["no runner OSDI identity"]),
+            ("a model missing from the runner identity", lambda s: s["osdi"]["digests"].pop("mosvar.osdi"), ["lacks mosvar.osdi"]),
+            (
+                "a digest that is not a sha256",
+                lambda s: s["osdi"]["digests"].update({"psp103.osdi": "not-a-digest"}),
+                ["osdi.digests entry 'psp103.osdi' is not a {name, sha256} pair"],
+            ),
+            (
+                "a digest edited without re-deriving the identity",
+                lambda s: s["osdi"]["digests"].update({"psp103.osdi": "0" * 64}),
+                ["runner OSDI digests (tampered or corrupt)"],
+            ),
+            ("no executing job", lambda s: s["osdi"].update(jobs=[]), ["osdi.jobs must be a non-empty list"]),
+            ("an osdi block that is not an object", lambda s: s.update(osdi=[]), ["malformed: configured/observed/models/osdi"]),
+            ("an unknown schema", lambda s: s.update(schema="sg13g2-opamp/env-identity/3"), ["sidecar schema is 'sg13g2-opamp/env-identity/3'"]),
+            ("another record's binding", lambda s: s.update(record_id="20260101-000000-abcdef0"), ["bound to record '20260101-000000-abcdef0'"]),
+            ("a simulator below the floor", lambda s: s["observed"].update(ngspice="ngspice-45"), ["floor ngspice-46"]),
+            ("not JSON", "{not json", ["is not valid JSON"]),
+        ):
+            with self.subTest(defect=label):
+                side = runner_sidecar()
+                if callable(sidecar):
+                    sidecar(side)
+                    self.pin_sidecar(side)
+                else:
+                    self.pin_sidecar(sidecar)
+                for fragment in expected:
+                    self.assert_record_error(fragment)
+
+    def test_a_verifier_that_raises_is_a_record_error_not_a_report_crash(self):
+        """`_read_record` never raises on bad evidence: a verifier that fails
+        on a sidecar is reported against that record, naming the failure."""
+        with mock.patch.object(records.env_identity, "verify", side_effect=TypeError("string indices must be integers")):
+            self.assert_record_error("sim/tools/env_identity.py", "TypeError: string indices must be integers")
 
 
 if __name__ == "__main__":
