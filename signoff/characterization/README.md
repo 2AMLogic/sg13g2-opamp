@@ -572,8 +572,19 @@ issue #209, for that guarantee and its before/after limitation):
   files the run loads, by path relative to the PDK install root, so absolute
   host paths never define identity and two installs with the same release marker
   but different model bytes have different `identity_sha256`;
-- `osdi` binds the `sim/tools/build-osdi.sh` build manifest (Verilog-A inputs and
-  compiled outputs).
+- `osdi` is the run's OSDI identity, in one of two forms, one per sidecar
+  schema (issue #428):
+  - `sg13g2-opamp/env-identity/1`, a run simulated on the submitting host:
+    `{manifest_sha256, manifest_schema}`, the `sim/tools/build-osdi.sh` build
+    manifest (Verilog-A inputs and compiled outputs);
+  - `sg13g2-opamp/env-identity/2`, a `klt sim` batch run:
+    `{source: "runner", digests: {<model>.osdi: sha256}, jobs, backend}`, the
+    fleet runner's own report of the models it loaded. `jobs` and `backend`
+    are provenance and are not hashed.
+
+A sidecar carries exactly one of the two OSDI identities: the verifier refuses
+a build-manifest digest beside the runner identity and, since issue #720, a
+runner block beside the build-manifest identity.
 
 Selection: add `env_sidecar` and `env_sidecar_sha256` (both, or neither) to a
 `records` entry. Per-record status in the report:
@@ -584,6 +595,17 @@ Selection: add `env_sidecar` and `env_sidecar_sha256` (both, or neither) to a
 | `legacy-unverified` | no sidecar selected (every record committed before #191); numbers and electrical verdicts are unchanged, PDK provenance is *not claimed* and is never invented retroactively -- it needs a new run and a new record |
 | `error` | sidecar missing, hash-pin mismatch, malformed, tampered, for another record, or incompatible (e.g. `release_tag` changed after the run): the record's rows grade ERROR, so a configuration change cannot relabel old records as verified |
 
+A `verified` record's block (`sources.<record>.pdk_provenance`) states which
+OSDI identity it carries (issue #720): `osdi_manifest_sha256` for schema 1;
+`osdi_source: "runner"` and `osdi_runner_sha256`, the runner's digest map in
+place of the build-manifest digest, for schema 2. The Sources table marks a
+runner identity beside the record's identity digest. Whatever is wrong with a
+sidecar is graded, never a traceback: a malformed or wrong-schema one -- a
+runner block beside the manifest identity, the manifest form under the
+schema-2 label, an unknown schema -- is an `error` naming the record, the
+sidecar and the offending field, and a sidecar the verifier itself cannot check
+is that one record's error rather than a report that fails to generate.
+
 This is reported separately from the electrical PASS/FAIL. The report states PDK
 reproducibility as claimed only when every selected record is `verified`.
 Validation is offline: no PDK, simulator or network (`python3 -m unittest
@@ -591,6 +613,28 @@ discover -s signoff/characterization`, `-s sim/tools -p test_env_identity.py`).
 Only the `open-loop-ac` harness and the shared klt wrapper
 (`sim/tools/klt_run_common.sh`) write sidecars so far; other bespoke
 `run_*.sh` harnesses are legacy until they call the helper.
+
+**Does a record writer pin the sidecar it publishes?** (decided on issue #720:
+not in the bench writers). The batch runners publish a schema-2 sidecar beside
+each record, but the selection entries they stage (`klt/records/<id>.record.json`)
+do not pin it, so an entry pasted as written leaves its record
+`legacy-unverified`. The pin is left to the selector because:
+
+- the entry is staged *before* `klt_write_envelope` finalizes the sidecar (a
+  run that cannot be minted into a record publishes nothing), so the writer
+  cannot know the sidecar's digest; a pin would be a separate step after
+  finalization;
+- every klt runner publishes its sidecar through the same wrapper and neither
+  record writer (`sim/slew-rate/slew_post.py`, `sim/input-noise/klt/evidence.py`)
+  pins it, so the consistent place for that step is the shared wrapper, not one
+  bench;
+- a committed entry is append-only evidence: the record already committed stays
+  as written either way, and selecting its sidecar is a selection edit that
+  re-mints this report.
+
+Until such a step exists, selecting a batch record for `verified` provenance
+means adding `env_sidecar` + `env_sidecar_sha256` to its entry by hand, as
+`sim/input-noise/README.md` describes. No selection pins a sidecar today.
 
 ## Load (CL) validation
 
