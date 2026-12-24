@@ -692,7 +692,7 @@ def _read_record(repo: Path, key: str, spec: dict, grid: dict, env: dict, record
         if icmr_klt_pop is not None:
             src["icmr_klt"]["job"] = icmr_klt_pop["job"]
             src["icmr_klt"]["cload_f"] = icmr_klt_pop["cload_f"]
-            _carry_ngspice_version(key, src, f"ngspice-{icmr_klt_pop['version']}", "the pinned input-cmr envelope", spec, env, errors)
+            _carry_ngspice_version(key, state, f"ngspice-{icmr_klt_pop['version']}", "the pinned input-cmr envelope", spec, env)
 
     # 3f'. batch two-pass swing evidence (issue #503), the klt-era alternative.
     swing_pop: dict | None = None
