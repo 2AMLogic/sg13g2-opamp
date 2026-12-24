@@ -12,6 +12,9 @@ in `cmrr_direct.request.json` or `psrr_direct.request.json` and writes the recor
 
 The CSV carries only what the envelopes measured. It has no operating-point
 columns and no 1 kHz columns: neither deck measures them (see the .md).
+klt's `info` diagnostics (post-grading narration such as dc_homotopy_recovery)
+are admitted; `error` and `warning` records refuse the envelope
+(`klt_envelope.blocking_diagnostics`).
 Stdlib only; loud (exit 1, nothing written) on a missing or malformed input.
 The characterization generator re-derives every cell from the envelopes
 (definition check `cmrr_psrr_klt_audit`), so this script is a convenience, not
@@ -59,11 +62,9 @@ def load(path: Path, names: tuple, deck: str) -> tuple[dict, dict]:
     except ValueError as exc:
         raise InputError(f"{request_path}: unreadable request ({exc})") from exc
     check_sweep_settings(request, env, deck, f"{label} {path}")
-    check_nominal_pvt_summary(env, len(expected_keys()))
+    check_nominal_pvt_summary(env, len(expected_keys()), info_ok=True)
     for corner in env["corners"]:
         key = exact_pvt_key(corner)
-        if corner.get("diagnostics"):
-            raise InputError(f"{label}: {key_str(key)} has diagnostics")
         measurements = corner.get("measurements")
         if not isinstance(measurements, list) or any(
                 not isinstance(m, dict) or m.get("unit") != "dB" or m.get("status") not in ("pass", "fail")
