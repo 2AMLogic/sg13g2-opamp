@@ -300,9 +300,9 @@ disagreement is the comparison's exit 5, reported after the fact. The CSV
 carries no waveform extrema, window limits or supply currents (the envelope
 cannot derive them; `slew_raw` evidence would), and the Markdown names no
 simulator -- the envelope's environment block does. The writer refuses what
-the audit would refuse (an undecided, missing, duplicate or diagnostic-bearing
-corner, a non-positive crossing interval, a reported rate off its own
-crossings, a request without a flag's limits, a DUT or bench body that is not
+the audit would refuse (an undecided, missing or duplicate corner, a corner
+carrying a diagnostic other than klt's `info` narration, a non-positive
+crossing interval, a reported rate off its own crossings, a request without a flag's limits, a DUT or bench body that is not
 the one the envelope simulated), and `run.sh` then publishes nothing (exit 4).
 
 Applied offline to the committed same-DUT envelope, the writer's record

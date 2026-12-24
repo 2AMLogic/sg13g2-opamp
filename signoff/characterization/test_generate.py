@@ -6411,7 +6411,7 @@ class SlewBatchRecordWriter(unittest.TestCase):
     def test_undecided_or_diagnostic_corner_is_refused(self):
         for mutate, fragment in (
             (lambda d: self.corner(d, "mos_tt_27C_1.20V").update(status="error"), "need all 45 corners decided"),
-            (lambda d: self.corner(d, "mos_tt_27C_1.20V")["diagnostics"].append({"severity": "warning", "code": "gmin"}), "carries 1 diagnostic(s)"),
+            (lambda d: self.corner(d, "mos_tt_27C_1.20V")["diagnostics"].append({"severity": "warning", "code": "gmin"}), "corners carry blocking diagnostics (1 corner(s)"),
             (lambda d: self.corner(d, "mos_tt_27C_1.20V")["measurements"].__setitem__(0, {"name": "t_rise_outer_s", "value": None, "status": "pass"}), "t_rise_outer_s value None"),
             (lambda d: d["corners"].remove(self.corner(d, "mos_tt_27C_1.20V")), "44 passed, 0 failed"),
             (lambda d: self.corner(d, "mos_tt_27C_1.20V")["measurements"].__setitem__(
@@ -6420,6 +6420,13 @@ class SlewBatchRecordWriter(unittest.TestCase):
             with self.subTest(fragment=fragment):
                 with self.assertRaisesRegex(slew_post.KltRecordError, re.escape(fragment)):
                     self.write(mutate)
+
+    def test_info_diagnostic_is_admitted_narration(self):
+        def narrate(doc):
+            self.corner(doc, "mos_tt_27C_1.20V")["diagnostics"].append({"severity": "info", "code": "dc_homotopy_recovery"})
+            doc["diagnostic_counts"]["corners_with_diagnostics"] = 1
+
+        self.assertEqual(len(common.read_csv_rows(self.write(narrate) / f"{SLEW_BATCH_RID}.csv")[1]), 45)
 
     def test_dut_that_changed_during_the_run_stages_nothing(self):
         def stale(doc):

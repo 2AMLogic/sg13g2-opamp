@@ -419,23 +419,16 @@ def record_points(env: dict, req: dict, label: str = "envelope") -> dict:
     """{point_id: {corner, temp_c, vdd, vcm_v, every derived cell}} of a gated
     envelope, or KltRecordError naming the first problem. The gate is the
     shared klt_envelope one: every corner decided exactly once on the grid
-    with Vcm = VDD/2, every measurement present and finite, no diagnostic."""
+    with Vcm = VDD/2, every measurement present and finite, no diagnostic
+    other than `info` narration."""
     E = _klt_envelope()
     try:
-        E.check_nominal_pvt_summary(env, len(E.expected_keys()))
+        # info_ok: the signoff audit's rule (issue #709) -- `info` records are
+        # narration, any other diagnostic refuses its corner.
+        E.check_nominal_pvt_summary(env, len(E.expected_keys()), info_ok=True)
         indexed = E.index_envelope(env, label, KLT_MEASUREMENTS)
     except E.InputError as exc:
         raise KltRecordError(str(exc)) from exc
-    # The aggregate count can lag a corner's own list; the signoff audit
-    # refuses a corner that carries any diagnostic, so the writer does too.
-    for corner in env.get("corners") or []:
-        diagnostics = corner.get("diagnostics") or []
-        if diagnostics:
-            pid = f"{corner.get('process')}_{corner.get('temperature_c')}C_{float((corner.get('supply_v') or {}).get('vdd')):.2f}V"
-            raise KltRecordError(
-                f"point {pid}: the corner carries {len(diagnostics)} diagnostic(s): "
-                + "; ".join(f"{d.get('code')}: {d.get('message')}" for d in diagnostics if isinstance(d, dict))
-            )
     limits = _request_limits(req, "request")
     points = {}
     for key in E.expected_keys():
