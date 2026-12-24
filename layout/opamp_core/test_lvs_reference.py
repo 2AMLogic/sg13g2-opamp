@@ -46,6 +46,23 @@ class ReferenceFreshnessTest(unittest.TestCase):
         shutil.copy2(gen.NETLIST_PATH, path)
         self.assertEqual(self.build_against(path), lr.build_reference())
 
+    def test_reference_lists_no_dummy_cards(self):
+        """klt (>= 0.9.0) drops devices under the deck's dummy marker layer at
+        extraction, so a card for a matched array's dummy column has no layout
+        partner and would turn the compare into a mismatch."""
+        cards = [
+            line
+            for line in lr.build_reference().splitlines()
+            if line and not line.startswith(("*", "."))
+        ]
+        self.assertEqual([c for c in cards if "_dummy" in c], [])
+        expected = (
+            sum(gen.UNITS_PER_DEVICE * 2 for _pair in gen.PAIRS)
+            + sum(dev.fingers for dev in gen.FOLDED)
+            + 1  # the Miller cap
+        )
+        self.assertEqual(len(cards), expected)
+
     def test_changed_device_width_is_refused(self):
         # XM5's first `W=` value is scaled; tables/reference are untouched.
         path = self.mutated_netlist(

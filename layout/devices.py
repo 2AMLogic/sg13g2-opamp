@@ -22,17 +22,20 @@ the part of this scaffold that does **not** need to be derived by hand, so it
 isn't.
 
 **What that claim is worth, and what it is not.** "Clean" above means clean
-under **klayout-tools' own curated ``sg13g2`` starter deck** -- 43 rules --
-not under IHP's signoff deck, which emits 111 distinct rule ids (plus its
-templated ``M2..M5``/``V2..V4`` families) from
-``libs.tech/klayout/tech/drc/rule_decks/``. This is not a theoretical gap:
-``cap_array``'s sg13g2 output draws ``Metal5`` enclosing ``MIM`` by 0.50 um,
-and IHP's own ``MIM.c`` requires 0.60 um (``rule_decks/beol/6_11_mim.drc``,
-``Mim_c = 0.6`` in ``rule_decks/sg13g2_tech_default.json``). The curated deck
-carries **no MIM rules at all**, so it cannot see it.
-:data:`MIM_METAL5_ENCLOSURE_UM` records that rule so the caller can patch the
-bottom plate; ``layout/README.md`` states the caveat in full. Nothing here is
-a signoff claim.
+under **klayout-tools' own curated ``sg13g2`` starter deck** -- 62 rules at
+deck content hash ``sha256:1c95db40...`` -- not under IHP's signoff deck,
+which emits 111 distinct rule ids (plus its templated ``M2..M5``/``V2..V4``
+families) from ``libs.tech/klayout/tech/drc/rule_decks/``. The curated deck
+through klt 0.6.0 (43 rules) carried **no MIM rules at all**, so it could not
+see that ``cap_array``'s sg13g2 output draws ``Metal5`` enclosing ``MIM`` by
+0.50 um while IHP's own ``MIM.c`` requires 0.60 um
+(``rule_decks/beol/6_11_mim.drc``, ``Mim_c = 0.6`` in
+``rule_decks/sg13g2_tech_default.json``). Since deck hash ``1c95db40...`` it
+checks that rule as ``metal5.enclosing.mim.1``, so ``klt drc --deck sg13g2``
+now fails an unpatched ``cap_array``;
+:data:`MIM_METAL5_ENCLOSURE_UM` records it so the caller can patch the bottom
+plate, and ``layout/README.md`` states the caveat in full. Nothing here is a
+signoff claim.
 
 ``klt`` is invoked as a subprocess, not imported: this repo pins a *deck*
 revision, not a Python API, and the CLI's JSON report is the documented,
@@ -70,11 +73,12 @@ PDK_ROOT_CANDIDATES = (
 #: ``libs.tech/klayout/tech/drc/rule_decks/beol/6_11_mim.drc`` ("Rule MIM.c:
 #: Min. Metal5 enclosure of MIM is 0.60 um"), value
 #: ``drc_rules/Mim_c = 0.6`` in that deck's
-#: ``rule_decks/sg13g2_tech_default.json``. **Not** in klayout-tools' curated
-#: ``sg13g2`` deck, which transcribes no MIM rule, so no ``klt drc`` run in
-#: this repo checks it -- it is here because ``klt gen cap_array`` draws only
-#: 0.50 um and a caller that wants to clear IHP's rule has to widen the
-#: bottom plate itself.
+#: ``rule_decks/sg13g2_tech_default.json``. klayout-tools' curated
+#: ``sg13g2`` deck checks it as ``metal5.enclosing.mim.1`` since deck content
+#: hash ``sha256:1c95db40...`` (klt 0.8.0 on); through 0.6.0 it transcribed
+#: no MIM rule. It is transcribed here too because ``klt gen cap_array``
+#: draws only 0.50 um and a caller that wants to clear IHP's rule has to
+#: widen the bottom plate itself.
 MIM_METAL5_ENCLOSURE_UM = 0.60
 
 #: What ``klt gen cap_array`` actually draws for that enclosure, in microns
@@ -326,12 +330,12 @@ def patch_mim_bottom_plate(builder, placed) -> dict | None:
 
     ``klt gen cap_array`` draws ``Metal5`` enclosing ``MIM`` by
     :data:`CAP_ARRAY_METAL5_ENCLOSURE_UM`; IHP's own ``MIM.c`` requires
-    :data:`MIM_METAL5_ENCLOSURE_UM`. klayout-tools' curated ``sg13g2`` deck
-    carries **no** MIM rule, so ``klt drc --deck sg13g2`` reports the
-    shortfall as clean -- the concrete curated-deck-vs-foundry-deck gap
-    ``layout/README.md`` discloses. Rather than commit geometry known to
-    violate the foundry rule, callers draw the extra 0.10 um themselves
-    through this helper.
+    :data:`MIM_METAL5_ENCLOSURE_UM`. Through klt 0.6.0 the curated
+    ``sg13g2`` deck carried no MIM rule and ``klt drc --deck sg13g2``
+    reported the shortfall as clean; since deck content hash
+    ``sha256:1c95db40...`` the same run fails it. Either way, rather than
+    commit geometry known to violate the foundry rule, callers draw the
+    extra 0.10 um themselves through this helper.
 
     ``builder`` is a :class:`builder.Builder` and ``placed`` the
     :class:`builder.Placed` it returned for the cap (duck-typed here so this
@@ -366,7 +370,7 @@ def patch_mim_bottom_plate(builder, placed) -> dict | None:
     )
     builder.box(_L_METAL5, *patched)
     return {
-        "rule": "MIM.c (IHP signoff deck; absent from the curated sg13g2 deck)",
+        "rule": "MIM.c (metal5.enclosing.mim.1 in the curated deck since 1c95db40)",
         "required_enclosure_um": need,
         "generator_enclosure_um": round(have, 6),
         "patched_metal5_bbox_um": [round(v, 6) for v in patched],

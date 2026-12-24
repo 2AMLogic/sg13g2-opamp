@@ -34,13 +34,21 @@ the GDS is read, never regenerated).
 
 | Quantity | Value |
 |---|---|
-| Source | `layout/opamp_core/opamp_core.gds`, sha256 `07fcb21698709178395cb2f04ba998c3752efb6eff24aace7626d9ffc10e553e` |
+| Source | `layout/opamp_core/opamp_core.gds`, sha256 `ab2d926e1974e4e04f0c0363af5139b64034f544e4fdc192df3dd7a79830aa05` |
 | Cell (explicit by name) | `opamp_core` |
 | Definition id | `opamp-core-hier-bbox-v1` |
 | dbu | 0.001 µm |
-| Box (DBU) | left −11500, bottom −700, right 73800, top 31840 |
-| Width x height | 85300 x 32540 DBU = **85.3 µm x 32.54 µm** |
-| Area | 2 775 662 000 DBU² = **2775.662 µm²** = **0.002775662 mm²** |
+| Box (DBU) | left −11500, bottom −700, right 73900, top 32040 |
+| Width x height | 85400 x 32740 DBU = **85.4 µm x 32.74 µm** |
+| Area | 2 795 996 000 DBU² = **2795.996 µm²** = **0.002795996 mm²** |
+
+The table was refreshed on 2026-12-24, when the layout pin moved to
+klayout-tools `v0.9.0` and the committed stream was regenerated
+([#312](https://github.com/2AMLogic/sg13g2-opamp/issues/312)); the definition
+did not change. Against the `v0.6.0` stream (sha256
+`07fcb21698709178395cb2f04ba998c3752efb6eff24aace7626d9ffc10e553e`, right
+edge 73800, top 31840) the same definition gave 85.3 µm x 32.54 µm and
+2775.662 µm². Neither figure is a target.
 
 Rules (also the JSON's `definition.rules`): named cell only; recursive through
 instance transformations and arrays; all layers/datatypes carrying geometry

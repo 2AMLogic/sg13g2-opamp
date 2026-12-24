@@ -23,8 +23,8 @@ request/report, and the expanded reference netlist it runs against live
 beside this file (``lvs_request.json`` / ``lvs_report.json`` /
 ``lvs_reference.py``); see ``layout/README.md`` for the recorded verdict.
 Note ``klt drc --deck sg13g2`` and the LVS deck both remain
-klayout-tools' own curated 43-rule starter deck, **not** IHP's foundry
-signoff deck.
+klayout-tools' own curated ``sg13g2`` starter deck (62 rules at deck content
+hash ``sha256:1c95db40...``), **not** IHP's foundry signoff deck.
 
 The connectivity claims this file makes are machine-checked here rather than
 asserted, in two steps that are only worth something together:
