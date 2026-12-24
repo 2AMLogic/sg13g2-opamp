@@ -169,9 +169,12 @@ def check_pdk_provenance(repo: Path, key: str, spec: dict, env: dict, state: dic
 
     No sidecar selected -> the record is shown as legacy/unverified (its numbers
     and verdicts are unchanged; provenance is never invented). A sidecar that is
-    selected must exist, match its pin, parse, belong to THIS record and be
-    compatible with the configured baseline, or the record is an ERROR: it can
-    never silently inherit the current PDK label.
+    selected must exist, match its pin, parse, belong to THIS record, be
+    compatible with the configured baseline and have observed the simulator the
+    record's evidence ran on, or the record is an ERROR: it can never silently
+    inherit the current PDK label. The simulator the summary names is compared
+    here, before any envelope is loaded; each pinned envelope is compared in
+    `_carry_ngspice_version` (issue #726).
 
     A verified sidecar's OSDI identity is recorded under its own schema's keys
     (#428, #720): the build-manifest digest for schema 1, the fleet runner's
@@ -262,19 +265,34 @@ def _admit_ngspice_version(key: str, actual: str, env: dict, errors: list) -> No
         )
 
 
-def _carry_ngspice_version(key: str, src: dict, envelope_ngspice: str, origin_phrase: str, spec: dict, env: dict, errors: list) -> None:
+def _carry_ngspice_version(key: str, state: dict, envelope_ngspice: str, origin_phrase: str, spec: dict, env: dict) -> None:
     """Carry an envelope's simulator version into src["ngspice"]: establish it
     when nothing has yet (summary .md or an earlier envelope, whichever came
     first), otherwise require agreement, never overwrite. The envelope's
     version goes through the shared admission policy when it establishes or
     disagrees; on agreement the establishing site already admitted it, so a
-    second admit would only duplicate the error."""
+    second admit would only duplicate the error.
+
+    A pinned sidecar is held to the same agreement (issue #726): it must have
+    observed the simulator this envelope ran on, or the record has an error
+    and its PDK provenance is not `verified`. `check_pdk_provenance` runs
+    before any envelope is loaded, so it can only compare the sidecar with a
+    version the summary names; a versionless summary takes its version from
+    the envelopes, and every batch evidence path carries it through here."""
+    src, errors = state["source"], state["errors"]
     if src["ngspice"] is None:
         src["ngspice"] = envelope_ngspice
         _admit_ngspice_version(key, envelope_ngspice, env, errors)
     elif src["ngspice"] != envelope_ngspice:
         errors.append(f"record {key}: {spec['md']} names {src['ngspice']}, but {origin_phrase} ran {envelope_ngspice}")
         _admit_ngspice_version(key, envelope_ngspice, env, errors)
+    sidecar_ngspice = state.get("sidecar_ngspice")
+    if sidecar_ngspice is not None and sidecar_ngspice != envelope_ngspice:
+        errors.append(
+            f"record {key}: sidecar {spec.get('env_sidecar')} observed {sidecar_ngspice!r}, "
+            f"but {origin_phrase} ran {envelope_ngspice}"
+        )
+        src["pdk_provenance"]["status"] = PROV_ERROR
 
 
 def load_record(repo: Path, key: str, spec: dict, grid: dict, env: dict, records: dict | None = None,
@@ -571,7 +589,7 @@ def _read_record(repo: Path, key: str, spec: dict, grid: dict, env: dict, record
             if noise_klt is not None:
                 # Same carrier as the other batch evidence kinds (3e/3g):
                 # establish-or-agree, admitted through the shared policy.
-                _carry_ngspice_version(key, src, f"ngspice-{noise_klt['version']}", "the pinned noise envelope", spec, env, errors)
+                _carry_ngspice_version(key, state, f"ngspice-{noise_klt['version']}", "the pinned noise envelope", spec, env)
             # 3d'. the operating-point source (issue #497): a batch run has no
             # DC analysis, so the harness's operating-point gate is re-derived
             # per point from the same-DUT source record's node voltages.
@@ -628,7 +646,7 @@ def _read_record(repo: Path, key: str, spec: dict, grid: dict, env: dict, record
             # Same carrier as the klt_raw path (3g): the summary .md already went
             # through the shared policy; a versionless summary leaves the envelope
             # as the only source, so admit it here instead of exact-matching.
-            _carry_ngspice_version(key, src, envelope_ngspice, "the pinned slew envelope", spec, env, errors)
+            _carry_ngspice_version(key, state, envelope_ngspice, "the pinned slew envelope", spec, env)
 
     # 3e''. batch cmrr-psrr `klt sim` envelopes (issue #514), cross-checked.
     cmrr_psrr_pop: dict | None = None
@@ -658,7 +676,7 @@ def _read_record(repo: Path, key: str, spec: dict, grid: dict, env: dict, record
                 src["cmrr_psrr_klt"]["control_same_dut"] = False
                 src["cmrr_psrr_klt"]["control_note"] = CMRR_CONTROL_OTHER_CIRCUIT
             envelope_ngspice = f"ngspice-{cmrr_psrr_pop['version']}"
-            _carry_ngspice_version(key, src, envelope_ngspice, "the pinned cmrr-psrr envelopes", spec, env, errors)
+            _carry_ngspice_version(key, state, envelope_ngspice, "the pinned cmrr-psrr envelopes", spec, env)
 
     # 3e-icmr. batch input-cmr `klt sim` envelope (issue #237), cross-checked.
     icmr_klt_pop: dict | None = None
@@ -719,7 +737,7 @@ def _read_record(repo: Path, key: str, spec: dict, grid: dict, env: dict, record
             envelope_ngspice = f"ngspice-{offset_klt_pop['version']}"
             # Same carrier as 3e/3g: establish-or-agree, admitted through the
             # shared policy (floor, else legacy exact pin) in one place.
-            _carry_ngspice_version(key, src, envelope_ngspice, "the pinned envelopes", spec, env, errors)
+            _carry_ngspice_version(key, state, envelope_ngspice, "the pinned envelopes", spec, env)
 
     # 3g. raw `klt sim` envelopes (issue #101 / #500): the AC and OP envelopes,
     # both requests and the bench body (plus optional measurement document), cross-checked.
@@ -744,14 +762,7 @@ def _read_record(repo: Path, key: str, spec: dict, grid: dict, env: dict, record
             # One carrier for the invariant: src["ngspice"] is set by the summary
             # .md or by the slew envelope (3e), whichever came first; every later
             # evidence kind must agree with it, never overwrite it.
-            _carry_ngspice_version(key, src, envelope_ngspice, "the pinned envelopes", spec, env, errors)
-            sidecar_ngspice = state.get("sidecar_ngspice")
-            if sidecar_ngspice is not None and sidecar_ngspice != envelope_ngspice:
-                errors.append(
-                    f"record {key}: sidecar {spec.get('env_sidecar')} observed {sidecar_ngspice!r}, "
-                    f"but the pinned envelopes ran {envelope_ngspice}"
-                )
-                src["pdk_provenance"]["status"] = PROV_ERROR
+            _carry_ngspice_version(key, state, envelope_ngspice, "the pinned envelopes", spec, env)
 
     # 4. validity flags and definitions, per point
     conditions = spec.get("valid_when", [])

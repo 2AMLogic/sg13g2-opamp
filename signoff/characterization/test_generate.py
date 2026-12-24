@@ -1374,7 +1374,11 @@ class RawAuditCase(EvidenceCase):
     fragment and returns the diagnostics for further assertions), and the
     pinned-raw helpers (`raw`/`entry` selection lookups, `cell` CSV lookup,
     `_edit_pinned_lines`/`edit_raw` read-transform-write-repin,
-    `definition_error`)."""
+    `definition_error`), and the environment-sidecar helpers of issue #726
+    (`make_sidecar`/`attach_sidecar` build and pin a schema-1 sidecar for a
+    record; `assert_sidecar_envelope_mismatch` is the negative assertion that
+    a sidecar observing another simulator than the pinned envelope is one
+    record error)."""
 
     KEEP_AUDIT: str | None = None
     RAW_KEY: str = ""
@@ -1503,6 +1507,63 @@ class RawAuditCase(EvidenceCase):
 
     def edit_raw(self, kind, transform, pid=None, repin=True) -> None:
         self._edit_pinned_lines(self.entry(kind, pid), transform, repin)
+
+    def make_sidecar(self, record_id: str, ngspice: str) -> dict:
+        sys.path.insert(0, str(REPO / "sim" / "tools"))
+        import env_identity
+        import test_env_identity
+
+        with tempfile.TemporaryDirectory() as pdk_tmp:
+            test_env_identity.make_install(Path(pdk_tmp))
+            pin = json.loads((self.fx.root / self.fx.selection["pdk_pin"]).read_text(encoding="utf-8"))
+            return env_identity.capture(Path(pdk_tmp), "ihp-sg13g2", pin, record_id, ngspice)
+
+    def attach_sidecar(self, key: str, sidecar: dict) -> None:
+        rec = self.fx.selection["records"][key]
+        side_rel = str(Path(rec["csv"]).with_suffix(".env.json"))
+        path = self.fx.root / side_rel
+        path.write_text(json.dumps(sidecar), encoding="utf-8")
+        rec["env_sidecar"] = side_rel
+        rec["env_sidecar_sha256"] = generate.sha256_file(path)
+        self.fx.save_selection()
+
+    def assert_sidecar_envelope_mismatch(self, record: str, ran: str, sidecar_ngspice: str, envelope_ngspice: str) -> None:
+        """Issue #726, the negative half for one batch path: the summary names
+        no ngspice, and the pinned sidecar's disagreement with the envelope is
+        exactly ONE record error naming the record, the sidecar, what it
+        observed and what `ran` (the envelope's origin phrase) ran. Every row
+        reading the record carries that error once (no path reports the
+        mismatch twice) and grades ERROR; the record's PDK provenance is
+        `error`, never `verified`. A sidecar refused for any other reason
+        words its error differently, so it cannot satisfy this assertion."""
+        content = self.fx.build()
+        errors = self.errors(content)
+        md = (self.fx.root / self.fx.selection["records"][record]["md"]).read_text(encoding="utf-8")
+        self.assertEqual(common.NGSPICE_RE.findall(md), [], "premise: a versionless summary")
+        rel = self.fx.selection["records"][record]["env_sidecar"]
+        expected = f"record {record}: sidecar {rel} observed {sidecar_ngspice!r}, but {ran} ran {envelope_ngspice}"
+        self.assertEqual({e for e in errors if f"record {record}: sidecar {rel} observed" in e}, {expected}, errors)
+        readers = [row for row in content["rows"] if row.get("source", {}).get("record") == record]
+        self.assertTrue(readers, errors)
+        for row in readers:
+            self.assertEqual((row["verdict"], row["errors"].count(expected)), ("ERROR", 1), row["id"])
+        prov = content["sources"][record]["pdk_provenance"]
+        self.assertEqual((prov["status"], prov["sidecar"]), ("error", rel))
+        self.assertEqual(content["environment"]["pdk_provenance"]["error"], [record])
+
+    def assert_schema1_sidecar_is_held_to_the_envelope(self, record: str, ran: str, envelope_ngspice: str) -> None:
+        """Issue #726, one batch path end to end with a schema-1 sidecar bound
+        to the record: observing the envelope's simulator is `verified` with no
+        error (the positive control: the sidecar itself is validly pinned);
+        observing ngspice-46 -- admitted by the floor, but not what the
+        envelope ran -- is the mismatch `assert_sidecar_envelope_mismatch`
+        requires."""
+        rid = Path(self.fx.selection["records"][record]["csv"]).stem
+        self.attach_sidecar(record, self.make_sidecar(rid, envelope_ngspice))
+        content = self.fx.build()
+        self.assertEqual((self.errors(content), content["sources"][record]["pdk_provenance"]["status"]), ([], "verified"))
+        self.attach_sidecar(record, self.make_sidecar(rid, "ngspice-46"))
+        self.assert_sidecar_envelope_mismatch(record, ran, "ngspice-46", envelope_ngspice)
 
 
 class PointRawPinControlMixin:
@@ -3127,6 +3188,12 @@ class NoiseBatchAudit(RawAuditCase):
                 {"severity": "warning", "code": "inconclusive", "message": "graded inconclusive"}))
             self.assert_error(f"point {self.POINT} is not a decided corner", "1 diagnostic(s)")
 
+    def test_sidecar_observing_another_simulator_than_the_envelope_is_an_error(self):
+        """Issue #726, the noise_raw.batch path: a pinned sidecar that observed
+        ngspice-46 while the pinned noise envelope ran ngspice-47 is an error,
+        never `verified`."""
+        self.assert_schema1_sidecar_is_held_to_the_envelope(self.RECORD, "the pinned noise envelope", "ngspice-47")
+
     # --- negative controls -------------------------------------------------------
 
     def test_altered_total_is_rejected_naming_the_point_and_log(self):
@@ -4141,6 +4208,17 @@ class CmrrPsrrKltAudit(KltFlatPinControlMixin, RawAuditCase):
         self.edit_json("cmrr_envelope", ver)
         self.assert_error("not the same run conditions")
 
+    def test_sidecar_observing_another_simulator_than_the_envelopes_is_an_error(self):
+        """Issue #726, the cmrr_psrr_klt path: the summary names no version, so
+        the envelopes carry the simulator; a pinned sidecar that observed
+        ngspice-46 while they ran ngspice-47 is an error, never `verified`."""
+        rec = self.fx.selection["records"][self.RECORD]
+        md = self.fx.root / rec["md"]
+        md.write_text(re.sub(r"ngspice-\d+", "batch-fleet", md.read_text(encoding="utf-8")), encoding="utf-8")
+        rec["md_sha256"] = generate.sha256_file(md)
+        self.fx.save_selection()
+        self.assert_schema1_sidecar_is_held_to_the_envelope(self.RECORD, "the pinned cmrr-psrr envelopes", "ngspice-47")
+
     def test_build_and_worker_banners_must_match_the_exact_ngspice_major(self):
         for deck in ("cmrr", "psrr"):
             for source in ("engine_build", "worker"):
@@ -4282,6 +4360,12 @@ class OffsetKltAudit(KltEnvelopeAuditControlMixin, RawAuditCase):
         for kind in self.ENVELOPE_KINDS:
             self.edit_json(kind, lower_version)
         self.assert_error("rejected by sim/pdk.json")
+
+    def test_sidecar_observing_another_simulator_than_the_envelopes_is_an_error(self):
+        """Issue #726, the offset_klt_raw path: a pinned sidecar that observed
+        ngspice-46 while the null and closed-loop envelopes ran ngspice-47 is
+        an error, never `verified`."""
+        self.assert_schema1_sidecar_is_held_to_the_envelope(self.RECORD, "the pinned envelopes", "ngspice-47")
 
     def test_missing_passed_count_is_rejected_without_crashing(self):
         self.edit_json("null", lambda d: d.pop("passed"))
@@ -5657,25 +5741,6 @@ class SchematicOpenLoopAndVersionPolicy(RawAuditCase):
                               dut_transform=None) -> dict:
         return install_schematic_open_loop(self.fx, rid, engine_version, include_measurement, dc_continuity, dut_transform)
 
-    def make_sidecar(self, record_id: str, ngspice: str) -> dict:
-        sys.path.insert(0, str(REPO / "sim" / "tools"))
-        import env_identity
-        import test_env_identity
-
-        with tempfile.TemporaryDirectory() as pdk_tmp:
-            test_env_identity.make_install(Path(pdk_tmp))
-            pin = json.loads((self.fx.root / self.fx.selection["pdk_pin"]).read_text(encoding="utf-8"))
-            return env_identity.capture(Path(pdk_tmp), "ihp-sg13g2", pin, record_id, ngspice)
-
-    def attach_sidecar(self, key: str, sidecar: dict) -> None:
-        rec = self.fx.selection["records"][key]
-        side_rel = str(Path(rec["csv"]).with_suffix(".env.json"))
-        path = self.fx.root / side_rel
-        path.write_text(json.dumps(sidecar), encoding="utf-8")
-        rec["env_sidecar"] = side_rel
-        rec["env_sidecar_sha256"] = generate.sha256_file(path)
-        self.fx.save_selection()
-
     def test_schematic_op_verifies_46_and_47_without_floating_inn_csv(self):
         for ver in ("46", "47"):
             with self.subTest(ver=ver):
@@ -5765,7 +5830,7 @@ class SchematicOpenLoopAndVersionPolicy(RawAuditCase):
         )
         self.fx.selection["records"][self.RECORD]["md_sha256"] = generate.sha256_file(info["md"])
         self.attach_sidecar(self.RECORD, self.make_sidecar(info["rid"], "ngspice-46"))
-        self.assert_error("sidecar", "ngspice-46", "ngspice-47")
+        self.assert_sidecar_envelope_mismatch(self.RECORD, "the pinned envelopes", "ngspice-46", "ngspice-47")
 
         # (d) envelope engine_version (47) vs worker banner (ngspice-46)
         self.fresh()
@@ -7003,6 +7068,18 @@ class RunnerSidecarProvenance(RawAuditCase):
         on a sidecar is reported against that record, naming the failure."""
         with mock.patch.object(records.env_identity, "verify", side_effect=TypeError("string indices must be integers")):
             self.assert_record_error("sim/tools/env_identity.py", "TypeError: string indices must be integers")
+
+    def test_sidecar_observing_another_simulator_than_the_envelope_is_an_error(self):
+        """Issue #726, the slew_klt path and the issue's reproduction: this
+        record's own sidecar re-pinned with `observed.ngspice` ngspice-46. The
+        pin matches and ngspice-46 clears the floor, but the envelope ran
+        ngspice-47 under a summary that names no version -- the record used to
+        grade `verified` with no error."""
+        side = runner_sidecar()
+        self.assertEqual(side["observed"]["ngspice"], "ngspice-47")
+        side["observed"]["ngspice"] = "ngspice-46"
+        self.pin_sidecar(side)
+        self.assert_sidecar_envelope_mismatch(self.RECORD, "the pinned slew envelope", "ngspice-46", "ngspice-47")
 
 
 if __name__ == "__main__":
