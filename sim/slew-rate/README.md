@@ -251,7 +251,7 @@ new bench. It follows the pattern of `../open-loop-ac/klt/` (issue #85).
 |---|---|
 | [`klt/tb_slew.body.spice`](klt/tb_slew.body.spice) | The test circuit as a `klt sim` circuit body: the circuit in `testbench/tb_slew.spice.tmpl` (flat DUT include, `Lbreak = 1e18 H`, `Cinj = 1 µF`, `CL = 2 pF`, 10 µA `ibias`, the same antiphase schedule, `.options interp`), with exactly one `.include` of `design/netlist/opamp_core.spice` and no `.control` block. One deliberate re-expression of the `inp` drive, below. |
 | [`klt/slew.request.json`](klt/slew.request.json) | The request: `tran 1n 800n 0 0.05n` (the template's own print step, stop time and max step) over the 45-point grid; one slew measurement per edge carrying the ratified bound, plus the harness's integrity checks as tool-graded measurements. |
-| [`klt/run.sh`](klt/run.sh) | Runs the request, gates the envelope, writes it unmodified to `klt/records/<UTC>-<sha>.sim.json`, then writes the comparison `klt/records/<UTC>-<sha>.compare.json`. |
+| [`klt/run.sh`](klt/run.sh) | Runs the request, gates the envelope, writes it unmodified to `klt/records/<UTC>-<sha>.sim.json`, then derives the summary record `records/<UTC>-<sha>.{csv,md}` + `netlist-snapshots/<UTC>-<sha>/opamp_core.spice` + the selection entry `klt/records/<UTC>-<sha>.record.json` from it through [`slew_post.py`](slew_post.py) (issue #497), and only then writes the comparison `klt/records/<UTC>-<sha>.compare.json`. |
 | [`klt/compare.py`](klt/compare.py) | The validation gate and the comparison against this bench's harness record; tests in [`klt/test_compare.py`](klt/test_compare.py). |
 
 ### How the two paths relate, and which one is the record of evidence
@@ -272,6 +272,57 @@ the envelope is cited anywhere.
 client both klt 0.7.0, 45 unique points, status `pass`, nothing skipped),
 with `20261015-063443-80878d7.compare.json` joining it to the harness record. See "Status"
 below for the result and how the run got unblocked.
+
+### The summary record a batch run mints (issue #497)
+
+The envelope is the gradable form for T1 item 5, but the characterization
+report (item 8) could not select it: a `selection.json` entry needs a `csv`,
+an `md` and a `netlist_snapshot`, and nothing wrote them from a batch run. A
+dispatch worker may not re-run the local harness, so after a netlist change
+the slew row had no re-mintable evidence. `klt/run.sh` now closes that gap
+with `slew_post.py write-record`, which derives, from the envelope alone:
+
+- both edge rates and the inner rates from the four measured window-crossing
+  intervals (`klt_rates`: `span / t * 1e-6`, the request's own `param`
+  definitions), and the worse of the two edges;
+- the four validity flags (`op_pass`, `linearity_pass`, `traverse_pass`,
+  `drive_pass`) from the reported integrity quantities and the **request's**
+  limits (`klt_flags`) -- the harness's per-point sanity checks, re-expressed
+  on what the envelope reports, so a limit miss is a `0`, never a refusal;
+- the DC node voltages `vout_dc_v`, `vd1_dc_v`, `vd2_dc_v`, `vtail_dc_v`,
+  `vibias_dc_v` verbatim, at printf %.9g.
+
+These are the same two functions `signoff/characterization`'s `slew_klt_audit`
+applies, so the bench writer and the audit cannot diverge. The record is
+published **before** the harness comparison runs: a changed DUT whose numbers
+disagree with the old harness record still gets its record, and that
+disagreement is the comparison's exit 5, reported after the fact. The CSV
+carries no waveform extrema, window limits or supply currents (the envelope
+cannot derive them; `slew_raw` evidence would), and the Markdown names no
+simulator -- the envelope's environment block does. The writer refuses what
+the audit would refuse (an undecided, missing or duplicate corner, a corner
+carrying a diagnostic other than klt's `info` narration, a non-positive
+crossing interval, a reported rate off its own crossings, a request without a flag's limits, a DUT or bench body that is not
+the one the envelope simulated), and `run.sh` then publishes nothing (exit 4).
+
+Applied offline to the committed same-DUT envelope, the writer's record
+reproduces the harness record's four flags at all 45 points and its rates
+within `compare.py`'s 2e-3 tolerance; `signoff/characterization`'s
+`SlewKltAudit` selects that record in a fixture copy. The committed envelope
+predates the writer, so no batch slew record is committed yet; the next
+`klt/run.sh` publishes one.
+
+`klt/run.sh` now takes the batch identity path of its siblings (issue #428):
+on the batch backend the submitting host needs neither built OSDI models nor
+ngspice, only the PDK path klt resolves models through, and the record's
+PDK/OSDI identity is the fleet runner's own report in the envelope. Two live
+runs on 2026-12-23 (jobs `klt-sim-5d25891befd1` and `klt-sim-568491a73514`)
+passed that preflight and were submitted with `--wait-for-capacity 600`, but
+the fleet refused every launch of both for their whole capacity wait
+(`batch_no_capacity`: the shared Spot vCPU budget was exceeded), so `run.sh`
+exited 4 and published nothing -- the runner's contract, not a defect. No
+local grid was run; the first fleet run with capacity publishes the first
+batch slew record.
 
 ### Grid encoding
 

@@ -47,7 +47,14 @@ from common import (
     sha256_bytes,
     sha256_file,
 )
-from records import PROV_ERROR, PROV_LEGACY, PROV_VERIFIED, RECORD_JOINS, load_record
+from records import (
+    ALL_RECORD_JOINS,
+    PROV_ERROR,
+    PROV_LEGACY,
+    PROV_VERIFIED,
+    join_key_of,
+    load_record,
+)
 from render import render_markdown
 from rows import evaluate_row, parse_inventory
 from selection import load_selection
@@ -177,7 +184,18 @@ NOISE_KLT_AUDIT_RULE = (
     "measurement expression and the ratified 108.9 uVrms bound (a limit is "
     "never relaxed). The bench body's Cload must be a CL the record states. "
     "The cells themselves are audited exactly as for the local harness "
-    "evidence: unchanged checks, unchanged tolerances."
+    "evidence: unchanged checks, unchanged tolerances. Operating-point source "
+    "(issue #497): `klt sim` runs one noise analysis per corner, so the record "
+    "carries no op_pass of its own; `noise_raw.batch.op_join` names another "
+    "selected record of the same DUT (its netlist snapshot must hash-match "
+    "this record's -- an operating point from another circuit is never joined "
+    "silently) whose per-point vout_dc_v, vd1_dc_v, vd2_dc_v and vtail_dc_v "
+    "re-derive the harness's operating-point gate (the shared "
+    "sim/tools/op_sanity.py rule: |Vout - VDD/2| <= 0.15 VDD and every node "
+    "within [0.02, 0.98] VDD). A source row missing, non-finite or failing "
+    "that gate is an error naming the point; a batch noise record is never "
+    "graded without its source. The harness's closed-loop-gain guard (0.9 to "
+    "1.1 at 100 Hz and 1 MHz) has no batch measurement and is not reproduced."
 )
 
 SLEW_AUDIT_RULE = (
@@ -246,7 +264,14 @@ SLEW_KLT_AUDIT_RULE = (
     "and flags exactly; a missing or non-positive crossing, an edited worst "
     "edge, a stale DUT hash or a contradictory simulator version is an error "
     "naming the corner and field. The load is the bench body's single Cload, "
-    "which must be one the record's prose states."
+    "which must be one the record's prose states. The summary record itself "
+    "(issue #497): sim/slew-rate/klt/run.sh mints records/<id>.csv and .md "
+    "from the run's envelope through sim/slew-rate/slew_post.py -- the rates "
+    "from the four measured crossings, the four validity flags from the "
+    "reported quantities and the request's limits, the derivation this audit "
+    "re-applies -- and publishes them with the DUT snapshot and a selection "
+    "entry before the harness comparison runs, so a changed DUT that "
+    "disagrees with the old harness record still gets its record."
 )
 
 SWING_AUDIT_RULE = (
@@ -437,8 +462,8 @@ def historical_caveats(declared: dict, selection: dict, rows: list, design_hash:
         joined = [
             f"{other}:{population}.{field}"
             for other, spec in sorted(selection["records"].items())
-            for population, field in RECORD_JOINS
-            if (spec.get(population) or {}).get(field) == key
+            for population, field in ALL_RECORD_JOINS
+            if join_key_of(spec, population, field) == key
         ]
         notes = []
         unverified = [row for row in readers if row["verdict"] == UNVERIFIED]

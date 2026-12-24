@@ -32,6 +32,10 @@ NOISE_PIN_KINDS = ("log", "spectrum")
 # beside its per-corner files -- the envelope, the request it ran and the
 # bench body the retained logs and spectra were taken from.
 NOISE_KLT_KINDS = ("envelope", "request", "bench_body")
+# Issue #497: the per-point DC node voltages a batch-derived `noise_raw`'s
+# operating-point source (`batch.op_join`, another selected record of the same
+# DUT) must carry, from which the harness's operating-point gate is re-derived.
+NOISE_OP_CELLS = ("vout_dc_v", "vd1_dc_v", "vd2_dc_v", "vtail_dc_v")
 # The request definitions the audit relies on (sim/input-noise/klt/
 # noise.request.json): the integrated figure and the spot densities a retained
 # log/spectrum is bound to, and the band integrity measurements. The audit

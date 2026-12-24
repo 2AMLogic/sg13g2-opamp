@@ -28,6 +28,7 @@ from klt_records import (
     _load_cmrr_psrr_klt_population,
     _load_klt_population,
     _load_noise_klt_provenance,
+    _load_noise_op_join,
     _load_offset_klt_population,
     _load_slew_klt_population,
 )
@@ -51,6 +52,52 @@ RECORD_JOINS = (
     ("klt_raw", "dc_continuity"),
     ("cmrr_psrr_klt", "control"),
 )
+# Issue #497: the operating-point source a batch-derived `noise_raw` names,
+# nested under its `batch` block (a dotted field walks into it).
+NOISE_OP_JOIN = ("noise_raw", "batch.op_join")
+ALL_RECORD_JOINS = (*RECORD_JOINS, NOISE_OP_JOIN)
+# Which of the harness's two per-point guards (run_noise_sweep.sh) a
+# batch-derived input-noise record reproduces through its operating-point
+# source, stated in the report beside the join.
+NOISE_OP_GUARDS = {
+    "op_pass": (
+        "reproduced: the shared sim/tools/op_sanity.py gate (|Vout - VDD/2| <= 0.15 VDD, and Vout, Vd1, "
+        "Vd2, Vtail each within [0.02, 0.98] VDD) re-derived from the source record's per-point vout_dc_v, "
+        "vd1_dc_v, vd2_dc_v and vtail_dc_v; a source row missing, non-finite or failing the gate is an "
+        "error naming the point"
+    ),
+    "clgain": (
+        "not reproduced: klt sim runs one noise analysis per corner, so the harness's closed-loop-gain "
+        "guard (0.9 <= clgain <= 1.1 at 100 Hz and at 1 MHz) has no batch measurement"
+    ),
+}
+# Stated in the report when a CMRR/PSRR control simulated another circuit
+# (issue #497): what is and is not compared against it.
+CMRR_CONTROL_OTHER_CIRCUIT = (
+    "the harness control simulated another netlist, so its Acm0 is not this DUT's and is not compared: "
+    "the same-DUT Acm0 regression check (wrong common-mode stimulus?) is lost for this record. Still "
+    "checked: the pinned bench bodies' stimulus (unit AC magnitude), the two decks' shared Av0 and "
+    "both plateau guards."
+)
+
+
+def join_key_of(spec: dict, population: str, field: str):
+    """The record key a join field names, or None. A dotted `field` walks into
+    a nested object (`batch.op_join` of a `noise_raw` population)."""
+    obj = spec.get(population)
+    for part in field.split("."):
+        obj = obj.get(part) if isinstance(obj, dict) else None
+    return obj
+
+
+def _join_is_another_circuit(repo: Path, records: dict, join_key, snap_norm) -> bool:
+    """True when the joined record's snapshot exists and is NOT the calling
+    record's circuit (issue #497: the CMRR/PSRR harness control)."""
+    rel = (records.get(join_key) or {}).get("netlist_snapshot")
+    path = repo / rel if isinstance(rel, str) else None
+    if path is None or not path.is_file() or snap_norm is None:
+        return False
+    return normalized_netlist_hash(path) != snap_norm
 
 
 def _historical_standing(decl: dict | None) -> str:
@@ -344,9 +391,15 @@ def _read_record(repo: Path, key: str, spec: dict, grid: dict, env: dict, record
             f"the committed design netlist (ignoring comments/blank lines) -- "
             "this record characterizes a different circuit"
         )
-    for population, field in RECORD_JOINS:
-        join_key = (spec.get(population) or {}).get(field)
+    for population, field in ALL_RECORD_JOINS:
+        join_key = join_key_of(spec, population, field)
         if join_key is not None:
+            # The harness control's Acm0 is compared only when it simulated
+            # this record's circuit (issue #497); a control of another netlist
+            # crosses no evidence, so the declaration rule does not apply and
+            # the population loader states what is and is not compared.
+            if (population, field) == ("cmrr_psrr_klt", "control") and _join_is_another_circuit(repo, records or {}, join_key, snapshot_norm):
+                continue
             issue = _join_declaration_issue(key, spec, population, field, join_key, records or {})
             if issue:
                 errors.append(issue)
@@ -498,6 +551,21 @@ def _read_record(repo: Path, key: str, spec: dict, grid: dict, env: dict, record
                 # Same carrier as the other batch evidence kinds (3e/3g):
                 # establish-or-agree, admitted through the shared policy.
                 _carry_ngspice_version(key, src, f"ngspice-{noise_klt['version']}", "the pinned noise envelope", spec, env, errors)
+            # 3d'. the operating-point source (issue #497): a batch run has no
+            # DC analysis, so the harness's operating-point gate is re-derived
+            # per point from the same-DUT source record's node voltages.
+            op_join_key = nr["batch"].get("op_join")
+            if op_join_key is not None:
+                op_join = _load_noise_op_join(repo, key, op_join_key, expected, spec["netlist_snapshot"], records or {}, errors)
+                if op_join is not None and noise_pop is not None:
+                    for pid, entry in noise_pop.items():
+                        entry["op"] = {"source": op_join["record"], "csv": op_join["csv"], **op_join["points"].get(pid, {})}
+                src["noise_raw"]["batch"]["op_join"] = {
+                    "record": op_join_key,
+                    "csv": op_join["csv"] if op_join is not None else None,
+                    "status": "verified" if op_join is not None else "error",
+                    "guards": NOISE_OP_GUARDS,
+                }
 
     # 3e. raw transient waveforms (issue #227): one pinned waveform and one
     # pinned rendered netlist per grid point, strictly parsed.
@@ -563,6 +631,11 @@ def _read_record(repo: Path, key: str, spec: dict, grid: dict, env: dict, record
             src["cmrr_psrr_klt"]["jobs"] = cmrr_psrr_pop["jobs"]
             src["cmrr_psrr_klt"]["ngspice_init"] = cmrr_psrr_pop["ngspice_init"]
             src["cmrr_psrr_klt"]["cload_f"] = cmrr_psrr_pop["cload_f"]
+            if not cmrr_psrr_pop["control_same_dut"]:
+                # Issue #497: emitted only for a control of another circuit, so
+                # a same-DUT selection reproduces its report byte for byte.
+                src["cmrr_psrr_klt"]["control_same_dut"] = False
+                src["cmrr_psrr_klt"]["control_note"] = CMRR_CONTROL_OTHER_CIRCUIT
             envelope_ngspice = f"ngspice-{cmrr_psrr_pop['version']}"
             _carry_ngspice_version(key, src, envelope_ngspice, "the pinned cmrr-psrr envelopes", spec, env, errors)
 

@@ -42,7 +42,7 @@ entrypoint.
 | [`defchecks.py`](defchecks.py) | The definition checks — per-point identities a record's derived column must obey — and the `DEFINITION_CHECKS` table `load_record` dispatches on. | `common`, `paths` |
 | [`rows.py`](rows.py) | Spec-clause bound parsing, CL/load validation and `evaluate_row`. | `common` |
 | [`raw_records.py`](raw_records.py) | Five population loaders for per-point samples, noise, slew, swing, and two-pass swing evidence. | `common`, `paths` |
-| [`klt_records.py`](klt_records.py) | Four batch `klt sim` loaders for open-loop AC, slew, CMRR/PSRR, and input offset. They verify pinned envelopes, requests, and bench bodies. | `common`, `paths`, `rows` |
+| [`klt_records.py`](klt_records.py) | Batch `klt sim` loaders for open-loop AC, slew, CMRR/PSRR, input offset and the batch-noise provenance, plus the operating-point source a batch noise record joins. They verify pinned envelopes, requests, and bench bodies. | `common`, `paths`, `rows` |
 | [`records.py`](records.py) | `load_record` dispatches to the population loaders, checks PDK and simulator provenance, the historical-record declaration and the cross-record join rule, and determines grid coverage and per-point validity. | `common`, `paths`, `defchecks`, `rows`, `raw_records`, `klt_records` |
 | [`selection.py`](selection.py) | `load_selection`, the `_validate_*_selection` family that holds every raw-artifact pin to its bench's measurement configuration, and the shape of the `historical` declarations. | `common`, `paths`, `defchecks` |
 | [`render.py`](render.py) | `render_markdown` and its cell helpers. `check()` re-renders a committed record and compares it to its `.md` twin, so this output is part of the reproduction contract. | — (leaf) |
@@ -213,15 +213,21 @@ spec and still `spec_check`ed); its verdict becomes `UNVERIFIED`.
 **Joins.** A historical record joins only historical records carrying the same
 declaration, in either direction. The rule covers every field through which
 one record reads another (`mc_samples.av0_join`, `offset_klt_raw.av0_join`,
-`klt_raw.dc_continuity`, `cmrr_psrr_klt.control`): the joined record carries
+`klt_raw.dc_continuity`, `cmrr_psrr_klt.control`, `noise_raw.batch.op_join`): the joined record carries
 the same `historical` declaration, or neither record carries one. Comparing
 snapshots alone is not enough: two matching snapshots cannot establish that
 both records were selected as evidence of the same superseded circuit, so a
 join between records whose declarations differ has to be refused at the join.
 Independently, the `mc_samples` Av0 join now also requires the joined record's
 snapshot to be the same circuit as the joining record's, the rule
-`offset_klt_raw` already applied. `cmrr_psrr_klt.control` has no such
-physical snapshot check; only the declaration rule covers that join.
+`offset_klt_raw` already applied; `noise_raw.batch.op_join` applies it too
+(an operating point from another circuit is never joined silently). The one
+exception is `cmrr_psrr_klt.control` when the control is **another circuit**
+(issue #497): a harness control of another netlist contributes no Acm0 and no
+evidence crosses the join, so there the physical check replaces the declaration
+rule and the report states the lost coverage
+([CMRR and PSRR from batch evidence](#cmrr-and-psrr-from-batch-evidence-issue-514));
+a same-circuit control is held to the declaration rule like every other join.
 
 **What `UNVERIFIED` means.** The row's figures are those of the superseded
 netlist, shown as labelled context: the row carries them under a `historical`
@@ -334,10 +340,39 @@ reproduces the harness record's `vni_int_vrms` at six significant digits at
 all 45 points and 443 of its 450 derived cells; the other 7 differ in the
 sixth digit only, within the CSV's printing resolution. The batch record
 declares no `valid_when` (it has no `op_pass`: `klt sim` runs one analysis per
-corner), so it is not selected for the `input_noise` row until an
-operating-point source joins it (issue #497). Its selection entry is
-`sim/input-noise/klt/records/<id>.record.json`; `test_generate.py`'s
-`NoiseBatchAudit` selects it in a fixture copy.
+corner), so it is selected only together with an operating-point source
+(next section). Its selection entry is `sim/input-noise/klt/records/<id>.record.json`;
+`test_generate.py`'s `NoiseBatchAudit` selects it in a fixture copy.
+
+### Input-noise operating-point source (issue #497)
+
+A batch-derived `noise_raw` names its operating-point source beside its
+artifacts: `noise_raw.batch.op_join` = the key of another selected record of
+the **same DUT** whose CSV carries `vout_dc_v`, `vd1_dc_v`, `vd2_dc_v` and
+`vtail_dc_v` per grid point (`common.NOISE_OP_CELLS`) -- the slew-rate record
+is the natural one, its closed-loop follower being the noise bench's own DC
+circuit. The selection refuses a batch noise record without it: a batch noise
+record is never graded without an operating-point gate. `noise_raw_audit`
+gains a third, independent per-point check:
+
+- the source's `netlist_snapshot` must hash-match the noise record's: an
+  operating point from another circuit is never joined silently (and the
+  historical-declaration rule of the next section applies to the join as to
+  every other);
+- a source row missing for a grid point, or a missing / non-finite node
+  voltage in it, is an error naming the point and the column;
+- the harness's operating-point gate is **re-derived, never read from the
+  source's own `op_pass` flag**: `sim/tools/op_sanity.py` (`|Vout - VDD/2| <=
+  0.15 VDD`; `Vout`, `Vd1`, `Vd2`, `Vtail` each within `[0.02, 0.98] VDD`), the
+  rule `run_noise_sweep.sh` applies. A failure is an error naming the point.
+
+Of the harness's two per-point guards this reproduces the operating-point one
+(`op_pass`); the closed-loop-gain guard (0.9 to 1.1 at 100 Hz and 1 MHz) has no
+batch measurement and is **not** reproduced -- the report says exactly that
+beside the join (`sources.<record>.noise_raw.batch.op_join.guards`, rendered
+under the noise rule), so the lost coverage is stated, never implied away.
+The committed `.record.json` predates the join; a selection edit adds
+`op_join` to its `batch` block.
 
 ## Output-swing raw-evidence audit (issue #230)
 
@@ -458,6 +493,36 @@ edit: the `input-offset` entry in `selection.json` (same key, so no row
 moves; the harness CSV's `valid_when` flags carry over unchanged) and the
 `Input offset (systematic)` line in `signoff/evidence/testbenches.txt`.
 
+## Re-minting the deterministic rows across a netlist change (issue #497)
+
+Every deterministic row can now be re-minted from batch `klt sim` evidence on a
+changed DUT, with no local harness grid:
+
+| Record | Batch-form evidence | Selection edit |
+|---|---|---|
+| `open-loop-ac` | `klt_raw` (AC + OP envelopes) | drop `klt_raw.dc_continuity`, which joins the floating-inn record that becomes historical |
+| `slew-rate` | the summary record `slew_post.py write-record` mints | the writer's `klt/records/<id>.record.json` entry |
+| `input-noise` | `noise_raw` + `batch` | the run's `.record.json` entry plus `batch.op_join` |
+| `output-swing` | `swing_two_pass` | the two-pass run's record (issue #503) |
+| `input-offset` | `offset_klt_raw` | the batch record with `av0_join` (issue #504) |
+| `cmrr-psrr` | `cmrr_psrr_klt` | the batch record; the control may stay on the superseded netlist, declared historical |
+
+`test_generate.py`'s `ChangedDutBatchSelection` is the acceptance fixture: the
+design netlist gains an element, the six records above are selected from
+batch-form evidence whose snapshots and recorded DUT hashes follow it (the
+measurements stay; the two-pass swing evidence is synthetic), the statistical
+rows take the declared historical path (DR-0015), and the CMRR/PSRR control
+stays on the superseded netlist. The audit passes with no errors, the genuine
+literal bound misses stay visible as `FAIL`, and the committed selection still
+reproduces its report byte for byte. Negative controls on the same fixture
+cover a stale DUT hash in each moved envelope, a tampered summary cell, a
+missing corner, a record left on the old netlist, and a different-DUT
+operating-point source or swing pass.
+
+Out of scope here and unchanged: adopting a candidate netlist, editing the
+default `selection.json`, new live evidence for a new DUT, and the statistical
+rows' own re-runs (#105).
+
 ## Minting a new record, and the item 8 citation
 
 ```bash
@@ -574,6 +639,26 @@ names the superseded harness record, kept selected as `cmrr-psrr-harness`: only
 its Acm0 is compared. The record carries no `op_pass` and no 1 kHz columns, so
 the PSRR row has no 1 kHz context figure (reasons: `sim/cmrr-psrr/README.md`).
 
+**A control of another circuit (issue #497).** The Acm0 comparison is a
+same-DUT regression check: it asks whether the batch deck reproduces the
+harness's own Acm0 on the *same* circuit, which is what "wrong common-mode
+stimulus?" means. A dispatch worker cannot run a new harness control after a
+netlist change, so the audit now establishes the control's standing from
+evidence, not from its key: the control's `netlist_snapshot` is hashed against
+the record's. **Same circuit** -- the comparison applies exactly as before
+(`CMRR_PSRR_CONTROL_DB`, 0.001 dB, unchanged) and the report is unchanged.
+**Another circuit** -- nothing is compared (a control of another netlist has no
+Acm0 of this DUT), the declaration rule of the historical section does not
+apply to that join (no evidence crosses it), and the report states the lost
+coverage: `sources.<record>.cmrr_psrr_klt.control_same_dut = false` with a
+`control_note`, rendered beside the CMRR/PSRR rule. Both fields are emitted
+only in that case, so a same-DUT selection reproduces its report byte for
+byte. What still guards a wrong stimulus without the control: the pinned bench
+bodies' stimulus (`check_stimulus`: unit AC magnitude on `Vinp`/`Vsrip`), the
+two decks' shared Av0 and both plateau guards -- all on the pinned artifacts,
+independent of any harness record. No spec bound moves. A control whose
+snapshot is missing, or whose CSV no longer matches its pin, is still an error.
+
 ### Slew-rate from batch evidence (issue #501)
 
 A slew record may pin the batch `klt sim` evidence instead of (or beside) the
@@ -588,6 +673,29 @@ selected DUT and the pinned bench body, with one consistent ngspice version.
 Rates match within `sim/slew-rate/klt/compare.py`'s 2e-3 relative tolerance
 (a different circuit simply yields different numbers); a corner below the
 bound is a failing row, never an error. `slew_raw` stays accepted.
+
+**The summary record (issue #497).** The envelope alone was never selectable:
+a selection entry needs a `csv`, an `md` and a `netlist_snapshot`. `sim/slew-rate/klt/run.sh`
+now derives them through `sim/slew-rate/slew_post.py write-record` -- the rates
+from the four measured crossings (`klt_rates`), the four validity flags from
+the reported quantities and the request's limits (`klt_flags`), the two
+functions `slew_klt_audit` itself applies, so bench and audit share one
+definition -- and publishes `records/<id>.{csv,md}`, the DUT snapshot
+`netlist-snapshots/<id>/opamp_core.spice` and the selection entry
+`klt/records/<id>.record.json` **before** the harness comparison runs. A changed
+DUT that disagrees with the old harness record therefore still gets its record;
+the disagreement is the comparison's exit 5, reported after the fact. The CSV
+carries only audited columns (no waveform extrema, window limits or supply
+currents, which the envelope cannot derive), every cell at printf %.9g; the
+Markdown states the load and names no simulator (the envelope carries the
+version, admitted by the `sim/pdk.json` floor policy). The writer refuses what
+the audit would refuse: an undecided, missing, duplicate or diagnostic-bearing
+corner, a non-positive crossing interval, a reported rate off its own
+crossings, a request lacking a flag's limits, and a DUT or bench body that is
+not the one the envelope simulated (a netlist edited during the run stages
+nothing). `SlewKltAudit` selects the writer's output in a fixture copy; it
+reproduces the harness record's flags at all 45 points and its rates within
+compare.py's tolerance.
 
 The new CSV has no `op_pass` / `gm_status` columns and names `iq_a` where the
 old one named `ivdd_total_a`. Nothing was deleted to make it fit: the record

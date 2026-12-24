@@ -312,6 +312,9 @@ def render_markdown(report: dict) -> str:
                     f"; from batch envelope `{batch['envelope']}` (job `{batch['job']}`, "
                     f"artifact pins `{_short(batch['pins_sha256'])}`, {batch['status']})"
                 )
+                op = batch.get("op_join")
+                if op:
+                    cell += f"; operating point from `{op['record']}` ({op['status']})"
             return cell
         samples = src.get("samples")
         if samples:
@@ -361,6 +364,8 @@ def render_markdown(report: dict) -> str:
         w(f"\n{cp_rule}\n\n")
         for src in content["sources"].values():
             audit = src.get("cmrr_psrr_klt", {})
+            if audit.get("control_same_dut") is False:
+                w(f"- Control `{audit['control']}`: {audit['control_note']}\n")
             for deck, init in audit.get("ngspice_init", {}).items():
                 settings = ", ".join(f"`{line}`" for line in init["requested_lines"])
                 matched = len(init["jobs_with_matching_digest"])
@@ -376,6 +381,12 @@ def render_markdown(report: dict) -> str:
     noise_klt_rule = content.get("noise_klt_audit_rule")
     if noise_klt_rule and any((src.get("noise_raw") or {}).get("batch") for src in content["sources"].values()):
         w(f"\n{noise_klt_rule}\n\n")
+        for key, src in content["sources"].items():
+            op = ((src.get("noise_raw") or {}).get("batch") or {}).get("op_join")
+            if op:
+                w(f"- Record `{key}`: operating-point source `{op['record']}` (`{op['csv']}`, {op['status']}). "
+                  f"Operating-point guard {op['guards']['op_pass']}. Closed-loop-gain guard {op['guards']['clgain']}.\n")
+        w("\n")
     klt_rule = content.get("klt_audit_rule")
     if klt_rule and any(src.get("klt_raw") for src in content["sources"].values()):
         w(f"\n{klt_rule}\n\n")

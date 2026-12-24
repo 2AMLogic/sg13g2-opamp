@@ -261,7 +261,10 @@ def _validate_noise_raw_selection(key: str, nr, _rec: dict, _records: dict) -> N
     """Shape of a record's `noise_raw` pin: per point, one pinned log and one
     pinned in-band spectrum, plus the documented measurement band. A
     batch-derived population (issue #502) also names `batch`: the envelope,
-    request and bench body the retained files were taken from, each pinned."""
+    request and bench body the retained files were taken from, each pinned,
+    and `op_join` (issue #497): the selected same-DUT record whose per-point DC
+    operating point stands in for the op analysis `klt sim` did not run -- a
+    batch noise record is never graded without an operating-point source."""
     where = f"selection: record {key}: `noise_raw`"
     if not isinstance(nr, dict):
         raise SelectionError(f"{where} must be an object")
@@ -276,7 +279,7 @@ def _validate_noise_raw_selection(key: str, nr, _rec: dict, _records: dict) -> N
         raise SelectionError(f"{where}.band must be exactly {want} (the documented band the shared post-processing enforces)")
     _validate_raw_pins(where, nr.get("files"), NOISE_PIN_KINDS, f"{{log, spectrum}}")
     if nr.get("batch") is not None:
-        _validate_flat_klt_selection(key, "noise_raw.batch", nr["batch"], _records, NOISE_KLT_KINDS)
+        _validate_flat_klt_selection(key, "noise_raw.batch", nr["batch"], _records, NOISE_KLT_KINDS, ref_field="op_join")
 
 
 def _validate_slew_raw_selection(key: str, sr, _rec: dict, _records: dict) -> None:
