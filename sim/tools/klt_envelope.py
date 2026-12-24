@@ -839,7 +839,8 @@ def run_cli(argv: Optional[List[str]], *, description: str, compare_help: str,
             compare_index_kw: Optional[Mapping[str, object]] = None,
             validate_noun: str = "corners",
             envelope_flag: str = "--envelope",
-            envelope_key: str = "envelope") -> int:
+            envelope_key: str = "envelope",
+            ok_statuses: Sequence[str] = ("agree",)) -> int:
     """The compare.py command line shared by every bench.
 
     harness_args: (flag, add_argument kwargs) for the bench's harness files, added
@@ -870,7 +871,10 @@ def run_cli(argv: Optional[List[str]], *, description: str, compare_help: str,
         "envelope" (open-loop-ac takes two envelopes and names its primary one
         --ac / "ac_envelope"). The `validate` positional is unchanged; only its
         metavar follows envelope_key.
-    Exit 0 iff the report's status is "agree", 1 otherwise, 2 on InputError.
+    ok_statuses: the report statuses that exit 0 -- by default only "agree". A
+        bench that reports a comparison it deliberately did not make (a baseline
+        of another circuit, cmrr-psrr's direct decks) names that status here.
+    Exit 0 iff the report's status is in `ok_statuses`, 1 otherwise, 2 on InputError.
     """
     ap = argparse.ArgumentParser(description=description)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -916,4 +920,4 @@ def run_cli(argv: Optional[List[str]], *, description: str, compare_help: str,
             json.dump(rep, f, indent=2)
             f.write("\n")
     print(summary(rep))
-    return 0 if rep["status"] == "agree" else 1
+    return 0 if rep["status"] in ok_statuses else 1

@@ -18,6 +18,12 @@
 #
 #   records/<id>.cmrr.compare.json
 #
+# The harness record is a regression control for its own circuit only (issue
+# #716): for a changed design netlist its Acm0 is not compared and no shift
+# against it is reported. The compare record says so (`not_compared`, status
+# `not_compared`) while the Av0 join, the consistency checks and the stimulus
+# check still run.
+#
 # Backend: the request declares `"backend": "batch"`: 45 AC corners is a grid,
 # and grids do not run on shared dispatch hosts. If the submit fails, report
 # the error; do NOT fall back to the full grid locally. KLT selects the klt
@@ -30,11 +36,11 @@
 # On success, write the checked envelope's absolute path to a new KLT_ENVELOPE_PATH_FILE
 # when requested by run_klt_record.sh.
 #
-# Exit status: 0 records written and in agreement; 3 preflight failed; 4 no
-# gradable envelope (nothing written); 5 records written but the cross-check
-# found a point outside tolerance (reported, never hidden). A plateau-guard
-# miss is a result (reported in the compare record), not a failure of this
-# script.
+# Exit status: 0 records written, and everything compared agrees; 3 preflight
+# failed; 4 no gradable envelope (nothing written); 5 records written but the
+# cross-check found a point outside tolerance (reported, never hidden). A
+# plateau-guard miss is a result (reported in the compare record), not a
+# failure of this script.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

@@ -191,6 +191,14 @@ sim/cmrr-psrr/run_klt_record.sh        # batch record the characterization repor
 envelopes into `records/<id>.{csv,md}` with `klt/summarize_batch.py`.
 `SKIP_RUN=1` skips submission and selects the newest existing envelope for each deck.
 
+Each fixed baseline is compared only when it simulated the envelope's circuit
+(issue #716). Circuit identity is the characterization audit's normalized-netlist
+rule, so comment-only edits count as the same circuit. A changed
+`design/netlist/opamp_core.spice` still gets its record, with its own
+`netlist-snapshots/<record-id>/opamp_core.spice`; the comparators' `.compare.json`
+files (`status: not_compared`) and the record `.md` then state that the join, the
+harness Acm0 control and the September operating-point audit were not compared.
+
 Requires `ngspice` on `PATH` (developed and run against `ngspice-46`)
 plus the OSDI models `sim/tools/build-osdi.sh` builds; does **not**
 require `xschem` at run time (`design/netlist/opamp_core.spice` is

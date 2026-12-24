@@ -31,13 +31,28 @@ batch Av0 by +0.2199..+1.785 dB (the shift sim/open-loop-ac/records/
 20261015-103057-895d555.md records). That shift is reported, never hidden.
 A plateau-guard miss is a result (envelope `fail`), listed in the report.
 
-Exit status: 0 agree; 1 outside tolerance; 2 inputs unusable.
+The harness record is a control for its own circuit only (issue #716). The
+envelope's DUT must be an identified netlist -- this checkout's
+design/netlist/opamp_core.spice, or the pinned September snapshot an already
+committed envelope simulated -- and the harness snapshot is compared with it by
+the characterization audit's rule (normalized_netlist_hash: comment and blank
+lines do not distinguish circuits). For another circuit the Acm0 check and the
+harness shift figures are not made; the report says so under `not_compared`
+with status `not_compared` (exit 0), while the Av0 join, the consistency checks
+and the stimulus check still run and still refuse. The Acm0 check doubles as a
+wrong-common-mode-stimulus detector; on a changed circuit that coverage is lost,
+and the stimulus check and the bench-body hash are what remain.
+
+Exit status: 0 agree, or not compared with everything that did run agreeing;
+1 outside tolerance; 2 inputs unusable.
 """
 
 from __future__ import annotations
 
 from decimal import Decimal, InvalidOperation
+import functools
 import hashlib
+import importlib.util
 import os
 from pathlib import Path
 import re
@@ -60,6 +75,11 @@ PLATEAU_MAX_DB = 0.05
 DEFAULT_CMRR_BODY = os.path.join(HERE, "tb_cmrr_direct.body.spice")
 DEFAULT_PSRR_BODY = os.path.join(HERE, "tb_psrr_direct.body.spice")
 DUT = "design/netlist/opamp_core.spice"
+REPO = Path(__file__).resolve().parents[3]
+CURRENT_DUT = REPO / DUT
+SNAPSHOT = Path("sim/cmrr-psrr/netlist-snapshots/20260921-151815-707b34c/opamp_core.spice")
+SNAPSHOTS = Path("sim/cmrr-psrr/netlist-snapshots")
+_SIGNOFF_COMMON = REPO / "signoff" / "characterization" / "common.py"
 
 # Basis: same circuit solved in one deck instead of two single-excitation runs
 # (psrr/cmrr direct decks share the Av0 copy verbatim), so Av0 agrees to solver
@@ -366,52 +386,160 @@ def load_harness(path: str) -> Dict[Key, Dict[str, object]]:
     return E.load_harness_csv_rows(path, ("av0_db", "acm0_db", "cmrr_db"), "harness CSV")  # type: ignore[return-value]
 
 
-def compare(cmrr_idx, psrr_idx, harness, cmrr_env: dict, psrr_env: dict, cmrr_body: str, psrr_body: str) -> dict:
+@functools.cache
+def _signoff_common():
+    """signoff/characterization/common.py, executed from its path: the leaf the
+    characterization audit identifies a circuit by, reached without putting either
+    package on sys.path for the other."""
+    spec = importlib.util.spec_from_file_location("sg13g2_characterization_common", _SIGNOFF_COMMON)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"cannot load {_SIGNOFF_COMMON}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def normalized_netlist_hash(path) -> str:
+    """The audit's own circuit identity: a SPICE netlist hashed with comment (`*`) and
+    blank lines dropped (signoff/characterization/common.py normalized_netlist_hash)."""
+    return _signoff_common().normalized_netlist_hash(Path(path))
+
+
+def dut_sha256(env: dict, label: str) -> str:
+    """The raw DUT netlist hash an envelope's closure records."""
+    closure = E.netlist_closure(env, label)
+    if DUT not in closure:
+        raise InputError(f"{label}: simulated DUT {DUT} is not in the netlist closure")
+    return closure[DUT]
+
+
+def _digest(path: Path, label: str) -> str:
+    try:
+        return E.sha256_file(path)
+    except OSError as exc:
+        raise InputError(f"{label}: unreadable netlist {path} ({exc})") from exc
+
+
+def simulated_netlist(dut_sha256: str, label: str) -> Path:
+    """The netlist file an envelope's raw DUT hash names: this checkout's design netlist,
+    or else the pinned September snapshot an already committed envelope simulated.
+    InputError when it is neither: an envelope of an unidentified circuit is never
+    normalized, compared against a baseline or published."""
+    pinned = REPO / SNAPSHOT
+    current, september = _digest(CURRENT_DUT, label), _digest(pinned, label)
+    if dut_sha256 == current:
+        return CURRENT_DUT
+    if dut_sha256 == september:
+        return pinned
+    raise InputError(f"{label}: simulated DUT {dut_sha256} is neither the current {DUT} ({current}) "
+                     f"nor the pinned snapshot {SNAPSHOT.as_posix()} ({september})")
+
+
+def snapshot_of(record_csv) -> Path:
+    """The netlist snapshot a record CSV under <experiment>/records/ was simulated from
+    (sim/record-paths.sh: <experiment>/netlist-snapshots/<csv stem>/opamp_core.spice)."""
+    csv = Path(record_csv)
+    return csv.parent.parent / "netlist-snapshots" / csv.stem / "opamp_core.spice"
+
+
+def same_circuit(netlist: Path, snapshot: Path, label: str) -> bool:
+    """Whether `netlist` is the circuit `snapshot` was simulated from. A missing snapshot
+    cannot identify a baseline's circuit, so it is refused rather than skipped."""
+    if not snapshot.is_file():
+        raise InputError(f"{label}: netlist snapshot {snapshot} is missing -- the baseline's circuit cannot be identified")
+    return normalized_netlist_hash(netlist) == normalized_netlist_hash(snapshot)
+
+
+def _shown(path: Path) -> str:
+    """A netlist file as the repo names it, or as given when it lies outside the repo."""
+    try:
+        rel = Path(os.path.relpath(path, REPO))
+    except ValueError:
+        return str(path)
+    return rel.as_posix() if ".." not in rel.parts else str(path)
+
+
+def baseline_control(dut_sha256: str, record_csv, label: str) -> dict:
+    """Whether a fixed baseline record -- a harness CSV, or a comparison that names one --
+    is a control for the circuit an envelope simulated (issue #716): the same rule
+    `cmrr_psrr_klt` gates its own control on. `record` is the baseline as it was named;
+    `circuit` and `simulated` are the netlist snapshots behind the two sides."""
+    simulated = simulated_netlist(dut_sha256, label)
+    snapshot = snapshot_of(record_csv)
+    return {"record": str(record_csv), "circuit": snapshot, "simulated": simulated,
+            "same_circuit": same_circuit(simulated, snapshot, label)}
+
+
+def compare(cmrr_idx, psrr_idx, harness, cmrr_env: dict, psrr_env: dict, cmrr_body: str, psrr_body: str,
+            harness_csv) -> dict:
     conditions = check_conditions(cmrr_env, psrr_env)
     check_stimulus(cmrr_body, psrr_body)
+    control = baseline_control(conditions["dut_netlist_sha256"], harness_csv, "CMRR envelope")
+    compared = control["same_circuit"]
     oot: List[str] = []
     plateau_fail: List[str] = []
     points: List[dict] = []
     for k in E.expected_keys():
-        t, p, h = cmrr_idx[k], psrr_idx[k], harness[k]
+        t, p = cmrr_idx[k], psrr_idx[k]
         d_av = float(t["av0_db"]) - float(p["av0_db"])
         oot.extend(f"{key_str(k)} {problem}" for problem in gain_problems(t, p))
-        d_acm = float(t["acm0_db"]) - float(h["acm0_db"])
-        if abs(d_acm) > ACM0_HARNESS_ABS_DB:
-            oot.append(f"{key_str(k)} acm0_db: batch {t['acm0_db']:.9g} vs harness {h['acm0_db']:.9g} (delta {d_acm:.3g} dB): wrong common-mode stimulus?")
         pl = float(t["cmrr_plateau_delta_db"])
         if t.get("cmrr_plateau_delta_db__status") == "fail" or pl > PLATEAU_MAX_DB:
             plateau_fail.append(f"{key_str(k)}: |CMRR(0.1 Hz) - CMRR(10 mHz)| = {pl:.4g} dB > {PLATEAU_MAX_DB}")
-        points.append({"point_id": key_str(k), "process": k[0], "temperature_c": k[1], "vdd_v": k[2],
-                       "av0_db": t["av0_db"], "acm0_db": t["acm0_db"], "cmrr_db": t["cmrr_db"],
-                       "cmrr_plateau_delta_db": pl,
-                       "av0_vs_psrr_deck_delta_db": d_av, "acm0_vs_harness_delta_db": d_acm,
-                       "av0_vs_harness_shift_db": float(t["av0_db"]) - float(h["av0_db"]),
-                       "cmrr_vs_harness_shift_db": float(t["cmrr_db"]) - float(h["cmrr_db"]),
-                       "meets_systematic_floor": float(t["cmrr_db"]) >= CMRR_SYSTEMATIC_BOUND_DB})
+        point = {"point_id": key_str(k), "process": k[0], "temperature_c": k[1], "vdd_v": k[2],
+                 "av0_db": t["av0_db"], "acm0_db": t["acm0_db"], "cmrr_db": t["cmrr_db"],
+                 "cmrr_plateau_delta_db": pl, "av0_vs_psrr_deck_delta_db": d_av}
+        if compared:
+            h = harness[k]
+            d_acm = float(t["acm0_db"]) - float(h["acm0_db"])
+            if abs(d_acm) > ACM0_HARNESS_ABS_DB:
+                oot.append(f"{key_str(k)} acm0_db: batch {t['acm0_db']:.9g} vs harness {h['acm0_db']:.9g} (delta {d_acm:.3g} dB): wrong common-mode stimulus?")
+            point.update(acm0_vs_harness_delta_db=d_acm, av0_vs_harness_shift_db=float(t["av0_db"]) - float(h["av0_db"]),
+                         cmrr_vs_harness_shift_db=float(t["cmrr_db"]) - float(h["cmrr_db"]))
+        point["meets_systematic_floor"] = float(t["cmrr_db"]) >= CMRR_SYSTEMATIC_BOUND_DB
+        points.append(point)
     worst = min(points, key=lambda q: q["cmrr_db"])
-    shifts = [q["cmrr_vs_harness_shift_db"] for q in points]
-    avs = [q["av0_vs_harness_shift_db"] for q in points]
-    return {"points_compared": len(points),
-            "tolerances": {"av0_vs_psrr_deck_abs_db": AV0_JOIN_ABS_DB, "consistency_abs_db": CONSISTENCY_ABS_DB,
-                           "acm0_vs_harness_abs_db": ACM0_HARNESS_ABS_DB},
-            "out_of_tolerance": oot, "bound_verdict_disagreements": [],
-            "plateau_guard_failures": plateau_fail,
-            "conditions": conditions,
-            "row": {"context_bound": {"min": CMRR_SYSTEMATIC_BOUND_DB, "unit": "dB", "note": "superseded DR-2 systematic floor, context only"},
-                    "worst": {"point": worst["point_id"], "value": worst["cmrr_db"], "verdict": "pass" if worst["meets_systematic_floor"] else "fail"},
-                    "points_below_floor": [q["point_id"] for q in points if not q["meets_systematic_floor"]],
-                    "harness_shift_db": {"cmrr_min": min(shifts), "cmrr_max": max(shifts), "av0_min": min(avs), "av0_max": max(avs),
-                                         "basis": "harness Av0 is the superseded floating-inn open-loop gain; not a regression control for Av0/CMRR"}},
-            "points": points, "status": "agree" if not oot else "disagree"}
+    row = {"context_bound": {"min": CMRR_SYSTEMATIC_BOUND_DB, "unit": "dB", "note": "superseded DR-2 systematic floor, context only"},
+           "worst": {"point": worst["point_id"], "value": worst["cmrr_db"], "verdict": "pass" if worst["meets_systematic_floor"] else "fail"},
+           "points_below_floor": [q["point_id"] for q in points if not q["meets_systematic_floor"]]}
+    tolerances = {"av0_vs_psrr_deck_abs_db": AV0_JOIN_ABS_DB, "consistency_abs_db": CONSISTENCY_ABS_DB}
+    if compared:
+        shifts = [q["cmrr_vs_harness_shift_db"] for q in points]
+        avs = [q["av0_vs_harness_shift_db"] for q in points]
+        row["harness_shift_db"] = {"cmrr_min": min(shifts), "cmrr_max": max(shifts), "av0_min": min(avs), "av0_max": max(avs),
+                                   "basis": "harness Av0 is the superseded floating-inn open-loop gain; not a regression control for Av0/CMRR"}
+        tolerances["acm0_vs_harness_abs_db"] = ACM0_HARNESS_ABS_DB
+    rep = {"points_compared": len(points), "tolerances": tolerances,
+           "out_of_tolerance": oot, "bound_verdict_disagreements": [],
+           "plateau_guard_failures": plateau_fail,
+           "conditions": conditions,
+           "row": row,
+           "points": points}
+    if compared:
+        rep["status"] = "agree" if not oot else "disagree"
+        return rep
+    rep["not_compared"] = [{
+        "check": "acm0_db, and the Av0 and CMRR shift figures, against the harness record",
+        "baseline": control["record"], "baseline_circuit": _shown(control["circuit"]),
+        "simulated_circuit": _shown(control["simulated"]), "tolerance_db": ACM0_HARNESS_ABS_DB,
+        "reason": "the baseline simulated another circuit, so its acm0_db is not this DUT's",
+        "lost_coverage": "a wrong common-mode stimulus is not detected through Acm0; "
+                         "stimulus coverage is check_stimulus and the bench-body hash"}]
+    rep["status"] = "not_compared" if not oot else "disagree"
+    return rep
 
 
 def _summary(rep: dict) -> str:
     r = rep["row"]
     lines = [f"compare: {rep['points_compared']} points, status {rep['status']}, engine ngspice-{rep['conditions']['engine_version']}",
-             f"  CMRR (systematic, context floor {r['context_bound']['min']} dB): worst {r['worst']['point']} = {r['worst']['value']:.6g} ({r['worst']['verdict']})",
-             f"  Av0/CMRR shift vs superseded floating-inn harness record: Av0 {r['harness_shift_db']['av0_min']:+.4g}..{r['harness_shift_db']['av0_max']:+.4g} dB",
-             f"  plateau-guard failures: {len(rep['plateau_guard_failures'])}"]
+             f"  CMRR (systematic, context floor {r['context_bound']['min']} dB): worst {r['worst']['point']} = {r['worst']['value']:.6g} ({r['worst']['verdict']})"]
+    if "harness_shift_db" in r:
+        lines.append(f"  Av0/CMRR shift vs superseded floating-inn harness record: Av0 {r['harness_shift_db']['av0_min']:+.4g}..{r['harness_shift_db']['av0_max']:+.4g} dB")
+    else:
+        joined = max(abs(q["av0_vs_psrr_deck_delta_db"]) for q in rep["points"])
+        lines.append(f"  Av0 vs this run's PSRR direct envelope: max |delta| {joined:.3g} dB (tolerance {AV0_JOIN_ABS_DB:g} dB)")
+    lines.append(f"  plateau-guard failures: {len(rep['plateau_guard_failures'])}")
+    lines.extend(f"  NOT COMPARED: {n['check']}: {n['reason']}" for n in rep.get("not_compared", ()))
     return "\n".join(E.summary_tail(lines, rep))
 
 
@@ -420,7 +548,7 @@ def _run(a, tool, env) -> dict:
     psrr_idx = E.index_envelope(psrr_env, "PSRR direct envelope", PSRR_MEASUREMENTS, reject_statuses=REJECT_STATUSES)
     cmrr_body = check_body_hash(env, a.cmrr_body, "CMRR envelope")
     psrr_body = check_body_hash(psrr_env, a.psrr_body, "PSRR direct envelope")
-    return compare(tool, psrr_idx, load_harness(a.harness_csv), env, psrr_env, cmrr_body, psrr_body)
+    return compare(tool, psrr_idx, load_harness(a.harness_csv), env, psrr_env, cmrr_body, psrr_body, a.harness_csv)
 
 
 def main(argv: Optional[List[str]] = None) -> int:
@@ -428,7 +556,8 @@ def main(argv: Optional[List[str]] = None) -> int:
                      harness_args=(("--psrr-envelope", {"required": True}), ("--harness-csv", {"required": True}),
                                    ("--cmrr-body", {"default": DEFAULT_CMRR_BODY}), ("--psrr-body", {"default": DEFAULT_PSRR_BODY})),
                      index_fn=index_envelope, run=_run,
-                     inputs=(("psrr_envelope", "psrr_envelope", True), ("harness_csv", "harness_csv", True)), summary=_summary)
+                     inputs=(("psrr_envelope", "psrr_envelope", True), ("harness_csv", "harness_csv", True)), summary=_summary,
+                     ok_statuses=("agree", "not_compared"))
 
 
 if __name__ == "__main__":
