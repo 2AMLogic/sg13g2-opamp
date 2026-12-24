@@ -387,12 +387,6 @@ def render_markdown(report: dict) -> str:
                 w(f"- Record `{key}`: operating-point source `{op['record']}` (`{op['csv']}`, {op['status']}). "
                   f"Operating-point guard {op['guards']['op_pass']}. Closed-loop-gain guard {op['guards']['clgain']}.\n")
         w("\n")
-    slew_klt_rule = content.get("slew_klt_audit_rule")
-    if slew_klt_rule and any(src.get("slew_klt") for src in content["sources"].values()):
-        w(f"\n{slew_klt_rule}\n\n")
-    noise_klt_rule = content.get("noise_klt_audit_rule")
-    if noise_klt_rule and any((src.get("noise_raw") or {}).get("batch") for src in content["sources"].values()):
-        w(f"\n{noise_klt_rule}\n\n")
     klt_rule = content.get("klt_audit_rule")
     if klt_rule and any(src.get("klt_raw") for src in content["sources"].values()):
         w(f"\n{klt_rule}\n\n")

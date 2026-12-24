@@ -6020,6 +6020,10 @@ class ChangedDutBatchSelection(RawAuditCase):
         self.assertEqual(rows["input_noise"]["source"]["csv"], NOISE_BATCH_FILES["csv"])
         # the genuine literal bound misses stay visible as FAIL rows, never errors
         self.assertEqual((rows["offset_systematic"]["verdict"], rows["input_noise"]["verdict"]), ("FAIL", "FAIL"))
+        # each audit rule is rendered once, not repeated (PR #714 review)
+        md = generate.render_markdown(generate.make_report(content, None, self.fx.root))
+        for name in ("slew_klt_audit_rule", "noise_klt_audit_rule"):
+            self.assertEqual(md.count(content[name]), 1, name)
 
     def test_committed_selection_and_report_are_untouched(self):
         """The default selection.json and the newest committed report reproduce
