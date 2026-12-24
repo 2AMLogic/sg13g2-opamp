@@ -11,6 +11,8 @@
 
 ### 2026-12-24
 
+- **PR #729**: feat: make the ICMR batch grid a selectable, auditable signoff record
+- **PR #725**: chore: pin the layout to klt 0.9.0 and regenerate DRC, LVS, ERC
 - **PR #724**: fix: grade schema-2 environment sidecars in PDK provenance
 - **Issue #720** (closed): characterization: records.py crashes (KeyError) on a schema-2 environment sidecar after it verifies clean
 - **PR #721**: fix: gate cmrr-psrr baseline comparisons on circuit identity
