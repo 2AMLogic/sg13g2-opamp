@@ -279,6 +279,12 @@ def render_markdown(report: dict) -> str:
                 elif klt.get("schematic_op"):
                     cell += "; schematic OP verified"
             return cell + ")"
+        icmr = src.get("icmr_klt")
+        if icmr:
+            cell = f"{icmr['points']} pinned klt-sim corners (`{_short(icmr['pins_sha256'])}`, {icmr['status']}"
+            if icmr["status"] == "verified":
+                cell += f": batch job `{icmr['job']}`, regression reference `{icmr['regression_reference']}`"
+            return cell + ")"
         swing = src.get("swing_raw")
         if swing:
             return (
@@ -397,6 +403,9 @@ def render_markdown(report: dict) -> str:
     klt_rule = content.get("klt_audit_rule")
     if klt_rule and any(src.get("klt_raw") for src in content["sources"].values()):
         w(f"\n{klt_rule}\n\n")
+    icmr_rule = content.get("icmr_klt_audit_rule")
+    if icmr_rule and any(src.get("icmr_klt") for src in content["sources"].values()):
+        w(f"\n{icmr_rule}\n\n")
     offset_klt_rule = content.get("offset_klt_audit_rule")
     if offset_klt_rule and any(src.get("offset_klt_raw") for src in content["sources"].values()):
         w(f"\n{offset_klt_rule}\n\n")

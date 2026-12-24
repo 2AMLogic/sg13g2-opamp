@@ -58,6 +58,11 @@ def _bench_module(name: str, path: str):
 
 swing_two_pass = _bench_module("swing_two_pass", "sim/output-swing/klt/two_pass.py")
 cmrr_direct = _bench_module("cmrr_direct", "sim/cmrr-psrr/klt/compare_cmrr_direct.py")
+# Shared input-cmr batch-record derivation (issue #237): the SAME module the
+# bench's klt/run.sh writer applies and this package's icmr_klt_audit re-applies,
+# with the bench's replica-geometry rule both of its runners gate on.
+icmr_record = _bench_module("icmr_record", "sim/input-cmr/klt/record.py")
+icmr_replica_geometry = _bench_module("icmr_replica_geometry", "sim/input-cmr/replica_geometry.py")
 # Shared input-offset klt derivation (issue #504): the SAME module the bench's
 # run.sh writer, its compare.py and this package's offset_klt_audit all apply.
 sys.path.insert(0, str(DEFAULT_REPO_ROOT / "sim" / "input-offset" / "klt"))

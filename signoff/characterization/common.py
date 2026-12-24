@@ -160,6 +160,18 @@ SLEW_KLT_LIMITS = {
 # The input-offset bench's own `klt sim` family (issue #504): the null-sweep
 # and closed-loop envelopes, both requests and both circuit bodies.
 OFFSET_KLT_RAW_KINDS = ("null", "cl", "null_request", "cl_request", "null_body", "cl_body")
+# The input-cmr bench's batch `klt sim` evidence (issue #237, sim/input-cmr/klt/).
+ICMR_KLT_KINDS = ("envelope", "request", "bench_body")
+# The integrity limits the two bound-location flags are read against, pinned
+# LITERALLY from the request generator (sim/input-cmr/klt/make_requests.py): the
+# audit refuses a request that relaxed or dropped one.
+ICMR_KLT_LIMITS = {
+    "vibias_spread_v": {"max": 0.001}, "probe_bias_err_v": {"max": 0.001},
+    "m5_gmax_sv": {"min": 0}, "vdsat5_v": {"min": 0}, "vdsat5_frac": {"min": 0, "max": 0.5},
+    "lo_j": {"min": 0}, "lo_crossings": {"min": 0.99, "max": 1.01},
+    "hi_j": {"max": 5279}, "hi_crossings": {"min": 0.99, "max": 1.01},
+    "icmr_span_v": {"min": 0.05},
+}
 HISTORICAL_KEYS = ("netlist_normalized_sha256", "superseded_by")
 ROW_HISTORICAL_KEYS = HISTORICAL_KEYS + ("release_condition",)
 SHA256_PREFIX_RE = re.compile(r"^sha256:[0-9a-f]{64}$")

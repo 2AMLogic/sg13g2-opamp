@@ -274,6 +274,38 @@ SLEW_KLT_AUDIT_RULE = (
     "disagrees with the old harness record still gets its record."
 )
 
+ICMR_KLT_AUDIT_RULE = (
+    "Input-common-mode-range batch-envelope audit (issue #237): the `input-cmr` "
+    "record may select the batch `klt sim` grid (`icmr_klt`: the sha256-pinned "
+    "envelope, the request it ran and the bench body) instead of the local "
+    "harness CSV. The definition does not change with the evidence: DR-0006's "
+    "input-stage range, lower bound the `v(tail) = Vdsat(M5)` crossing and "
+    "upper bound the pair-saturation crossing at each sample's own body bias, "
+    "the ICMR row still Measured (not yet ratified). The envelope must decide "
+    "all 45 grid corners exactly once, pass the bench's own integrity gate "
+    "(the request has no ratified limit, so a failed measurement is an error, "
+    "not a failing row), come from a batch job, name one ngspice "
+    "version admitted by the sim/pdk.json floor, and have simulated the "
+    "selected DUT snapshot and the pinned bench body at the pinned model deck; "
+    "the request must carry the documented sweep (`dc Vcsw 0 1.32 250u`), "
+    "every published measurement and its integrity limits unrelaxed, and the "
+    "bench body must declare the load its record states. Because both bounds "
+    "are read off replica cards, each replica is held to the DUT card it "
+    "stands in for on model, w, l, ng and m (the bench's own gate), so a "
+    "redrawn DUT cannot be measured against another device's edge. Per point "
+    "every bound and state cell must be the envelope's own measurement at the "
+    "bench writer's printf %.9g serialization, and the three validity flags "
+    "(`op_pass`, `lo_located`, `hi_converged`) the writer's derivation from "
+    "the reported quantities and the request's limits. The pin also names the "
+    "bench's regression reference, PR #680's same-DUT comparison of this `klt "
+    "sim` form against the local harness that defined the bounds; it must "
+    "still read `agree` over the 45 points. The summary record itself: "
+    "sim/input-cmr/klt/record.py derives records/<id>.csv and .md from the "
+    "run's envelope and publishes them with the DUT snapshot and a selection "
+    "entry. The run's own comparison with the harness record is not a control "
+    "for a different DUT and is reported, never hidden."
+)
+
 SWING_AUDIT_RULE = (
     "Output-swing raw-evidence audit (issues #230 and #503): a record that selects raw "
     "DC evidence (`swing_raw`, one sha256-pinned coarse and one fine "
@@ -628,6 +660,7 @@ def build_content(repo: Path, selection_path: Path) -> dict:
         "slew_audit_rule": SLEW_AUDIT_RULE,
         **({"cmrr_psrr_klt_audit_rule": CMRR_PSRR_KLT_AUDIT_RULE} if any("cmrr_psrr_klt" in r for r in selection["records"].values()) else {}),
         **({"slew_klt_audit_rule": SLEW_KLT_AUDIT_RULE} if any("slew_klt" in r for r in selection["records"].values()) else {}),
+        **({"icmr_klt_audit_rule": ICMR_KLT_AUDIT_RULE} if any("icmr_klt" in r for r in selection["records"].values()) else {}),
         **({"historical_rule": HISTORICAL_RULE} if declared else {}),
         "swing_audit_rule": SWING_AUDIT_RULE,
         "klt_audit_rule": KLT_AUDIT_RULE,

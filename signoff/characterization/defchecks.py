@@ -16,8 +16,8 @@ from __future__ import annotations
 import math
 from decimal import Decimal
 
-from common import NOISE_OP_CELLS, SLEW_KLT_LIMITS, parse_decimal
-from paths import cmrr_direct, mc_samples, noise_post, offset_post, op_sanity, slew_post, swing_post
+from common import ICMR_KLT_LIMITS, NOISE_OP_CELLS, SLEW_KLT_LIMITS, parse_decimal
+from paths import cmrr_direct, icmr_record, mc_samples, noise_post, offset_post, op_sanity, slew_post, swing_post
 
 # --------------------------------------------------------------------------
 # definition checks: per-point identities a record's derived column must obey
@@ -636,6 +636,46 @@ def _check_offset_klt(point: dict, pop: dict | None) -> str | None:
     return "; ".join(problems) or None
 
 
+def _check_icmr_klt(point: dict, pop: dict | None) -> str | None:
+    """The input-cmr summary must follow from the pinned batch `klt sim`
+    envelope (ICMR_KLT_AUDIT_RULE): every bound and state cell is the
+    envelope's own measurement at the bench writer's printf %.9g
+    serialization, and the validity flags are the writer's derivations from
+    the reported quantities and the request's limits. DR-0006's definition is
+    unchanged: nothing is recomputed from a curve, because the envelope
+    carries none -- the bounds are the request's own `expr` measurements."""
+    if pop is None:
+        return "cannot evaluate (no batch input-cmr envelope population available)"
+    pid = (point.get("point_id") or "").strip()
+    raw = pop["points"].get(pid)
+    if raw is None:
+        return "cannot evaluate (no pinned batch input-cmr values for this point)"
+    v, where = raw["values"], f"({pop['envelope']})"
+    problems = []
+    for field in icmr_record.MEASUREMENTS:
+        cell = (point.get(field) or "").strip()
+        want = icmr_record._serialize(v[field])
+        if cell != want:
+            problems.append(f"{field} {cell!r} is not the pinned envelope's {want} {where}")
+    for field, want in (("vdd_v", f"{raw['vdd']:.2f}"), ("vcm_v", icmr_record._serialize(raw["vcm"]))):
+        cell = (point.get(field) or "").strip()
+        if cell != want:
+            problems.append(f"{field} {cell!r} is not the pinned envelope corner's {want} {where}")
+    try:
+        derived = icmr_record.klt_point(v, raw["vdd"], raw["vcm"], ICMR_KLT_LIMITS)
+    except icmr_record.KltRecordError as exc:
+        return f"{exc} {where}"
+    for flag in icmr_record.FLAGS:
+        want = derived[flag]
+        cell = (point.get(flag) or "").strip()
+        if cell != ("1" if want else "0"):
+            problems.append(f"{flag} {cell!r} but the pinned envelope's reported quantities and the request's limits give {int(want)} {where}")
+    cell = (point.get("contains_vcm") or "").strip()
+    if cell != str(derived["contains_vcm"]):
+        problems.append(f"contains_vcm {cell!r} but the pinned envelope's bounds and Vcm = VDD/2 give {derived['contains_vcm']} {where}")
+    return "; ".join(problems) or None
+
+
 DEFINITION_CHECKS = {
     "cmrr_linear_3sigma": (_check_cmrr_linear, False),
     "cmrr_mc_statistics": (_check_cmrr_mc_statistics, "samples"),
@@ -649,4 +689,5 @@ DEFINITION_CHECKS = {
     "offset_mc_statistics": (_check_offset_mc_statistics, "draws"),
     "open_loop_klt_audit": (_check_open_loop_klt, "klt"),
     "offset_klt_audit": (_check_offset_klt, "offset_klt"),
+    "icmr_klt_audit": (_check_icmr_klt, "icmr_klt"),
 }

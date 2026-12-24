@@ -30,6 +30,7 @@ from common import (
     NOISE_PIN_KINDS,
     OFFSET_KLT_RAW_KINDS,
     ROW_CLASSES,
+    ICMR_KLT_KINDS,
     ROW_HISTORICAL_KEYS,
     SELECTION_SCHEMA,
     SLEW_KLT_KINDS,
@@ -166,6 +167,11 @@ def load_selection(path: Path) -> dict:
                     f"selection: record {key}: definition check {name!r} verifies the raw "
                     "input-offset `klt sim` envelopes; name hash-pinned `offset_klt_raw` "
                     "beside the summary"
+                )
+            if need == "icmr_klt" and rec.get("icmr_klt") is None:
+                raise SelectionError(
+                    f"selection: record {key}: definition check {name!r} verifies the batch "
+                    "input-cmr `klt sim` envelope; name hash-pinned `icmr_klt` beside the summary"
                 )
             if need == "swing" and rec.get("swing_raw") is None and rec.get("swing_two_pass") is None:
                 raise SelectionError(
@@ -386,6 +392,19 @@ def _validate_offset_klt_raw_selection(key: str, kr, _rec: dict, records: dict) 
     _validate_flat_klt_selection(key, "offset_klt_raw", kr, records, OFFSET_KLT_RAW_KINDS, ref_field="av0_join")
 
 
+def _validate_icmr_klt_selection(key: str, ik, _rec: dict, _records: dict) -> None:
+    """Shape of a record's `icmr_klt` pin (issue #237): the batch envelope, the
+    request it ran and the bench body, each with its sha256, plus the pinned
+    same-DUT comparison (PR #680) that is the bench's regression reference."""
+    where = f"selection: record {key}: `icmr_klt`"
+    if not isinstance(ik, dict) or sorted(ik) != ["files", "regression_reference"]:
+        raise SelectionError(f"{where} must be an object with exactly `files` and `regression_reference`")
+    _validate_flat_klt_selection(key, "icmr_klt", {"files": ik["files"]}, _records, ICMR_KLT_KINDS)
+    ref = ik["regression_reference"]
+    if not (isinstance(ref, dict) and isinstance(ref.get("path"), str) and isinstance(ref.get("sha256"), str)):
+        raise SelectionError(f"{where}.regression_reference needs string `path` and `sha256` (a raw artifact is never named without its pin)")
+
+
 class PopulationPin(NamedTuple):
     """One raw-population pin kind: the shape validator `load_selection` runs
     on a record that names it, and the definition check that must audit it."""
@@ -411,4 +430,5 @@ POPULATION_PINS = {
     "klt_raw": PopulationPin(_validate_klt_raw_selection, "open_loop_klt_audit"),
     "offset_klt_raw": PopulationPin(_validate_offset_klt_raw_selection, "offset_klt_audit"),
     "cmrr_psrr_klt": PopulationPin(_validate_cmrr_psrr_klt_selection, "cmrr_psrr_klt_audit"),
+    "icmr_klt": PopulationPin(_validate_icmr_klt_selection, "icmr_klt_audit"),
 }

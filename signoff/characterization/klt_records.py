@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import math
 import re
+import tempfile
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Literal
@@ -12,6 +13,8 @@ from typing import Literal
 from common import (
     CMRR_PSRR_KLT_DECKS,
     CMRR_PSRR_KLT_KINDS,
+    ICMR_KLT_KINDS,
+    ICMR_KLT_LIMITS,
     KLT_RAW_KINDS,
     NGSPICE_RE,
     NOISE_KLT_BAND,
@@ -31,7 +34,7 @@ from common import (
     sha256_bytes,
     sha256_file,
 )
-from paths import cmrr_direct, klt_envelope, noise_post
+from paths import cmrr_direct, icmr_record, icmr_replica_geometry, klt_envelope, noise_post
 from rows import parse_capacitance, source_cl_statements
 
 KLT_AC_MEASUREMENTS = {
@@ -227,7 +230,7 @@ def _check_klt_envelope_provenance(
     body_pin: dict,
     problems: list,
     *,
-    family: Literal["open-loop", "slew", "offset", "noise"],
+    family: Literal["open-loop", "slew", "offset", "noise", "icmr"],
 ) -> None:
     """Verify simulator banners, PDK, model deck, DUT closure, and bench-body
     provenance on one batch `klt sim` envelope."""
@@ -270,7 +273,7 @@ def _check_klt_envelope_provenance(
         # Both offset benches include opamp_core.spice even when the selected copy is renamed.
         name = "opamp_core.spice" if family == "offset" else Path(snapshot_rel).name
         dut = [(path, digest) for path, digest in closure if Path(path).name == name]
-    if not dut or (family in ("offset", "noise") and len(dut) != 1) or any(digest != snap_hash for _, digest in dut):
+    if not dut or (family in ("offset", "noise", "icmr") and len(dut) != 1) or any(digest != snap_hash for _, digest in dut):
         problems.append(
             f"{label}: simulated DUT (closure entries {dut}) "
             f"is not the selected netlist snapshot {snapshot_rel} ({snap_hash})"
@@ -1073,6 +1076,146 @@ def _load_noise_op_join(repo: Path, key: str, join_key: str, expected: list, sna
 # The measurement definitions the audit relies on: name -> (spice | expr,
 # limits). The ratified bound (vos_null_v +/- 21.9 mV [DR-2]) lives in the
 # REQUEST, so a pinned request that grades anything else is refused.
+# The bench-body elements the input-cmr audit relies on: the DUT's supplies
+# and bias, and the differential input pinned at zero (DR-0006's definition).
+ICMR_BENCH_ELEMENTS = {
+    "Vdd": r"Vdd\s+vdd\s+0\s+dc\s+1\.2",
+    "Vss": r"Vss\s+vss\s+0\s+dc\s+0",
+    "Iibias": r"Iibias\s+vdd\s+ibias\s+dc\s+10u",
+    "Vin": r"Vin\s+inn\s+inp\s+dc\s+0",
+}
+
+
+def _load_icmr_klt_population(repo: Path, key: str, ik: dict, expected: list, snapshot_rel: str,
+                              md_text: str, errors: list) -> dict | None:
+    """Pin-check and strictly cross-check the batch input-cmr `klt sim` envelope
+    (issue #237) and return the per-point raw values (ICMR_KLT_AUDIT_RULE).
+    This request carries no ratified limit, only integrity bounds, so the
+    envelope goes through the bench's own gate (compare.index_envelope) and a
+    failed measurement invalidates the evidence. klt's `info` diagnostics are
+    narration; an errored/inconclusive/missing/duplicate/outside corner, a
+    `warning` diagnostic, a missing or non-finite measurement, a stale DUT or
+    bench hash, a replica card that is not the DUT's own drawn device, a request
+    that dropped a measurement or relaxed an integrity limit, or a regression
+    reference that does not show the bench reproducing its harness is an error
+    naming the artifact, corner and field."""
+    expected_ids = [pid for pid, _ in expected]
+    docs = _load_pinned_klt_artifacts(
+        repo, key, ik["files"], ICMR_KLT_KINDS, ("bench_body",), "batch input-cmr artifact", errors
+    )
+    if docs is None:
+        return None
+    env, req = docs["envelope"], docs["request"]
+    label = f"envelope {ik['files']['envelope']['path']}"
+    problems: list[str] = []
+    corners = _check_klt_envelope_shell(env, label, expected_ids, problems, info_ok=True)
+    if not isinstance(req, dict):
+        problems.append("input-cmr request: not an object")
+    if corners is None or not isinstance(req, dict):
+        errors.extend(f"record {key}: icmr klt evidence: {p}" for p in problems)
+        return None
+    e = env.get("environment") or {}
+    remote = e.get("remote") or {}
+    version = str(e.get("engine_version") or "")
+    if e.get("engine") != "ngspice" or not re.fullmatch(r"\d+", version):
+        problems.append(f"{label}: engine {e.get('engine')!r} {e.get('engine_version')!r} is not an identified ngspice")
+    stated = sorted(set(NGSPICE_RE.findall(md_text)))
+    if stated and stated != [version]:
+        problems.append(f"{label}: ran ngspice-{version} but the selected record's prose names {', '.join('ngspice-' + s for s in stated)}")
+    snap = repo / snapshot_rel
+    snap_hash = sha256_file(snap) if snap.is_file() else None
+    body_pin = ik["files"]["bench_body"]
+    _check_klt_envelope_provenance(
+        env, label, version, snapshot_rel, snap_hash, body_pin, problems,
+        family="icmr",
+    )
+    if Path(str(req.get("netlist"))).name != Path(body_pin["path"]).name:
+        problems.append(f"input-cmr request: netlist {req.get('netlist')!r} is not the pinned bench body")
+    analysis = req.get("analysis") or {}
+    if analysis.get("kind") != "dc" or analysis.get("args") != "Vcsw 0 1.32 250u":
+        problems.append("input-cmr request: analysis is not `dc Vcsw 0 1.32 250u`")
+    defs = {m.get("name"): m for m in req.get("measurements") or []}
+    for name in sorted({*icmr_record.MEASUREMENTS, *ICMR_KLT_LIMITS}):
+        if name not in defs:
+            problems.append(f"input-cmr request: measurement {name} is not declared")
+    for name, limits in ICMR_KLT_LIMITS.items():
+        if name in defs and defs[name].get("limits") != limits:
+            problems.append(f"input-cmr request: measurement {name} limits are {defs[name].get('limits')!r}, not {limits!r} (an integrity bound is never relaxed)")
+    cload = _check_klt_bench_cload(docs["bench_body"], "bench body", md_text, problems)
+    body = "\n".join(line for line in docs["bench_body"].splitlines() if not line.lstrip().startswith("*"))
+    for name, pattern in ICMR_BENCH_ELEMENTS.items():
+        if len(re.findall(r"^" + pattern + r"\s*$", body, re.MULTILINE | re.IGNORECASE)) != 1:
+            problems.append(f"bench body: element {name} is not present exactly once as `{pattern}`")
+    # Both bounds are read off replica cards (DR-0006): each must still be the
+    # DUT's own drawn device, the rule both of the bench's runners gate on.
+    if snap.is_file():
+        with tempfile.TemporaryDirectory(prefix="icmr-replicas-") as tmp:
+            dut, deck = Path(tmp) / "opamp_core.spice", Path(tmp) / "tb_cmr.body.spice"
+            dut.write_bytes(snap.read_bytes())
+            deck.write_text(docs["bench_body"], encoding="utf-8")
+            try:
+                drift = icmr_replica_geometry.check(str(dut), str(deck), servo=True)
+            except icmr_replica_geometry.GeometryError as exc:
+                drift = [str(exc)]
+        problems.extend(f"bench body: replica {d}" for d in drift)
+    # The regression reference: PR #680's same-DUT comparison of this `klt sim`
+    # form against the local harness that defined the bounds.
+    ref = ik["regression_reference"]
+    ref_path = repo / ref["path"]
+    reference: dict = {}
+    if not ref_path.is_file():
+        errors.append(f"record {key}: missing regression reference {ref['path']}")
+    else:
+        data = ref_path.read_bytes()
+        if sha256_bytes(data) != ref["sha256"]:
+            errors.append(
+                f"record {key}: {ref['path']} does not match its selection pin "
+                f"(pinned {ref['sha256']}, actual {sha256_bytes(data)}) -- re-select deliberately, never re-read silently"
+            )
+        else:
+            try:
+                reference = json.loads(data.decode("utf-8"))
+            except (UnicodeDecodeError, ValueError) as exc:
+                problems.append(f"regression reference {ref['path']}: cannot be read ({exc})")
+    if reference:
+        if reference.get("status") != "agree" or reference.get("points_compared") != len(expected_ids) or sorted(reference.get("point_set") or []) != sorted(expected_ids):
+            problems.append(
+                f"regression reference {ref['path']}: status {reference.get('status')!r} over {reference.get('points_compared')!r} points "
+                "is not the bench's 45-point same-DUT agreement with its harness"
+            )
+    # The writer's integrity gate, so bench and audit admit the same points.
+    try:
+        icmr_record.compare.index_envelope(env, label)
+    except icmr_record.compare.E.InputError as exc:
+        problems.append(str(exc))
+    points: dict = {}
+    for pid in expected_ids:
+        corner = corners.get(pid)
+        if corner is None or corner.get("status") not in ("pass", "fail") or klt_envelope.blocking_diagnostics(corner):
+            continue
+        got = _klt_values(corner, icmr_record.MEASUREMENTS)
+        bad = [n for n in icmr_record.MEASUREMENTS
+               if not isinstance(got.get(n), (int, float)) or isinstance(got.get(n), bool) or not math.isfinite(got[n])]
+        if bad:
+            problems.append(f"point {pid}: missing or non-finite measurement(s) {bad} (no located bound, so no measurement exists)")
+            continue
+        sup = corner.get("supply_v") or {}
+        vdd, vcm = sup.get("vdd"), sup.get("vcm")
+        if not all(isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) for x in (vdd, vcm)) or vdd <= 0 or vcm != vdd / 2:
+            problems.append(f"point {pid}: supplies {sup!r} do not put Vcm at VDD/2")
+            continue
+        points[pid] = {"values": {n: float(got[n]) for n in icmr_record.MEASUREMENTS}, "vdd": float(vdd), "vcm": float(vcm)}
+    if problems:
+        errors.extend(f"record {key}: icmr klt evidence: {p}" for p in problems)
+        return None
+    assert cload is not None
+    return {
+        "points": points, "version": version, "job": remote["job_id"],
+        "envelope": ik["files"]["envelope"]["path"], "cload_f": float(cload),
+        "reference": ref["path"],
+    }
+
+
 OFFSET_NULL_MEASUREMENTS = {
     "vos_null_v": (".meas dc vos_null_v when v(orel)=0 rise=1", {"min": -0.0219, "max": 0.0219}),
     "vos_crossings_n": ("mean((v(orel)[1,7500]*v(orel)[0,7499]) lt 0)*7500", {"min": 0.5, "max": 1.5}),
