@@ -3,7 +3,7 @@
   "description": "Loom-managed workspace with AI development orchestration",
   "private": true,
   "scripts": {
-    "check:ci": "pnpm test && python3 signoff/check_signoff.py && python3 signoff/check_inventories.py && python3 signoff/sync_integrator.py --check && python3 -I signoff/check_integrator_contract.py",
+    "check:ci": "pnpm test && python3 signoff/check_signoff.py && python3 scripts/check_call_signatures.py && python3 signoff/check_inventories.py && python3 signoff/sync_integrator.py --check && python3 -I signoff/check_integrator_contract.py",
     "check:all": "pnpm check:ci",
     "test": "bash sim/tools/run-offline-tests.sh sim signoff scripts && python3 -I scripts/check_artifact_manifests.py"
   }

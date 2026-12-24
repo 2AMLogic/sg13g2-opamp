@@ -96,6 +96,11 @@
       "theme": "midnight"
     }
   ],
+  "merge": {
+    "treeChecks": [
+      "python3 scripts/check_call_signatures.py"
+    ]
+  },
   "champion": {
     "standingAuthorizations": [
       {
