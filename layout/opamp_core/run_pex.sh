@@ -17,6 +17,10 @@
 #   pex_report.json     the klt pex envelope, verdict intact whatever it is
 #   opamp_core_pex.spice  the extracted, parasitic-annotated netlist
 #
+# and, append-only, the four `klt sim` envelopes behind the report (each with
+# its batch job id in environment.remote) to
+# sim/post-layout/records/<UTC>-<sha>/{schematic,extracted}/{ac,op}.sim.json.
+#
 # Verdict intact: this script never tunes anything to flip a result. Whether
 # each extracted row still meets the ratified bound is a separate question,
 # answered by `python3 sim/post-layout/check_bounds.py layout/opamp_core/pex_report.json`.
@@ -44,7 +48,7 @@ DRY_RUN=0
 for arg in "$@"; do
   case "${arg}" in
     --dry-run) DRY_RUN=1 ;;
-    -h|--help) sed -n "2,35p" "${BASH_SOURCE[0]}"; exit 0 ;;
+    -h|--help) sed -n "2,39p" "${BASH_SOURCE[0]}"; exit 0 ;;
     *) echo "unknown option: ${arg}" >&2; exit 1 ;;
   esac
 done
@@ -84,6 +88,18 @@ if [ "${rc}" -eq 1 ] || [ ! -s "${REPORT}.tmp" ]; then
 fi
 mv "${REPORT}.tmp" "${REPORT}"
 rm -f "${HERE}/.pex_stderr.tmp"
+
+# Keep the simulation evidence: the pex report itself carries no job id.
+RECORD="sim/post-layout/records/$(date -u +%Y%m%d-%H%M%S)-$(git rev-parse --short=8 HEAD)"
+mkdir -p sim/post-layout/records
+mkdir "${RECORD}"   # append-only: fails on an existing record
+for side in schematic extracted; do
+  mkdir "${RECORD}/${side}"
+  for kind in ac op; do
+    cp "${OUTDIR}/measure/${side}/${kind}.envelope.json" "${RECORD}/${side}/${kind}.sim.json"
+  done
+done
+echo "wrote ${RECORD}/"
 
 status="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["status"], len(d["delta"]))' "${REPORT}")"
 echo "wrote ${REPORT} and ${NETLIST}  status/delta_rows=${status}"

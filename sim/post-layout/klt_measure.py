@@ -161,8 +161,12 @@ def _corners(path, what):
             diag = "; ".join(d.get("message", "") for d in c.get("diagnostics", []))[:300]
             sys.exit(f"klt_measure: {what} corner {c.get('corner_id')} status={c.get('status')}: {diag}")
         key = (c["process"], round(c["supply_v"]["vdd"], 4), float(c["temperature_c"]))
+        if key in out:
+            sys.exit(f"klt_measure: {what} corner {c.get('corner_id')} reported twice")
         vals = {}
         for m in c["measurements"]:
+            if m["name"] in vals:
+                sys.exit(f"klt_measure: {what} corner {c['corner_id']}: {m['name']} reported twice")
             v = m.get("value")
             if v is None or not math.isfinite(v):
                 sys.exit(f"klt_measure: {what} corner {c['corner_id']}: {m['name']} has no finite value ({m.get('status')})")

@@ -83,6 +83,15 @@ class KltMeasure(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d, self.assertRaises(SystemExit):
             convert([(a, o)], d)
 
+    def test_duplicate_measurement_or_corner_is_loud(self):
+        a, o = corner("mos_tt", 1.2, 27)
+        a["measurements"].append({"name": "av0_db", "value": -100.0})
+        with tempfile.TemporaryDirectory() as d, self.assertRaises(SystemExit):
+            convert([(a, o)], d)
+        pair = corner("mos_tt", 1.2, 27)
+        with tempfile.TemporaryDirectory() as d, self.assertRaises(SystemExit):
+            convert([pair, pair], d)
+
     def test_count_mismatch_is_loud(self):
         with tempfile.TemporaryDirectory() as d:
             ac, op = os.path.join(d, "a.json"), os.path.join(d, "o.json")
