@@ -31,10 +31,6 @@ by name).
   `control`: diagnostic controls; `bracket`: DR-0013's extracted-leg slew
   brackets -- body-on-hub and schematic, grid plus nine sections each) and
   grades a directory of envelopes.
-- `rz_solver.py` -- builds the `klt sim` legs of the issue #451 solver
-  investigation (star surgery, body-resistance ladder, solver-option ladder,
-  the model-alone probe, and three 45-corner grids) from the #430 candidate;
-  `grade` is `rz_candidate.py`'s.
 - `cc-sizing-430/`, `rz-nulling-430/`, `rz-layout-430/` -- the append-only
   issue #430 records: the capacitor-sizing trial, the ideal-resistor
   screening, and the drawn resistor's extraction and corner grids.
@@ -109,7 +105,7 @@ mismatch reads exactly like tampering.
   and the DUT bytes alone -- equal from any checkout and any artifacts
   directory, different when either changes. Record it next to
   `netlist_sha256` with a new leg. A leg that rewrites the deck after the
-  build (`rz_candidate.py`'s `gear` legs, `rz_solver.py`'s `options` legs)
+  build (`rz_candidate.py`'s `gear` legs)
   has to hash the final deck instead;
   from the repository root, with the DUT passed exactly as the deck's include
   line carries it (absolute):
