@@ -9,6 +9,11 @@
 
 ## Entries
 
+### 2026-12-25
+
+- **PR #748**: feat: schematic carries the drawn fingering; pre-layout benches re-run on the drawn netlist (DR 0008)
+- **Issue #237** (closed): design: reconcile schematic device representation with drawn fingering before citing post-layout (T1 item 7)
+
 ### 2026-12-24
 
 - **PR #743**: feat: gate merges on a call-signature check of the merge tree
@@ -431,8 +436,4 @@
 - **PR #308**: sim: PSRR as one klt sim measurement via two DUT copies, cited in item 5
 - **Issue #307** (closed): T1 item 5 (corner verification): make the ratified PSRR row a citable klt sim envelope instead of a declared gap
 - **Issue #235** (closed): Bump klayout-tools pin 0.7.0 → 0.8.0
-
-### 2026-10-25
-
-- **PR #301**: docs: request EE and market key review of DR-0011
 
