@@ -17,6 +17,9 @@ sim/build/
 # staging dir for sim/tools/store_evidence.py (raw run outputs on their way to the
 # artifact store; bytes never go in git, only manifests/ does)
 sim/.evidence-scratch/
+# klt's own per-invocation scratch state (e.g. .klt/sim/batch-receipt.json); a
+# receipt that is evidence is copied into its record bundle instead
+.klt/
 # per-record advisory flock files (issue #204); ownership state, not evidence
 sim/*/.record-locks/
 design/build/

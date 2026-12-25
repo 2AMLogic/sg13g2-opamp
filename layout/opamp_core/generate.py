@@ -331,7 +331,8 @@ def drawn_form(inst: str) -> tuple[float, int, int]:
     :data:`UNITS_PER_DEVICE` parallel single-finger units of the pair's
     width split between them, ``w=<unit> ng=1 m=<units>``; a folded device
     is ``fingers`` fingers whose widths sum to the total, ``w=<total>
-    ng=<fingers> m=1``. ``w * ng * m`` is always the device's total width.
+    ng=<fingers> m=1``. ``w * m`` is always the device's total width; ``ng``
+    subdivides ``w`` into fingers ``w / ng`` wide and never multiplies it.
     """
     for pair in PAIRS:
         if inst in (pair.inst_a, pair.inst_b):
@@ -417,9 +418,9 @@ def verify_against_netlist(path: Path = NETLIST_PATH) -> list[str]:
                 f"{name}: netlist nodes {tuple(found['nodes'])} != the "
                 f"drain/gate/source/bulk nets this layout wires, {nodes}"
             )
-        w_unit, ng, m = drawn_form(name)
-        as_drawn = f"w={w_unit:g} um ng={ng} m={m}"
-        for key, want in (("w", w_unit), ("l", l_um)):
+        w, ng, m = drawn_form(name)
+        as_drawn = f"w={w:g} um ng={ng} m={m}"
+        for key, want in (("w", w), ("l", l_um)):
             raw = found["params"].get(key, "nan")
             try:
                 have = _microns(raw)

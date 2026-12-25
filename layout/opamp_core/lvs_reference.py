@@ -9,14 +9,6 @@ m=1`` -- where it used to carry nine lumped ``ng=1 m=1`` devices. What the
 schematic still does not name are the structures the layout adds around
 those cards: ``layout/opamp_core/
 generate.py`` draws each matched pair as a ``B A A B`` interdigitated array
-``design/netlist/opamp_core.spice`` is a *simulation-form* netlist: nine
-instances (``XM1``..``XM7``, ``XMbias``, ``XCc``). Since DR 0008 (issue
-#237) each MOS card is written as the layout draws it -- the matched pairs
-as ``w=<unit> ng=1 m=2``, the two wide devices as ``w=<total> ng=<fingers>
-m=1`` -- where it used to carry nine lumped ``ng=1 m=1`` devices. What the
-schematic still does not name are the structures the layout adds around
-those cards: ``layout/opamp_core/
-generate.py`` draws each matched pair as a ``B A A B`` interdigitated array
 of the pair's unit devices plus two dummy columns, and each wide device
 as a folded multi-finger MOS -- so extraction sees **32** devices (the dummy
 columns are dropped, see below) where the schematic names **9**. ``klt lvs`` offers exactly one built-in for that gap,
