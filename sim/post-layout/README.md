@@ -82,9 +82,11 @@ a scratch directory that was not kept, so nothing committed proves where the
 simulations ran beyond that declaration. A future run should keep the `klt
 sim` envelopes, or their `environment.remote` job ids, with the report.
 
-`run_pex.sh` now copies the four envelopes (with `environment.remote`) to
+`run_pex.sh` now copies the envelopes (up to four, with `environment.remote`) to
 `sim/post-layout/records/<UTC>-<sha>/`, and restores the previous extracted
-netlist if the run fails. No run on the drawn netlist has completed yet: three
+netlist if the run fails. A leg `klt pex` skipped has no envelope and is named on
+stderr. `<sha>` is `HEAD` at run time, the commit the run started from; the
+tree may hold uncommitted changes. No run on the drawn netlist has completed yet: three
 attempts on 2026-12-25 ended before the first leg simulated, refused by the
 fleet (`batch_no_capacity` twice, then `batch_concurrency_cap`; capacity waits
 of 600, 2400 and 4500 s).
