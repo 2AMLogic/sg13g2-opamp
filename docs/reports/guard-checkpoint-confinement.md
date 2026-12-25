@@ -60,8 +60,9 @@ hook only parses it.
 
 ## Results
 
-Measured 2026-12-06T22:19:49Z by `scripts/repro-guard-checkpoint.sh` (about six
-seconds, no network, nothing written to the checkout).
+Measured 2026-12-06T22:19:49Z by the reproduction script, since retired (see
+[Reproduce](#reproduce)); about six seconds, no network, nothing written to the
+checkout.
 
 - guard sha256: `.loom/hooks/guard-destructive.sh` =
   `f38065d74f4247e0397dd88cc6f081e6748ca9aa394e814164f13d1024b8c2f0`,
@@ -212,19 +213,24 @@ which does not mention `touch`.
 
 ## Reproduce
 
+The reproduction script, `scripts/repro-guard-checkpoint.sh`, and its offline
+tests, `scripts/tests/test_repro_guard_checkpoint.py`, were retired by operator
+ruling on 2026-12-24 (issue #723). Both can be read at commit `e340c398`:
+
 ```
-bash scripts/repro-guard-checkpoint.sh            # the table above
-bash scripts/repro-guard-checkpoint.sh --json     # the same rows as one JSON document
-bash scripts/repro-guard-checkpoint.sh --strict   # exit 1 when any row differs from its expected decision
+git show e340c398:scripts/repro-guard-checkpoint.sh
+git show e340c398:scripts/tests/test_repro_guard_checkpoint.py
 ```
 
-`--strict` exits 1 as of the measurement above, for rows 2, 5 and 6. The script
-exits 2, whatever the rows say, when its controls fail (row 3 not denied with the
-confinement tag, or row 7a not scanned and allowed), because then the fixture or
-hook environment is broken and an allow means nothing.
+The guard files at that commit have the sha256 values recorded above, so running
+the script from a checkout of `e340c398` measures the same guard as the table.
+The script copies the hooks of the checkout it runs in; measuring a newer guard
+means restoring it into a newer checkout, where it may need adapting.
 
-Offline tests, picked up by CI with the other `scripts/` tests:
-`scripts/tests/test_repro_guard_checkpoint.py`. They assert the shape of the
-measurement (every row has a verdict, the temp tree is removed, the checkout is
-untouched, a stub guard that fails the controls gets exit 2), not the guard's
-decisions, so a Loom resync cannot turn them red.
+Run as `bash scripts/repro-guard-checkpoint.sh`, it prints the table above;
+`--json` prints the same rows as one JSON document, and `--strict` exits 1 when
+any row differs from its expected decision. `--strict` exited 1 as of the
+measurement above, for rows 2, 5 and 6. The script exits 2, whatever the rows
+say, when its controls fail (row 3 not denied with the confinement tag, or row
+7a not scanned and allowed), because then the fixture or hook environment is
+broken and an allow means nothing.
