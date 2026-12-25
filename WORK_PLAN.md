@@ -3,7 +3,7 @@
 This work plan reflects GitHub labels at the time shown below. The [roadmap](ROADMAP.md) describes the project's direction.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-25T04:00:54Z (snapshot; compare against live labels)_
+_Generated: 2026-12-25T16:01:31Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -14,7 +14,6 @@ Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human 
 
 `loom:very-important` (one counts per workspace); every stage takes these first.
 
-- **#300**: Open the ratification PRs for DR-0011 (#101) and then DR-0010 (#108), with both key reviews *(held)*
 - **#332**: DR-0011: re-derive CMRR bound, re-check gain/swing vs market comps, restate swing headroom (PR #303 operator ruling)
 
 ## Important
@@ -33,9 +32,7 @@ Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human 
 
 Human-approved issues (`loom:issue`) ready for implementation — excluding held (`loom:blocked`/`loom:operator`/`loom:frozen`), `loom:building`, and issues with an open linked PR (native admission `OPEN_PR`; listed under Issues with Open PRs).
 
-- **#723**: Retire the delivered #222 guard repro script and its CI tests, keeping the report
 - **#727**: Retire the superseded two-envelope PSRR runner (sim/cmrr-psrr/klt/run.sh), keeping its records and comparator
-- **#742**: Retire the closed #451 solver-investigation generator (sim/post-layout/rz_solver.py), keeping its records
 
 ## Issues with Open PRs (Not Dispatchable)
 
@@ -48,13 +45,15 @@ Human-approved issues (`loom:issue`) ready for implementation — excluding held
 Issues currently being built (`loom:building`).
 
 - **#86**: signoff: first `klt pex` post-layout run on opamp_core.gds (T1 item 7)
+- **#723**: Retire the delivered #222 guard repro script and its CI tests, keeping the report
 - **#736**: Retire the delivered #237 fingering-probe scripts, keeping their records
 
 ## PRs Awaiting Review
 
 PRs waiting on Judge (`loom:review-requested`).
 
-_None._
+- **#753**: scripts: retire the delivered #222 guard repro script and its CI tests
+- **#754**: sim: retire the #237 fingering-probe scripts, keeping their evidence
 
 ## Approved (Awaiting Merge)
 
@@ -71,7 +70,6 @@ Issues carrying `loom:curated`.
 - **#86**: signoff: first `klt pex` post-layout run on opamp_core.gds (T1 item 7) *(curated)*
 - **#105**: signoff: express the statistical rows as klt yield evidence for T1 item 6 (offset MC, mismatch CMRR) *(curated)* *(held)*
 - **#108**: spec: ratify per-draw limits and target_yield for the statistical rows (offset random half, CMRR) -- needs a decision record *(curated)* *(held)*
-- **#300**: Open the ratification PRs for DR-0011 (#101) and then DR-0010 (#108), with both key reviews *(curated)* *(held)*
 - **#312**: Move layout/klt-pin.txt to klt 0.8.0: re-transcribe DECK_MIN_UM and regenerate layout evidence *(curated)*
 - **#332**: DR-0011: re-derive CMRR bound, re-check gain/swing vs market comps, restate swing headroom (PR #303 operator ruling) *(curated)*
 - **#342**: design: raise PSRR+ via bias/topology change, re-run 45 corners, carry bounds into spec (PR #303 operator ruling) *(curated)* *(held)*
@@ -82,6 +80,7 @@ Issues carrying `loom:curated`.
 
 - **#105**: signoff: express the statistical rows as klt yield evidence for T1 item 6 (offset MC, mismatch CMRR) *(architect)* *(held)*
 - **#711**: Remove the shard regeneration test that ties the retired PSRR bridge to the live DUT netlist *(hermit)* *(held)*
+- **#752**: Retire the stale lumped-netlist baseline join in the open-loop AC klt runner *(hermit)*
 
 ## Epics
 
@@ -92,14 +91,14 @@ _None._
 | Bucket | Count |
 |------|-------|
 | Operator merge-risk holds | 1 |
-| Very important | 2 |
+| Very important | 1 |
 | Important | 7 |
-| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 3 |
-| In Progress (`loom:building`) | 2 |
+| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 1 |
+| In Progress (`loom:building`) | 3 |
 | Held, no other bucket | 4 |
-| PRs awaiting review | 0 |
+| PRs awaiting review | 2 |
 | Approved PRs awaiting merge | 3 |
-| Curated | 9 |
-| Architect / Hermit proposals | 2 |
+| Curated | 8 |
+| Architect / Hermit proposals | 3 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->

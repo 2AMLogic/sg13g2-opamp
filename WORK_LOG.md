@@ -11,6 +11,9 @@
 
 ### 2026-12-25
 
+- **PR #750**: sim: retire the closed #451 solver-investigation generator, keeping its records
+- **Issue #742** (closed): Retire the closed #451 solver-investigation generator (sim/post-layout/rz_solver.py), keeping its records
+- **Issue #300** (closed): Open the ratification PRs for DR-0011 (#101) and then DR-0010 (#108), with both key reviews
 - **PR #748**: feat: schematic carries the drawn fingering; pre-layout benches re-run on the drawn netlist (DR 0008)
 - **Issue #237** (closed): design: reconcile schematic device representation with drawn fingering before citing post-layout (T1 item 7)
 
