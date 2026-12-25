@@ -141,6 +141,15 @@ class RewritesTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             rc.insert_gear("R1 a 0 1\n")
 
+    def test_body_on_hub_moves_only_the_card(self):
+        out = rc.body_on_hub(EXTRACTED)
+        self.assertEqual(out, EXTRACTED.replace("vss__t23 rppd", "vss rppd"))
+        self.assertNotEqual(out, EXTRACTED)
+
+    def test_body_on_hub_refuses_without_exactly_one_card(self):
+        with self.assertRaises(SystemExit):
+            rc.body_on_hub(EXTRACTED + "X$40 a b c rppd l=1U w=1U\n")
+
     def test_ideal_swap_replaces_the_single_rppd_card(self):
         out = rc.ideal_swap(EXTRACTED)
         self.assertIn("Rz_cc \\$5__t4 \\$8__t1 2000.6\n", out)

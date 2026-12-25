@@ -178,6 +178,16 @@ artifact, as the byte-identical local/leet aborts of §1 show.
 
 ## 6. Reproduce
 
+The generator `sim/post-layout/rz_solver.py` and its tests were retired after
+this record closed (issue #742). `../rz_solver.py` and `test_rz_solver.py`,
+wherever this file names them, mean the copies at commit `1ac5620`. Run the
+commands below from a checkout of that commit:
+
+```sh
+git worktree add <checkout> 1ac5620
+cd <checkout>
+```
+
 ```sh
 python3 sim/post-layout/rz_solver.py controls \
     sim/post-layout/rz-layout-430/candidate/opamp_core_pex.spice \

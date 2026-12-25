@@ -213,9 +213,8 @@ def _grid(dut, out, kind):
 
 
 def slew_leg(dut, out, name, point, options=None):
-    """The core of one slew-bench leg, shared with rz_solver: `rz.slew_build`
-    into `<out>/<name>/`, the request renamed to `<name>.request.json`, and
-    the optional `.options` rewrite of the bench body (with the deck digest
+    """The core of one slew-bench leg: `rz.slew_build` into `<out>/<name>/`,
+    the request renamed to `<name>.request.json`, and the optional `.options` rewrite of the bench body (with the deck digest
     recomputed from the rewritten deck). Returns `(summary, request,
     request_path, body_path, deck_content_sha256)`."""
     art = os.path.join(out, name)
@@ -324,7 +323,7 @@ def variants(dut, out):
     `sw_et=1` switches the model's self-heating on, which replaces its
     1e6 S thermal tie with the physical thermal conductance; `bodyhub` moves
     the card's body terminal from its parasitic star node onto the `vss` hub
-    (`body_on_hub`, shared with rz_solver).
+    (`body_on_hub`).
     """
     point = SLEW_POINTS["ss"]
     text = open(dut).read()
@@ -371,8 +370,8 @@ def bracket(dut, schematic, out):
 
 
 def probe_request():
-    """The `rppd`-alone probes' request base, shared with rz_solver: the
-    committed slew.request.json restricted to the single binding slew corner
+    """The `rppd`-alone probes' request base: the committed slew.request.json
+    restricted to the single binding slew corner
     (`mos_ss` / `1.08 V` / `-40 C`), pointing at `probe.body.spice`, with
     PROBE_MEASUREMENTS. The caller appends its own `_comment`: rz_candidate's
     probes set `batch` first, so their key order (`batch` before `_comment`)
