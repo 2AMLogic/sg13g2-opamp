@@ -2,7 +2,7 @@
 
     python3 -m unittest discover -s sim/tools -p 'test_bench_runners.py'
 
-Six runners forward a bench's *_KLT_BACKEND override to `klt sim` as
+Five runners forward a bench's *_KLT_BACKEND override to `klt sim` as
 `--backend <value>`, and only when it is set. Each used to build that
 argument list on its own -- `BACKEND_ARGS=()`, populated only when the
 variable was set, then expanded plainly as `"${BACKEND_ARGS[@]}"` in the
@@ -11,7 +11,8 @@ expansion of an empty array as an unbound variable under `set -u`, so on the
 invocation each script documents -- the variable unset -- every one of them
 aborted at its own call, after klt_begin_record had installed the
 reservation's EXIT trap: exit 0, nothing published. #664 made each of the six
-safe on its own; #682 gives them one function to hand the expanded override
+then in the set safe on its own (the sixth, the PSRR two-envelope runner, is
+retired, #727); #682 gives them one function to hand the expanded override
 to, klt_run_request_with_backend (sim/tools/klt_run_common.sh), which appends
 `--backend <override>` to the request arguments only when the override is
 nonempty. Two views:
@@ -51,7 +52,6 @@ RUNNERS = {
     "open-loop-ac": ("sim/open-loop-ac/klt/run.sh", "OPENLOOP_KLT_BACKEND"),
     "open-loop-ac record": ("sim/open-loop-ac/run_klt_record.sh", "OPENLOOP_KLT_BACKEND"),
     "input-offset": ("sim/input-offset/klt/run.sh", "OFFSET_KLT_BACKEND"),
-    "cmrr-psrr": ("sim/cmrr-psrr/klt/run.sh", "PSRR_KLT_BACKEND"),
 }
 
 # The backends a runner documents for its override, besides unset and empty.
@@ -236,8 +236,8 @@ def expected_requests(fx, key, backend=None):
     `--backend <backend>` when its variable is set."""
     override = ["--backend", backend] if backend else []
     klt, scratch = fx.klt_dir, fx.scratch
-    if key in ("input-noise", "slew-rate", "cmrr-psrr"):
-        stem = {"input-noise": "noise", "slew-rate": "slew", "cmrr-psrr": "psrr"}[key]
+    if key in ("input-noise", "slew-rate"):
+        stem = {"input-noise": "noise", "slew-rate": "slew"}[key]
         # input-noise keeps the per-corner artifacts the run's evidence step
         # stages (issue #502), in the run's private scratch.
         outdir = ["--outdir", f"{scratch}/artifacts"] if key == "input-noise" else []
