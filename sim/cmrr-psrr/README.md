@@ -647,3 +647,27 @@ identity"); adopting it here is a separate change. The client's `klt
 confirmed 2026-11-23 with client `0.9.3.dev` on runner `0.9.0`, #444). Tests:
 
     python3 -m unittest discover -s sim/cmrr-psrr/klt -p 'test_*.py'
+
+## Re-run on the drawn netlist (DR 0008, issue #237)
+
+`run_klt_record.sh` ran both direct decks on the drawn `design/netlist/opamp_core.spice`
+on 2026-12-24 (runner klt 0.10.0, ngspice-47, five Spot shards each) and wrote
+`records/20261224-224019-47ee3d29.{csv,md}` and
+`netlist-snapshots/20261224-224019-47ee3d29/opamp_core.spice`:
+
+- PSRR: `klt/records/20261224-223555-47ee3d29.direct.sim.json` (jobs
+  `klt-sim-962b6b35f50d`, `klt-sim-e159722dc1ee`, `klt-sim-ec80163fd97e`,
+  `klt-sim-64d6eef0bff6`, `klt-sim-28b23032a255`; 45 of 45 pass). PSRR+ worst
+  43.264 dB at `mos_ss` / -40 C / 1.08 V against >= 1.87 dB.
+- CMRR: `klt/records/20261224-224019-47ee3d29.cmrr.sim.json` (jobs
+  `klt-sim-04503f215817`, `klt-sim-147300c46bd1`, `klt-sim-2ff7f13863dc`,
+  `klt-sim-a6092202c651`, `klt-sim-f1f2e96e7dc2`; 45 of 45 pass; both plateau
+  guards hold). Systematic CMRR worst 27.586 dB at `mos_ss` / -40 C / 1.08 V
+  (the superseded 30.75 dB floor of DR-2; context only since DR-4).
+
+The report selects this record (`cmrr_psrr_klt`). Its control, the harness record
+`20260921-151815-707b34c`, simulated the lumped netlist: nothing is compared
+against it (both `compare.json` files say `not_compared`), the report states the
+lost Acm0 regression check, and the control stays selected as superseded evidence.
+The mismatch-inclusive CMRR campaign (`sim/cmrr-mismatch`) was not re-run; its row
+reads `UNVERIFIED` on the drawn netlist (DR-0015, #105).

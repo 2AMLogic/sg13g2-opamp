@@ -60,11 +60,11 @@ SELECTION = REPO / generate.SELECTION_REL
 
 # Every ratified bound spec/target-spec.md section 2 binds today ([DR-2] and
 # the CMRR row's [DR-4]); output swing carries three bounds in one row.
-# The three ratified rows whose committed raw worst case misses the literal
-# DR-0002 bound and only rounds onto it at the bound's written decimals
-# (spec question 2AMLogic/sg13g2-opamp#101). Compared literally, they FAIL.
-# DC gain left this list when the selection moved to the corrected
-# inn-AC-grounded open-loop record (worst 38.2293 dB against 37.8 dB).
+# The three ratified rows whose raw worst case on the ARCHIVED (lumped-netlist)
+# selection misses the literal DR-0002 bound and only rounds onto it at the
+# bound's written decimals (spec question 2AMLogic/sg13g2-opamp#101). Compared
+# literally, they FAIL. DC gain left this list when that selection moved to the
+# corrected inn-AC-grounded open-loop record (worst 38.2293 dB against 37.8 dB).
 LITERAL_FAIL_IDS = ["input_noise", "offset_systematic", "swing_span"]
 
 # (record, binding point, column, raw cell exactly AT the ratified bound once
@@ -74,6 +74,11 @@ AT_BOUND_CELLS = [
     ("input-offset", "mos_fs_125C_1.08V", "vos_null_v", "0.0219"),      # <= 21.9 mV (absmax)
     ("output-swing", "mos_ss_125C_1.08V", "swing_span_v", "0.571"),     # >= 0.571 V
 ]
+
+# On the COMMITTED selection (the drawn netlist, issue #237) two ratified rows
+# miss their bound outright, and the three above pass; no row misses only
+# beyond its bound's written decimals.
+COMMITTED_FAIL_IDS = ["swing_headroom_vdd", "swing_headroom_vss"]
 
 RATIFIED_IDS = {
     "dc_gain", "gbw", "phase_margin", "slew_rate", "input_noise",
@@ -96,11 +101,27 @@ OFFSET_BATCH_FILES = {
     "netlist_snapshot": f"sim/input-offset/netlist-snapshots/{OFFSET_BATCH_RID}/opamp_core.spice",
     "null": f"sim/input-offset/klt/records/{OFFSET_BATCH_RID}.sim.json",
     "cl": f"sim/input-offset/klt/records/{OFFSET_BATCH_RID}.cl.sim.json",
-    "null_request": "sim/input-offset/klt/offset.request.json",
+    # the request and body this lumped-netlist record ran with, archived (the
+    # live files carry the symmetric window and body of the drawn netlist)
+    "null_request": "signoff/characterization/selections/lumped-harness/sim/input-offset/klt/offset.request.json",
     "cl_request": "sim/input-offset/klt/offset_cl.request.json",
-    "null_body": "sim/input-offset/klt/tb_offset.body.spice",
+    "null_body": "signoff/characterization/selections/lumped-harness/sim/input-offset/klt/tb_offset.body.spice",
     "cl_body": "sim/input-offset/klt/tb_offset_cl.body.spice",
 }
+
+# Issue #237: the committed batch input-offset record of the drawn netlist,
+# selected by the committed selection.
+COMMITTED_OFFSET_RID = "20261224-225009-47ee3d29"
+COMMITTED_OFFSET_FILES = dict(
+    OFFSET_BATCH_FILES,
+    csv=f"sim/input-offset/records/{COMMITTED_OFFSET_RID}.csv",
+    md=f"sim/input-offset/records/{COMMITTED_OFFSET_RID}.md",
+    netlist_snapshot=f"sim/input-offset/netlist-snapshots/{COMMITTED_OFFSET_RID}/opamp_core.spice",
+    null=f"sim/input-offset/klt/records/{COMMITTED_OFFSET_RID}.sim.json",
+    cl=f"sim/input-offset/klt/records/{COMMITTED_OFFSET_RID}.cl.sim.json",
+    null_request="sim/input-offset/klt/offset.request.json",
+    null_body="sim/input-offset/klt/tb_offset.body.spice",
+)
 
 # Issue #502: the committed batch input-noise run on the Spot fleet (ngspice-47,
 # runner klt 0.10.0) -- the record klt/records/<id>.record.json wrote beside
@@ -154,6 +175,15 @@ POPULATION_AUDITS = (
     ("cmrr_psrr", "cmrr-psrr",  "cmrr_psrr_klt", "cmrr_psrr_klt_audit"),
 )
 
+# Issue #237: the selection as committed through c09e5104, when the design
+# netlist was still the lumped one. The audit tests below are regression tests
+# of the reader and run against it (Fixture's default); the committed state is
+# read in place (InPlaceEvidence, CommittedEvidence).
+LEGACY_SELECTION = "signoff/characterization/selections/lumped-harness/selection.json"
+LEGACY_INVENTORY = "signoff/characterization/selections/lumped-harness/testbenches.txt"
+# A committed copy of that netlist's exact bytes (sha256 4cddebec...), so an
+# envelope's recorded DUT hash still matches the fixture's design netlist.
+LUMPED_NETLIST = "sim/input-noise/netlist-snapshots/20260918-203850-90844d2/opamp_core.spice"
 HISTORICAL_RECORDS = ("cmrr-mismatch", "input-offset-mc", "open-loop-ac-floating-inn")
 HISTORICAL_ROWS = ("cmrr_mismatch", "offset_mc_3sigma", "offset_mc_total")
 DR_0015 = "spec/decision-records/0015-mc-rows-superseded-evidence-across-netlist-change.md"
@@ -163,21 +193,31 @@ RELEASE = "re-graded only from drawn-netlist klt yield evidence (#105), through 
 class Fixture:
     """A minimal repo tree holding exactly the inputs the selection reads."""
 
-    def __init__(self) -> None:
+    def __init__(self, legacy: bool = True) -> None:
+        """`legacy` (the default): the archived lumped-netlist selection, with
+        its own inventory and design netlist (issue #237). `legacy=False`: the
+        committed selection, inventory and design netlist."""
         self._tmp = tempfile.TemporaryDirectory()
         self.root = Path(self._tmp.name)
-        self.selection = json.loads(SELECTION.read_text(encoding="utf-8"))
-        files = {self.selection[k] for k in ("spec", "inventory", "pdk_pin", "design_netlist")}
+        self.legacy = legacy
+        self.selection = json.loads(((REPO / LEGACY_SELECTION) if legacy else SELECTION).read_text(encoding="utf-8"))
+        sources = {rel: REPO / rel for rel in (self.selection[k] for k in ("spec", "inventory", "pdk_pin", "design_netlist"))}
+        if legacy:
+            sources[self.selection["inventory"]] = REPO / LEGACY_INVENTORY
+            sources[self.selection["design_netlist"]] = REPO / LUMPED_NETLIST
+        files = set(sources)
         for rec in self.selection["records"].values():
             files.update(rec[f] for f in ("csv", "md", "netlist_snapshot"))
             if "draws_csv" in rec:
                 files.add(rec["draws_csv"])
             if "mc_samples" in rec:
                 files.update(e["path"] for e in rec["mc_samples"]["files"].values())
-            for two_level in ("noise_raw", "slew_raw", "swing_raw"):
+            for two_level in ("noise_raw", "slew_raw", "swing_raw", "swing_two_pass"):
                 if two_level in rec:
                     for entry in rec[two_level]["files"].values():
                         files.update(pin["path"] for pin in entry.values())
+            if "slew_klt" in rec:
+                files.update(pin["path"] for pin in rec["slew_klt"]["files"].values())
             if (rec.get("noise_raw") or {}).get("batch"):
                 files.update(pin["path"] for pin in rec["noise_raw"]["batch"]["files"].values())
             if "klt_raw" in rec:
@@ -193,7 +233,7 @@ class Fixture:
         for rel in files:
             dst = self.root / rel
             dst.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(REPO / rel, dst)
+            shutil.copyfile(sources.get(rel, REPO / rel), dst)
         self.save_selection()
 
     def close(self) -> None:
@@ -322,32 +362,42 @@ class Fixture:
         hash from the real repo, and repoint the item 9 inventory line at the
         new CSV (a real flip edits the same two files; nothing else moves --
         the rows keep naming the `input-offset` key)."""
-        for rel in OFFSET_BATCH_FILES.values():
+        files = COMMITTED_OFFSET_FILES if not self.legacy else OFFSET_BATCH_FILES
+        for rel in files.values():
             dst = self.root / rel
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(REPO / rel, dst)
+        if self.legacy:
+            # the live body and request moved on with #237 (symmetric window);
+            # point the archived envelope at the archived copies it ran with
+            env = self.root / files["null"]
+            doc = json.loads(env.read_text(encoding="utf-8"))
+            live = "sim/input-offset/klt/tb_offset.body.spice"
+            doc["netlist"]["path"] = files["null_body"]
+            for entry in doc["environment"]["netlist_closure"]:
+                if entry["path"] == live:
+                    entry["path"] = files["null_body"]
+            env.write_text(json.dumps(doc), encoding="utf-8")
+        harness_csv = self.selection["records"]["input-offset"]["csv"]
         self.selection["records"]["input-offset"] = {
-            "csv": OFFSET_BATCH_FILES["csv"],
-            "csv_sha256": generate.sha256_file(REPO / OFFSET_BATCH_FILES["csv"]),
-            "md": OFFSET_BATCH_FILES["md"],
-            "md_sha256": generate.sha256_file(REPO / OFFSET_BATCH_FILES["md"]),
-            "netlist_snapshot": OFFSET_BATCH_FILES["netlist_snapshot"],
+            "csv": files["csv"],
+            "csv_sha256": generate.sha256_file(REPO / files["csv"]),
+            "md": files["md"],
+            "md_sha256": generate.sha256_file(REPO / files["md"]),
+            "netlist_snapshot": files["netlist_snapshot"],
             "grid": "pvt45",
             "valid_when": [["op_pass", "==", "1"], ["xcheck_pass", "==", "1"]],
             "definition_checks": ["offset_magnitude", "offset_klt_audit"],
             "offset_klt_raw": {
                 "av0_join": "open-loop-ac",
-                "files": {k: {"path": p, "sha256": generate.sha256_file(REPO / p)}
-                          for k, p in OFFSET_BATCH_FILES.items()
+                "files": {k: {"path": p, "sha256": generate.sha256_file(self.root / p)}
+                          for k, p in files.items()
                           if k in {"null", "cl", "null_request", "cl_request", "null_body", "cl_body"}},
             },
         }
         self.save_selection()
         inv = self.root / "signoff" / "evidence" / "testbenches.txt"
-        inv.write_text(
-            inv.read_text(encoding="utf-8").replace(
-                "sim/input-offset/records/20260918-203858-90844d2.csv", OFFSET_BATCH_FILES["csv"]),
-            encoding="utf-8")
+        inv.write_text(inv.read_text(encoding="utf-8").replace(harness_csv, files["csv"]), encoding="utf-8")
 
     def select_noise_batch_record(self) -> None:
         """Swap the selected `input-noise` record from the harness CSV to the
@@ -421,10 +471,13 @@ class InPlaceEvidence:
     evidence is copied. Deliberately offers no `rewrite_*`/`set_*`/`detach_*`
     editing -- a control that edits a source file needs a `Fixture`."""
 
-    def __init__(self) -> None:
+    def __init__(self, legacy: bool = True) -> None:
         self._tmp = tempfile.TemporaryDirectory()
         self.root = REPO
-        self.selection = json.loads(SELECTION.read_text(encoding="utf-8"))
+        self.selection = json.loads(((REPO / LEGACY_SELECTION) if legacy else SELECTION).read_text(encoding="utf-8"))
+        if legacy:
+            self.selection["inventory"] = LEGACY_INVENTORY
+            self.selection["design_netlist"] = LUMPED_NETLIST
         self.selection_path = Path(self._tmp.name) / "selection.json"
         self.save_selection()
 
@@ -455,15 +508,19 @@ def no_fixture(test):
 
 class EvidenceCase(unittest.TestCase):
     SUPPORTS_IN_PLACE = True
+    # The audit suites are regression tests of the reader on the archived
+    # lumped-netlist selection (issue #237); a suite about the committed
+    # selection sets False.
+    LEGACY = True
 
     def setUp(self) -> None:
         test = getattr(self, self._testMethodName)
         if getattr(test, "no_fixture", False):
             self.fx = None
         elif self.SUPPORTS_IN_PLACE and getattr(test, "in_place", False):
-            self.fx = InPlaceEvidence()
+            self.fx = InPlaceEvidence(legacy=self.LEGACY)
         else:
-            self.fx = Fixture()
+            self.fx = Fixture(legacy=self.LEGACY)
 
     def tearDown(self) -> None:
         if self.fx is not None:
@@ -488,22 +545,29 @@ class CommittedEvidence(unittest.TestCase):
             self.assertTrue(row["source"]["csv_sha256"].startswith("sha256:"), rid)
             self.assertTrue(row["measured_worst"]["point"], rid)
             self.assertEqual(row["coverage"]["valid"], row["coverage"]["expected"], rid)
-            self.assertEqual(row["verdict"], "FAIL" if rid in LITERAL_FAIL_IDS else "PASS", rid)
+            expected = "FAIL" if rid in COMMITTED_FAIL_IDS else "UNVERIFIED" if rid in HISTORICAL_ROWS else "PASS"
+            self.assertEqual(row["verdict"], expected, rid)
 
     def test_overall_fail_and_spec_and_inventory_fully_covered(self):
-        # Literal comparison: the committed evidence misses three ratified
+        # Literal comparison: the committed evidence misses two ratified swing
         # bounds as written, so the report must not PASS.
         self.assertEqual(self.content["overall"]["verdict"], "FAIL")
-        self.assertEqual(self.content["overall"]["ratified_pass"], len(RATIFIED_IDS) - len(LITERAL_FAIL_IDS))
+        # 12 ratified rows: two swing headrooms FAIL, cmrr_mismatch is UNVERIFIED
+        self.assertEqual(self.content["overall"]["ratified_pass"], len(RATIFIED_IDS) - len(COMMITTED_FAIL_IDS) - 1)
         self.assertEqual(self.content["errors"], [])
+        self.assertEqual(self.content["overall"]["unverified_rows"], list(HISTORICAL_ROWS))
         self.assertTrue(all(r["covered"] for r in self.content["spec_coverage"]))
         self.assertTrue(all(r["covered"] for r in self.content["inventory_coverage"]))
 
     def test_unratified_and_pending_rows_are_separate(self):
         rows = rows_by_id(self.content)
-        for rid in ("offset_mc_3sigma", "offset_mc_total", "icmr_span", "icmr_lower", "icmr_upper"):
+        for rid in ("icmr_span", "icmr_lower", "icmr_upper"):
             self.assertEqual(rows[rid]["class"], "measured")
             self.assertEqual(rows[rid]["verdict"], "MEASURED")
+            self.assertNotIn("bound", rows[rid])
+        for rid in ("offset_mc_3sigma", "offset_mc_total"):
+            self.assertEqual(rows[rid]["class"], "measured")
+            self.assertEqual(rows[rid]["verdict"], "UNVERIFIED", rid)
             self.assertNotIn("bound", rows[rid])
         self.assertEqual(rows["area"]["verdict"], "PENDING")
         self.assertFalse(rows["cmrr_systematic"]["binding"])
@@ -531,27 +595,33 @@ class CommittedEvidence(unittest.TestCase):
     def test_binding_points_match_spec_prose(self):
         rows = rows_by_id(self.content)
         self.assertEqual(rows["dc_gain"]["measured_worst"]["point"], "mos_fs_125C_1.08V")
+        # cmrr_mismatch keeps the figures of the lumped campaign as labelled context.
         self.assertEqual(rows["cmrr_mismatch"]["measured_worst"]["point"], "mos_ss_-40C_1.08V")
-        # The spec prose still names the superseded floating-inn harness corner
-        # (FF / 125 C / 1.32 V); the batch record (issue #514) binds at FS / 125 C / 1.08 V.
-        self.assertEqual(rows["psrr"]["measured_worst"]["point"], "mos_fs_125C_1.08V")
-        self.assertEqual(rows["quiescent_current"]["measured_worst"]["point"], "mos_ss_-40C_1.32V")
+        self.assertEqual(rows["cmrr_mismatch"]["verdict"], "UNVERIFIED")
+        self.assertNotIn("meets_bound", rows["cmrr_mismatch"])
+        # On the drawn netlist both bind at the slow corner (issue #237).
+        self.assertEqual(rows["psrr"]["measured_worst"]["point"], "mos_ss_-40C_1.08V")
+        self.assertEqual(rows["quiescent_current"]["measured_worst"]["point"], "mos_ff_125C_1.32V")
 
-    def test_literal_failures_are_graded_fail_and_disclosed(self):
+    def test_failures_are_graded_fail_and_disclosed(self):
         rows = rows_by_id(self.content)
-        self.assertEqual(self.content["overall"]["fail_only_beyond_written_decimals"], LITERAL_FAIL_IDS)
+        self.assertEqual(self.content["overall"]["fail_only_beyond_written_decimals"], [])
         expected = {
-            "input_noise": ("108.949", "mos_fs_125C_1.08V"),
-            "offset_systematic": ("21.9273527", "mos_fs_125C_1.08V"),
-            "swing_span": ("0.570957773", "mos_ss_125C_1.08V"),
+            "swing_headroom_vdd": ("200.342314", "mos_ff_-40C_1.08V", 30),
+            "swing_headroom_vss": ("125.805897", "mos_fs_-40C_1.08V", 15),
         }
-        for rid, (value, point) in expected.items():
+        self.assertEqual(sorted(expected), COMMITTED_FAIL_IDS)
+        for rid, (value, point, violating) in expected.items():
             row = rows[rid]
             self.assertEqual(row["verdict"], "FAIL", rid)
             self.assertFalse(row["meets_bound"], rid)
-            self.assertEqual(row["violating_points"], [point], rid)
+            self.assertEqual(len(row["violating_points"]), violating, rid)
+            self.assertIn(point, row["violating_points"], rid)
             self.assertEqual((row["measured_worst"]["value"], row["measured_worst"]["point"]), (value, point), rid)
             self.assertTrue(row["measured_worst"]["raw_margin"].startswith("-"), rid)
+        # the three literal misses of the lumped records pass on the drawn netlist
+        for rid in LITERAL_FAIL_IDS:
+            self.assertEqual(rows[rid]["verdict"], "PASS", rid)
 
     def test_comparison_rule_is_literal(self):
         rule = self.content["comparison_rule"]
@@ -565,52 +635,50 @@ class CommittedEvidence(unittest.TestCase):
             errors.extend(row["errors"])
         self.assertEqual(errors, [])
 
-        for bench, raw_key in (
-            ("input-noise", "noise_raw"),
-            ("slew-rate", "slew_raw"),
-            ("output-swing", "swing_raw"),
+        # every deterministic record is selected from batch `klt sim` evidence of
+        # the drawn netlist and audited offline (issue #497, DR 0008)
+        for bench, raw_key, check in (
+            ("open-loop-ac", "klt_raw", "open_loop_klt_audit"),
+            ("slew-rate", "slew_klt", "slew_klt_audit"),
+            ("input-noise", "noise_raw", "noise_raw_audit"),
+            ("input-offset", "offset_klt_raw", "offset_klt_audit"),
+            ("cmrr-psrr", "cmrr_psrr_klt", "cmrr_psrr_klt_audit"),
+            ("output-swing", "swing_two_pass", "swing_raw_audit"),
+            ("input-cmr", "icmr_klt", "icmr_klt_audit"),
         ):
             with self.subTest(bench=bench):
                 source = self.content["sources"][bench]
                 raw = source[raw_key]
                 self.assertEqual((raw["status"], raw["points"]), ("verified", 45))
-                if bench == "input-noise":
-                    self.assertTrue(raw["pins_sha256"].startswith("sha256:"))
-                    self.assertIn("noise_raw_audit", source["definition_checks"])
-                elif bench == "slew-rate":
-                    self.assertIn("slew_raw_audit", source["definition_checks"])
-                    self.assertEqual(len(source["definition_checks"]), 2)
-                    self.assertEqual(source["valid_points"], 45)
-                else:
-                    self.assertEqual(source["definition_checks"], ["swing_raw_audit"])
-                    self.assertEqual(source["valid_points"], 45)
+                self.assertTrue(raw["pins_sha256"].startswith("sha256:"))
+                self.assertIn(check, source["definition_checks"])
+                self.assertEqual(source["valid_points"], 45)
+                self.assertNotIn("historical", source)
+                for name in ("dc_continuity",):
+                    self.assertNotIn(name, raw)
 
     def test_report_exposes_raw_audit_rules_and_status(self):
         md = generate.render_markdown(generate.make_report(self.content, "20260101-000000-abcd", REPO))
-        for bench, rule_key, rule_fragment, md_fragments in (
-            (
-                "input-noise",
-                "noise_audit_rule",
-                "Input-noise raw-evidence audit",
-                ("pinned log+spectrum pairs",),
-            ),
-            (
-                "slew-rate",
-                "slew_audit_rule",
-                "Slew-rate raw-evidence audit",
-                ("pinned waveform+netlist pairs",),
-            ),
-            (
-                "output-swing",
-                "swing_audit_rule",
-                "Output-swing raw-evidence audit",
-                ("pinned coarse/fine curve+netlist sets", "swing_post.py"),
-            ),
+        for rule_key, rule_fragment in (
+            ("klt_audit_rule", "Open-loop `klt sim` raw-evidence audit"),
+            ("noise_audit_rule", "Input-noise raw-evidence audit"),
+            ("slew_audit_rule", "Slew-rate raw-evidence audit"),
+            ("swing_audit_rule", "Output-swing raw-evidence audit"),
+            ("slew_klt_audit_rule", "Slew-rate batch-envelope audit"),
+            ("noise_klt_audit_rule", "Batch noise evidence"),
+            ("offset_klt_audit_rule", "Input-offset `klt sim` raw-evidence audit"),
+            ("cmrr_psrr_klt_audit_rule", "CMRR/PSRR batch-envelope audit"),
+            ("icmr_klt_audit_rule", "Input-common-mode-range batch-envelope audit"),
+            ("historical_rule", "historical"),
         ):
-            with self.subTest(bench=bench):
+            with self.subTest(rule=rule_key):
                 self.assertIn(rule_fragment, self.content[rule_key])
-                for fragment in md_fragments:
-                    self.assertIn(fragment, md)
+                # the harness-waveform slew rule is carried, not rendered: no
+                # selected record pins `slew_raw`
+                if rule_key != "slew_audit_rule":
+                    self.assertEqual(md.count(self.content[rule_key]), 1)
+        for fragment in ("UNVERIFIED", "DR-0015", "swing_two_pass", "slew_klt", "offset_klt_raw"):
+            self.assertIn(fragment, md)
 
     def test_reproduction_is_deterministic_apart_from_metadata(self):
         again = generate.build_content(REPO, SELECTION)
@@ -1391,7 +1459,7 @@ class RawAuditCase(EvidenceCase):
 
     def fresh(self) -> None:
         self.fx.close()
-        self.fx = Fixture()
+        self.fx = Fixture(legacy=self.LEGACY)
         if self.KEEP_AUDIT:
             setattr(self.fx, self.KEEP_AUDIT, True)
 
@@ -3449,9 +3517,8 @@ class NoiseBatchAudit(RawAuditCase):
         path.write_text(path.read_text(encoding="utf-8") + "\n", encoding="utf-8")
         self.assert_error(f"operating-point source {NOISE_OP_SOURCE!r}:", "does not match its selection pin")
 
-    @no_fixture
     def test_unselected_report_keeps_the_harness_evidence_and_no_batch_rule(self):
-        content = generate.build_content(REPO, SELECTION)
+        content = InPlaceEvidence().build()
         noise = content["sources"]["input-noise"]["noise_raw"]
         self.assertEqual((noise["status"], noise["points"], "batch" in noise), ("verified", 45, False))
         self.assertNotIn("noise_klt_audit_rule", content)
@@ -4271,6 +4338,7 @@ class OffsetKltAudit(KltEnvelopeAuditControlMixin, RawAuditCase):
     MISSING_ARTIFACT_LABEL = "raw offset-klt artifact"
     EXPECTED_NGSPICE_VERSION = 47
     NON_AUDIT_CHECKS = ("offset_magnitude",)
+    LEGACY = False  # the committed batch record of the drawn netlist (#237)
 
     def setUp(self) -> None:
         super().setUp()
@@ -4297,24 +4365,24 @@ class OffsetKltAudit(KltEnvelopeAuditControlMixin, RawAuditCase):
         self.assertEqual(src["valid_points"], 45)
         self.assertEqual(src["ngspice"], "ngspice-47")
         rows = rows_by_id(content)
-        self.assertEqual(rows["offset_systematic"]["source"]["csv"], OFFSET_BATCH_FILES["csv"])
+        self.assertEqual(rows["offset_systematic"]["source"]["csv"], COMMITTED_OFFSET_FILES["csv"])
         self.assertEqual(rows["offset_systematic"]["coverage"]["complete"], True)
-        # The ngspice-47 fleet record reproduces the harness binding corner to
-        # all nine serialized digits; the literal bound verdict is unchanged.
+        # On the drawn netlist the offset sits within about 3 mV of zero at
+        # every corner (DR 0008): the row passes at its -40 C / 1.08 V corner.
         self.assertEqual((rows["offset_systematic"]["verdict"], rows["offset_systematic"]["measured_worst"]["point"]),
-                         ("FAIL", "mos_fs_125C_1.08V"))
-        self.assertEqual(rows["offset_systematic"]["measured_worst"]["value"], "21.9273527")
+                         ("PASS", "mos_ss_-40C_1.08V"))
+        self.assertEqual(rows["offset_systematic"]["measured_worst"]["value"], "2.81117681")
 
     def test_report_exposes_the_audit_rule_only_when_selected(self):
         content = self.fx.build()
         self.assertIn("Input-offset `klt sim` raw-evidence audit", content["offset_klt_audit_rule"])
         md = generate.render_markdown(generate.make_report(content, "20260101-000000-abcd", self.fx.root))
         self.assertIn("Input-offset `klt sim` raw-evidence audit", md)
-        # Compatibility control (issue #504 AC): the committed harness-CSV
+        # Compatibility control (issue #504 AC): the archived harness-CSV
         # selection keeps reproducing without the rule or the population.
-        committed = generate.build_content(REPO, SELECTION)
-        self.assertNotIn("offset_klt_audit_rule", committed)
-        self.assertNotIn("offset_klt_raw", json.dumps(committed["sources"]["input-offset"]))
+        archived = InPlaceEvidence().build()
+        self.assertNotIn("offset_klt_audit_rule", archived)
+        self.assertNotIn("offset_klt_raw", json.dumps(archived["sources"]["input-offset"]))
 
     def test_summary_cells_follow_the_envelopes(self):
         for column in ("vos_null_v", "vos_abs_v", "vout_cl_v", "vos_closed_loop_v"):
@@ -4522,9 +4590,8 @@ class OffsetKltAudit(KltEnvelopeAuditControlMixin, RawAuditCase):
         # null (the two methods measure one offset): choose vout_cl so the
         # referred-back vos_cl IS the new null, exactly as a re-measured
         # corner of a changed DUT would agree with itself.
-        av0 = float(next(r.split(",")[4] for r in
-                         (self.fx.root / self.fx.selection["records"][self.raw()["av0_join"]]["csv"]).read_text().splitlines()[1:]
-                         if r.split(",")[0] == pid))
+        join_csv = self.fx.root / self.fx.selection["records"][self.raw()["av0_join"]]["csv"]
+        av0 = float(next(r["av0_db"] for r in common.read_csv_rows(join_csv)[1] if r["point_id"] == pid))
         av = 10.0 ** (av0 / 20.0)
         self.edit_json("cl", lambda d: self.set_value(d, "vout_cl_v", 1.08 / 2 - new_vos * av / (1.0 + av), pid=pid))
         # regenerate the CSV's derived cells for the edited corner the way the
@@ -4560,13 +4627,11 @@ class OffsetKltAudit(KltEnvelopeAuditControlMixin, RawAuditCase):
         row = rows["offset_systematic"]
         self.assertEqual(row["verdict"], "PASS")
         self.assertEqual(row["violating_points"], [])
-        # The row's extremum is now a DIFFERENT point at a DIFFERENT value
-        # than the fixed harness CSV ever held (its worst was mos_fs_125C_1.08V
-        # at 21.9273527 mV): the selection grades the batch record's own
-        # numbers, not the old CSV's.
-        self.assertNotEqual(row["measured_worst"]["point"], "mos_fs_125C_1.08V")
-        self.assertNotEqual(row["measured_worst"]["value"], "21.9273527")
-        self.assertLess(float(row["measured_worst"]["value"]), 21.9)
+        # The row's extremum is now the re-measured point at the re-measured
+        # value (the committed record's worst was mos_ss_-40C_1.08V at
+        # 2.81117681 mV): the selection grades the batch record's own numbers.
+        self.assertEqual(row["measured_worst"]["point"], pid)
+        self.assertAlmostEqual(float(row["measured_worst"]["value"]), new_vos * 1e3)
 
 
 class SlewRawAudit(PointRawPinControlMixin, RawAuditCase):
@@ -5012,9 +5077,8 @@ class SlewKltAudit(KltEnvelopeAuditControlMixin, RawAuditCase):
         self.fx.save_selection()
         self.assert_error("ran ngspice-47 but the selected record's prose names ngspice-48")
 
-    @no_fixture
     def test_unselected_report_carries_no_batch_rule(self):
-        self.assertNotIn("slew_klt_audit_rule", generate.build_content(REPO, SELECTION))
+        self.assertNotIn("slew_klt_audit_rule", InPlaceEvidence().build())
 
     @no_fixture
     def test_tolerances_equal_the_compare_script(self):
@@ -5114,7 +5178,8 @@ class SlewKltAudit(KltEnvelopeAuditControlMixin, RawAuditCase):
 class PinnedPopulationNeedsItsAudit(unittest.TestCase):
     """population => check (issue #533): a record that pins a raw population
     must run the definition check that audits it, for every population in
-    `selection.POPULATION_PINS`, not only the klt ones."""
+    `selection.POPULATION_PINS`, not only the klt ones. The harness populations
+    are read from the archived lumped-netlist selection (issue #237)."""
 
     # (record, population, audit) for each population the committed selection pins.
     CASES = (
@@ -5155,7 +5220,7 @@ class PinnedPopulationNeedsItsAudit(unittest.TestCase):
         import selection
         extra = "extra_noise_pin"
         pin = selection.PopulationPin(selection._validate_noise_raw_selection, "noise_raw_audit")
-        selected = json.loads(SELECTION.read_text(encoding="utf-8"))
+        selected = json.loads((REPO / LEGACY_SELECTION).read_text(encoding="utf-8"))
         slew = selected["records"]["slew-rate"]
         with mock.patch.dict(selection.POPULATION_PINS, {extra: pin}):
             slew[extra] = "not-an-object"
@@ -5177,7 +5242,7 @@ class PinnedPopulationNeedsItsAudit(unittest.TestCase):
     def test_population_without_its_audit_is_refused(self):
         for record, population, audit in self.CASES:
             with self.subTest(population=population):
-                selected = json.loads(SELECTION.read_text(encoding="utf-8"))
+                selected = json.loads((REPO / LEGACY_SELECTION).read_text(encoding="utf-8"))
                 rec = selected["records"][record]
                 self.assertIn(population, rec)
                 rec["definition_checks"] = [c for c in rec["definition_checks"] if c != audit]
@@ -5188,7 +5253,7 @@ class PinnedPopulationNeedsItsAudit(unittest.TestCase):
                         generate.build_content(Path(tmp), path)
 
     def test_two_pass_swing_requires_the_swing_audit(self):
-        selected = json.loads(SELECTION.read_text(encoding="utf-8"))
+        selected = json.loads((REPO / LEGACY_SELECTION).read_text(encoding="utf-8"))
         swing = selected["records"]["output-swing"]
         del swing["swing_raw"]
         pin = {"path": "evidence.json", "sha256": "sha256:test"}
@@ -5204,7 +5269,7 @@ class PinnedPopulationNeedsItsAudit(unittest.TestCase):
                 generate.load_selection(path)
 
     def test_one_audit_does_not_cover_a_second_population(self):
-        selected = json.loads(SELECTION.read_text(encoding="utf-8"))
+        selected = json.loads((REPO / LEGACY_SELECTION).read_text(encoding="utf-8"))
         slew = selected["records"]["slew-rate"]
         slew["noise_raw"] = selected["records"]["input-noise"]["noise_raw"]
         with tempfile.TemporaryDirectory() as tmp:
@@ -5537,7 +5602,7 @@ class SwingTwoPassRendering(unittest.TestCase):
     paragraph and a provenance cell, as a `swing_raw` source does."""
 
     RECORD = "output-swing"
-    OTHER = "input-cmr"
+    OTHER = "input-noise"  # its own `noise_raw` cell yields to the added swing one
     TITLE = "Output-swing raw-evidence audit"
     PIN = "sha256:" + "ab" * 32
 
@@ -6193,16 +6258,18 @@ class ChangedDutBatchSelection(RawAuditCase):
         for name in ("slew_klt_audit_rule", "noise_klt_audit_rule"):
             self.assertEqual(md.count(content[name]), 1, name)
 
-    def test_committed_selection_and_report_are_untouched(self):
-        """The default selection.json and the newest committed report reproduce
-        byte for byte: every new field is emitted only when its join is named."""
+    def test_committed_selection_is_the_batch_form_state_and_reproduces(self):
+        """Since #237 the committed selection is itself the changed-DUT state
+        this suite builds in a fixture: the newest committed report reproduces
+        byte for byte from batch-form records, with every join named."""
         with contextlib.redirect_stdout(io.StringIO()) as out:
             rc = generate.check(REPO, SELECTION, None)
         self.assertEqual(rc, 0, out.getvalue())
         committed = generate.build_content(REPO, SELECTION)
-        self.assertNotIn("control_same_dut", committed["sources"]["cmrr-psrr"]["cmrr_psrr_klt"])
-        self.assertNotIn("op_join", committed["sources"]["input-noise"]["noise_raw"])
-        self.assertNotIn("slew_klt", committed["sources"]["slew-rate"])
+        self.assertEqual(committed["sources"]["cmrr-psrr"]["cmrr_psrr_klt"]["control_same_dut"], False)
+        self.assertEqual(committed["sources"]["input-noise"]["noise_raw"]["batch"]["op_join"]["record"], "open-loop-ac")
+        self.assertIn("slew_klt", committed["sources"]["slew-rate"])
+        self.assertEqual(committed["errors"], [])
 
     # --- CMRR/PSRR: the control of another circuit (issue #497, item 3) -----------
 
@@ -6367,9 +6434,15 @@ def stage_slew_batch_record(root: Path, staging: Path, rid: str = SLEW_BATCH_RID
         pass
 
     a = Args()
-    a.rid, a.repo_root, a.out_dir, a.harness_id = rid, REPO, staging / rid, "20260918-210216-90844d2"
-    a.envelope = REPO / f"sim/slew-rate/klt/records/{rid}.sim.json"
-    a.request, a.body = REPO / SLEW_REQUEST, REPO / SLEW_BODY
+    # the writer checks the envelope's DUT against repo_root's design netlist,
+    # so it runs against `root` (the archived tree's netlist), not REPO
+    for rel in (f"sim/slew-rate/klt/records/{rid}.sim.json", SLEW_REQUEST, SLEW_BODY):
+        dst = root / rel
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(REPO / rel, dst)
+    a.rid, a.repo_root, a.out_dir, a.harness_id = rid, root, staging / rid, "20260918-210216-90844d2"
+    a.envelope = root / f"sim/slew-rate/klt/records/{rid}.sim.json"
+    a.request, a.body = root / SLEW_REQUEST, root / SLEW_BODY
     out = slew_post.write_record(a)
     entry = json.loads((out / f"{rid}.record.json").read_text(encoding="utf-8"))["record"]
     for rel, staged in ((entry["csv"], f"{rid}.csv"), (entry["md"], f"{rid}.md"),
@@ -6461,13 +6534,13 @@ def stage_swing_two_pass_record(root: Path, rid: str, expected: list, dut_sha: s
 # deck as of dc08f5e7. The fixtures below rebind its netlist closure to the
 # committed deck and DUT (the measurements stay), as a re-run on the committed
 # netlist would record them.
-ICMR_BATCH_RID = "20261215-040944-10113ba8"
+ICMR_BATCH_RID = "20261224-225039-47ee3d29"  # the committed record of the drawn netlist (#237)
 ICMR_HARNESS_CSV = "sim/input-cmr/records/20260921-174405-65f5fb4.csv"
 ICMR_BATCH_FILES = {
     "envelope": f"sim/input-cmr/klt/records/{ICMR_BATCH_RID}.sim.json",
     "request": "sim/input-cmr/klt/icmr.request.json",
     "bench_body": "sim/input-cmr/klt/tb_cmr.body.spice",
-    "regression_reference": f"sim/input-cmr/klt/records/{ICMR_BATCH_RID}.compare.json",
+    "regression_reference": "sim/input-cmr/klt/records/20261215-040944-10113ba8.compare.json",
 }
 
 
@@ -6530,6 +6603,7 @@ class IcmrKltAudit(KltEnvelopeAuditControlMixin, RawAuditCase):
     MISSING_ARTIFACT_LABEL = "batch input-cmr artifact"
     EXPECTED_NGSPICE_VERSION = 47
     NON_AUDIT_CHECKS = ()
+    LEGACY = False  # the committed batch record of the drawn netlist (#237)
 
     def setUp(self) -> None:
         super().setUp()
@@ -6562,7 +6636,7 @@ class IcmrKltAudit(KltEnvelopeAuditControlMixin, RawAuditCase):
         content = self.fx.build()
         self.assertEqual(self.errors(content), [])
         audit = content["sources"][self.RECORD][self.RAW_KEY]
-        self.assertEqual((audit["status"], audit["job"], audit["points"]), ("verified", "klt-sim-ec4babac54af", 45))
+        self.assertEqual((audit["status"], audit["job"], audit["points"]), ("verified", "klt-sim-87b61b2e51fa", 45))
         self.assertEqual(audit["regression_reference"], ICMR_BATCH_FILES["regression_reference"])
         self.assertEqual(content["sources"][self.RECORD]["valid_points"], 45)
         rows = rows_by_id(content)
@@ -6760,20 +6834,30 @@ class SlewBatchRecordWriter(unittest.TestCase):
         self._n = 0
 
     def write(self, mutate=None, rid=SLEW_BATCH_RID):
-        envelope = REPO / f"sim/slew-rate/klt/records/{SLEW_BATCH_RID}.sim.json"
-        request = REPO / SLEW_REQUEST
+        # The writer checks the envelope's DUT against repo_root's design
+        # netlist; this envelope simulated the lumped one (issue #237), so the
+        # tree it runs against carries that netlist, the request and the body.
+        repo = Path(self._tmp.name) / "repo"
+        for rel in (f"sim/slew-rate/klt/records/{SLEW_BATCH_RID}.sim.json", SLEW_REQUEST, SLEW_BODY):
+            dst = repo / rel
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(REPO / rel, dst)
+        netlist = repo / "design/netlist/opamp_core.spice"
+        netlist.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(REPO / LUMPED_NETLIST, netlist)
+        envelope = repo / f"sim/slew-rate/klt/records/{SLEW_BATCH_RID}.sim.json"
+        request = repo / SLEW_REQUEST
         if mutate is not None:
             doc = json.loads(envelope.read_text(encoding="utf-8"))
             mutate(doc)
-            envelope = Path(self._tmp.name) / "envelope.json"
             envelope.write_text(json.dumps(doc), encoding="utf-8")
 
         class Args:
             pass
 
         a = Args()
-        a.rid, a.repo_root, a.harness_id = rid, REPO, "20260918-210216-90844d2"
-        a.envelope, a.request, a.body = envelope, request, REPO / SLEW_BODY
+        a.rid, a.repo_root, a.harness_id = rid, repo, "20260918-210216-90844d2"
+        a.envelope, a.request, a.body = envelope, request, repo / SLEW_BODY
         self._n += 1  # the writer refuses an existing staging dir: one per call
         a.out_dir = Path(self._tmp.name) / f"out{self._n}"
         return slew_post.write_record(a)
@@ -6804,7 +6888,7 @@ class SlewBatchRecordWriter(unittest.TestCase):
         md = (out / f"{SLEW_BATCH_RID}.md").read_text(encoding="utf-8")
         self.assertIn("CL = 2e-12 F", md)
         self.assertNotRegex(md, r"ngspice-\d")  # versionless: the envelope carries the simulator identity
-        self.assertEqual((out / "opamp_core.spice").read_bytes(), (REPO / "design/netlist/opamp_core.spice").read_bytes())
+        self.assertEqual((out / "opamp_core.spice").read_bytes(), (REPO / LUMPED_NETLIST).read_bytes())
 
     def test_record_reproduces_the_harness_flags_and_rates_at_the_audit_tolerances(self):
         """The same-DUT control: the writer's flags equal the harness record's

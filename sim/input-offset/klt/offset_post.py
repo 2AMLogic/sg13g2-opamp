@@ -6,7 +6,7 @@ This is the SAME derivation sim/input-offset/run_offset_sweep.sh applies to
 its three harness passes, re-expressed once as a module so that
 
 * klt/run.sh mints the batch record `records/<id>.csv` (+ `.md`) from the
-  null envelope (tb_offset.body.spice, `dc Vid 0.004 0.034 4u`), the
+  null envelope (tb_offset.body.spice, `dc Vid -0.034 0.034 4u`), the
   closed-loop envelope (tb_offset_cl.body.spice, `op` with
   `Lbreak inn out 1e18`) and the selected same-DUT sim/open-loop-ac record's
   per-corner Av0;
@@ -21,7 +21,7 @@ README.md "Per-point sanity checks"):
   (Vd1, Vd2, Vtail, Vout-at-the-null), the local gain >= 10 V/V, and exactly
   one Vout = Vcm crossing. The harness's coarse-window rule
   (|vos| < 0.9*0.1 V) maps to the batch's exactly-one-crossing rule over the
-  4..34 mV sweep window: a null that left the window shows 0 crossings. The
+  -34..+34 mV sweep window: a null that left the window shows 0 crossings. The
   harness's mid-rail gap term is vacuous at a Vout = Vcm crossing by
   definition (issue #380). The batch reads Vout AT the interpolated null
   (`.meas ... find v(out) when v(orel)=0`), where the harness reads it at

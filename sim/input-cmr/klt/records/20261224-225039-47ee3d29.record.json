@@ -1,0 +1,64 @@
+{
+  "schema": "sg13g2-opamp/input-cmr/klt-icmr-record/1",
+  "record_id": "20261224-225039-47ee3d29",
+  "_comment": [
+    "The selection entry of batch input-cmr record 20261224-225039-47ee3d29 (issue #237), written by sim/input-cmr/klt/record.py from the run's own envelope: paste `record` under `records` in signoff/characterization/selection.json to select it. Every cell is re-derived from the pinned envelope by icmr_klt_audit. The harness record stays the regression reference of the bench's definition (PR #680's same-DUT comparison), not a control for a different DUT."
+  ],
+  "provenance": {
+    "simulator": "ngspice-47",
+    "job_id": "klt-sim-87b61b2e51fa",
+    "runner_klt_version": "0.10.0",
+    "dut_sha256": "sha256:6f2107107ee9903a465d4e06ffe9333c97d0635bb01d33f74fcf568cc9d588cc",
+    "request_sha256": "sha256:9ad5ae901c65105a0815c64d7f8812ca93c89a3202c260eee973f282470ed36f",
+    "bench_body_sha256": "sha256:0d2c60c96b329a2144b1b3782b51608f07e3da03dfe4adbc5bbcb572c819fa2b",
+    "envelope_sha256": "sha256:2f19afe9db6bc703f4dfb9c2db40e665abc21a2d8625d293259db434b80d4a92"
+  },
+  "record": {
+    "csv": "sim/input-cmr/records/20261224-225039-47ee3d29.csv",
+    "csv_sha256": "sha256:6735521764cc85a809f5e92459429843eaac903c535fe4aa206c7cb229bb64ad",
+    "md": "sim/input-cmr/records/20261224-225039-47ee3d29.md",
+    "md_sha256": "sha256:7600debe35fb265051ee96d81bb2534ee7adc9ccad7f5e26c3444d6442dc492e",
+    "netlist_snapshot": "sim/input-cmr/netlist-snapshots/20261224-225039-47ee3d29/opamp_core.spice",
+    "grid": "pvt45",
+    "valid_when": [
+      [
+        "op_pass",
+        "==",
+        "1"
+      ],
+      [
+        "lo_located",
+        "==",
+        "1"
+      ],
+      [
+        "hi_converged",
+        "==",
+        "1"
+      ]
+    ],
+    "definition_checks": [
+      "icmr_klt_audit"
+    ],
+    "icmr_klt": {
+      "files": {
+        "envelope": {
+          "path": "sim/input-cmr/klt/records/20261224-225039-47ee3d29.sim.json",
+          "sha256": "sha256:2f19afe9db6bc703f4dfb9c2db40e665abc21a2d8625d293259db434b80d4a92"
+        },
+        "request": {
+          "path": "sim/input-cmr/klt/icmr.request.json",
+          "sha256": "sha256:9ad5ae901c65105a0815c64d7f8812ca93c89a3202c260eee973f282470ed36f"
+        },
+        "bench_body": {
+          "path": "sim/input-cmr/klt/tb_cmr.body.spice",
+          "sha256": "sha256:0d2c60c96b329a2144b1b3782b51608f07e3da03dfe4adbc5bbcb572c819fa2b"
+        }
+      },
+      "regression_reference": {
+        "path": "sim/input-cmr/klt/records/20261215-040944-10113ba8.compare.json",
+        "sha256": "sha256:fbe41d278e33e1f93ce5dca1ce1d561f279576c53a8ad6e86768e70edf0c86df"
+      }
+    }
+  }
+}

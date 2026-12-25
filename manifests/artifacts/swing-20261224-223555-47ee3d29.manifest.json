@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "entries": [
+    {
+      "sha256": "3893988a9d4f966c3f6a9ec36a674d00b468454a6c219eb9e763adcbcd49cab5",
+      "size": 10618713,
+      "kind": "evidence",
+      "producer": {
+        "tool": "klt",
+        "version": "0.10.12.dev16+g9ff9a5764e1a",
+        "loom.repo": "2AMLogic/sg13g2-opamp",
+        "commit": "47ee3d2961075ad40ec291cb4181fffb1f2afb0e"
+      },
+      "uri": "artifact:evidence/2AMLogic__sg13g2-opamp/38/3893988a9d4f966c3f6a9ec36a674d00b468454a6c219eb9e763adcbcd49cab5",
+      "name": "swing/20261224-223555-47ee3d29/swing.tar.gz",
+      "media_type": "application/x-tar"
+    }
+  ]
+}

@@ -570,7 +570,9 @@ class SelectionConfig(unittest.TestCase):
                          ("COARSE_STEP", "coarse_step_v"), ("FINE_HALFSPAN", "fine_halfspan_v"),
                          ("FINE_STEP", "fine_step_v"), ("CRITERION_FRAC", "criterion_frac")):
             self.assertIn(f'{var}="{swing_post.CONFIG[key]}"', runner)
-        pins = json.loads((REPO / "signoff/characterization/selection.json").read_text(encoding="utf-8"))
+        # the archived lumped-netlist selection: the last one to pin the
+        # harness curves (issue #237 moved the committed record to two-pass)
+        pins = json.loads((REPO / "signoff/characterization/selections/lumped-harness/selection.json").read_text(encoding="utf-8"))
         self.assertEqual(pins["records"]["output-swing"]["swing_raw"]["config"], swing_post.CONFIG)
 
 

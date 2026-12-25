@@ -659,3 +659,21 @@ are not evidence about the circuit.
   host needed neither built OSDI models nor ngspice.
 - The signoff manifest is unchanged; item 5 stays uncited until all ten
   ratified rows have envelopes.
+
+## Re-run on the drawn netlist (DR 0008, issue #237)
+
+`klt/run.sh` ran the 45-point grid on the drawn `design/netlist/opamp_core.spice`
+on 2026-12-24: `klt/records/20261224-223520-47ee3d29.sim.json` (job
+`klt-sim-4dcea51ef444`, runner klt 0.10.0, ngspice-47, 45 of 45 pass), the
+per-corner logs and spectra under `klt/records/20261224-223520-47ee3d29/`,
+`records/20261224-223520-47ee3d29.{csv,md}`,
+`netlist-snapshots/20261224-223520-47ee3d29/` and the selection entry
+`klt/records/20261224-223520-47ee3d29.record.json`. The report selects it, with
+`noise_raw.batch.op_join: open-loop-ac` as its operating-point source.
+
+Integrated noise 105.533 uVrms at `mos_fs` / 125 C / 1.08 V against <= 108.9 uVrms
+(the lumped record read 108.949 uVrms there, a literal miss). `klt/records/20261224-223520-47ee3d29.compare.json`
+reports `disagree` against the harness record `20260918-203850-90844d2`: 270
+comparisons out of tolerance and one bound-verdict disagreement, that corner
+(harness 108.949 uVrms, a miss; this run 105.53 uVrms, a pass). The baseline
+simulated the lumped netlist, so the shift is the device representation.

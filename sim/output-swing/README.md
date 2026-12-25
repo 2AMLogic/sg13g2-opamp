@@ -549,3 +549,36 @@ finished in 1429 s on one host. A slower host could push the 263 s corner past
 - The manifest does not cite item 5 for these rows (`signoff/block-manifest.json` is unchanged): that waits until all ten ratified rows have envelopes (CMRR, statistical, remains a gap).
 - **Fixed sweep window.** This archived request used literal `analysis.args`. The committed envelope shows the −10 to +40 mV window stayed inside the edge guards at every archived corner. Tracked upstream: 2AMLogic/klayout-tools#3055 (since closed; the expression style was not changed). `<`/`>` are I/O redirection in `expr`, hence `lt`/`gt` (2AMLogic/klayout-tools#2940).
 - **Estimator checks on synthetic curves** (absent crossing, weak peak, disconnected qualifying regions, window-edge truncation) through ngspice remain optional hardening; the comparator tests cover the validity side.
+
+## Re-run on the drawn netlist (DR 0008, issue #237)
+
+`run.sh grid` collected the two-pass record of the drawn `design/netlist/opamp_core.spice`
+on 2026-12-24: run `20261224-223555-47ee3d29`, coarse job `klt-sim-805a0b1b07e4`
+and fine job `klt-sim-af19908a8c45` (runner klt 0.10.0, ngspice-47, `c7i.4xlarge`
+Spot), 45 coarse/fine pairs, `op_pass` 1 everywhere. `compare.json` says
+`no_same_dut_baseline`: the harness record simulated the lumped netlist, so no
+field is compared.
+
+**Two swing bounds are missed.** Headroom from VDD is 200.34 mV at `mos_ff` /
+-40 C / 1.08 V against >= 251 mV, and headroom from VSS is 125.81 mV at `mos_fs`
+/ -40 C / 1.08 V against >= 141 mV. The fine envelope records it: 15 corners
+pass all three literal bounds, 30 miss at least one. The tracking span passes
+(0.6335 V at `mos_ss` / 125 C / 1.08 V against >= 0.571 V; the lumped record
+read 0.570960 V there). The drawn output stage idles at about 25 % less current
+than the lumped cards simulated, and the swing is narrower. No bound moves; the
+report grades the two rows FAIL.
+
+Where the evidence lives:
+
+- The full bundle is in the artifact store:
+  `manifests/artifacts/swing-20261224-223555-47ee3d29.manifest.json` (10.6 MB tarball
+  with the waveforms, envelopes, requests, receipts and environment files).
+- The report cannot restore a bundle (its check runs offline, without the broker),
+  so the bytes the selection pins are also committed under tracked paths, copied
+  unchanged: `records/20261224-223555-47ee3d29.{csv,md}`,
+  `netlist-snapshots/20261224-223555-47ee3d29/opamp_core.spice`, the 90
+  pass-evidence files under `klt/records/20261224-223555-47ee3d29/` (about
+  15 MB, the weight of the harness curves of `corners/20260921-151759-707b34c`),
+  and, as `klt/records/20261224-223555-47ee3d29.*`, the two envelopes, the two
+  requests, `compare.json`, `selection.json`, the environment files and the two
+  receipts.

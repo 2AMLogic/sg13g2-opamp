@@ -535,3 +535,20 @@ Checks made before the real run, kept for the record:
 What the real run settled: the PSP-based DUT's transient converges at default
 tolerance under `klt sim`'s generated deck at all 45 corners.
 
+
+## Re-run on the drawn netlist (DR 0008, issue #237)
+
+`klt/run.sh` ran the 45-point grid on the drawn `design/netlist/opamp_core.spice`
+on 2026-12-24 and derived the batch record before the harness comparison:
+`records/20261224-223520-47ee3d29.{csv,md}`, `netlist-snapshots/20261224-223520-47ee3d29/`,
+`klt/records/20261224-223520-47ee3d29.sim.json` (job `klt-sim-2f232679ca44`, runner
+klt 0.10.0, ngspice-47, 45 of 45 pass) and its selection entry
+`klt/records/20261224-223520-47ee3d29.record.json` (`slew_klt`, audited by
+`slew_klt_audit`). The report selects it.
+
+Worst edge 7.513191 V/us at `mos_ss` / -40 C / 1.08 V against >= 7.51 V/us; all
+four validity flags are 1 at every point. `klt/records/20261224-223520-47ee3d29.compare.json`
+reports `disagree` against the harness record `20260918-210216-90844d2` (424
+comparisons out of tolerance, the largest `vd2_dc_v` at 125 C): that record
+simulated the lumped netlist, a different operating point (Iq about 25 % higher).
+No bound verdict disagrees.

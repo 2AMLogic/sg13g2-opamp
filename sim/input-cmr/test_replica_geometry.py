@@ -15,7 +15,7 @@ These tests pin what it must do, on both decks:
 * the committed geometry passes;
 * one parameter changed on one side only -- multiplicity, finger count,
   width, length, model -- is refused, naming the DUT device and the parameter;
-* a matching drawn geometry on both sides passes, and keeps the pair
+* a matching change of form on both sides passes, and keeps the pair
   replica's constant-current criterion where the committed geometry has it;
 * the klt deck's servo current follows the pair geometry it is evaluated at;
 * values are compared as SPICE numbers, and a card that cannot be read is
@@ -48,27 +48,30 @@ MECH = os.path.join(HERE, "testbench", "tb_cmr_mech.spice.tmpl")
 DECK = os.path.join(HERE, "klt", "tb_cmr.body.spice")
 REQUEST = os.path.join(HERE, "klt", "icmr.request.json")
 
-# The cards, as committed. The replica cards read the same in both decks.
-XM1 = "XM1 d1 inn tail vss sg13_lv_nmos w=3.2u l=0.13u ng=1 m=1"
-XM2 = "XM2 d2 inp tail vss sg13_lv_nmos w=3.2u l=0.13u ng=1 m=1"
-XM5 = "XM5 tail ibias vss vss sg13_lv_nmos w=2.2u l=0.52u ng=1 m=1"
-XMBIAS = "XMbias ibias ibias vss vss sg13_lv_nmos w=2.2u l=0.52u ng=1 m=1"
-R_PAIR = "XMpairr pdn gpv psn 0 sg13_lv_nmos w=3.2u l=0.13u ng=1 m=1"
-R_TAIL = "XM5r p5 rbx 0 0 sg13_lv_nmos w=2.2u l=0.52u ng=1 m=1"
-R_BIAS = "XMbiasr rbx rbx 0 0 sg13_lv_nmos w=2.2u l=0.52u ng=1 m=1"
+# The cards, as committed: DR-0008's drawn form (issue #237). The replica
+# cards read the same in both decks.
+XM1 = "XM1 d1 inn tail vss sg13_lv_nmos w=1.6u l=0.13u ng=1 m=2"
+XM2 = "XM2 d2 inp tail vss sg13_lv_nmos w=1.6u l=0.13u ng=1 m=2"
+XM5 = "XM5 tail ibias vss vss sg13_lv_nmos w=1.1u l=0.52u ng=1 m=2"
+XMBIAS = "XMbias ibias ibias vss vss sg13_lv_nmos w=1.1u l=0.52u ng=1 m=2"
+R_PAIR = "XMpairr pdn gpv psn 0 sg13_lv_nmos w=1.6u l=0.13u ng=1 m=2"
+R_TAIL = "XM5r p5 rbx 0 0 sg13_lv_nmos w=1.1u l=0.52u ng=1 m=2"
+R_BIAS = "XMbiasr rbx rbx 0 0 sg13_lv_nmos w=1.1u l=0.52u ng=1 m=2"
 SERVO = "Bsv 0 vthp i = 1e8 * (2.4615384615e-6 - i(Vsn))"
 
-# DR-0008's drawn form of the same devices: the same totals, split into
-# parallel units. A fixture, not the committed netlist.
-DRAWN = {XM1: XM1.replace("w=3.2u l=0.13u ng=1 m=1", "w=1.6u l=0.13u ng=1 m=2"),
-         XM2: XM2.replace("w=3.2u l=0.13u ng=1 m=1", "w=1.6u l=0.13u ng=1 m=2"),
-         XM5: XM5.replace("w=2.2u l=0.52u ng=1 m=1", "w=1.1u l=0.52u ng=1 m=2"),
-         XMBIAS: XMBIAS.replace("w=2.2u l=0.52u ng=1 m=1", "w=1.1u l=0.52u ng=1 m=2"),
-         R_PAIR: R_PAIR.replace("w=3.2u l=0.13u ng=1 m=1", "w=1.6u l=0.13u ng=1 m=2"),
-         R_TAIL: R_TAIL.replace("w=2.2u l=0.52u ng=1 m=1", "w=1.1u l=0.52u ng=1 m=2"),
-         R_BIAS: R_BIAS.replace("w=2.2u l=0.52u ng=1 m=1", "w=1.1u l=0.52u ng=1 m=2")}
+# The lumped form DR-0008's drawn cards replaced: the same totals in one
+# unit. A fixture, not the committed netlist.
+LUMPED = {XM1: XM1.replace("w=1.6u l=0.13u ng=1 m=2", "w=3.2u l=0.13u ng=1 m=1"),
+          XM2: XM2.replace("w=1.6u l=0.13u ng=1 m=2", "w=3.2u l=0.13u ng=1 m=1"),
+          XM5: XM5.replace("w=1.1u l=0.52u ng=1 m=2", "w=2.2u l=0.52u ng=1 m=1"),
+          XMBIAS: XMBIAS.replace("w=1.1u l=0.52u ng=1 m=2", "w=2.2u l=0.52u ng=1 m=1"),
+          R_PAIR: R_PAIR.replace("w=1.6u l=0.13u ng=1 m=2", "w=3.2u l=0.13u ng=1 m=1"),
+          R_TAIL: R_TAIL.replace("w=1.1u l=0.52u ng=1 m=2", "w=2.2u l=0.52u ng=1 m=1"),
+          R_BIAS: R_BIAS.replace("w=1.1u l=0.52u ng=1 m=2", "w=2.2u l=0.52u ng=1 m=1")}
 
-COMMITTED_CC = 100e-9 * (3.2 / 0.13)
+# 100 nA * m*W/L at the committed pair: two 1.6 um units are the 3.2 um of
+# the lumped card they replaced, so this number did not move with DR-0008.
+COMMITTED_CC = 100e-9 * (2 * 1.6 / 0.13)
 
 
 def _text(path):
@@ -156,36 +159,37 @@ class OneSidedChange(Scratch):
         return [(G.check(dut, path), path) for path in (mech, deck)]
 
     def test_dut_multiplicity_only(self):
-        # The issue's probe: XM2 m=1 -> m=2, both probes left as shipped.
-        for msgs, path in self.check("dut", (XM2, XM2.replace("m=1", "m=2"))):
+        # One multiplicity changed on the DUT alone: XM2 m=2 -> m=1, both
+        # probes left as shipped.
+        for msgs, path in self.check("dut", (XM2, XM2.replace("m=2", "m=1"))):
             with self.subTest(deck=os.path.basename(path)):
-                self.assertEqual(msgs, [f"XM2 m: DUT m=2, replica XMpairr m=1 ({_where(path, R_PAIR)})"])
+                self.assertEqual(msgs, [f"XM2 m: DUT m=1, replica XMpairr m=2 ({_where(path, R_PAIR)})"])
 
     def test_every_parameter_of_every_device(self):
         # (side, card, old fragment -> new fragment, message without the
         #  location, the replica card the location is taken from)
         cases = (
-            ("dut", XM1, "w=3.2u", "w=4u", "XM1 w: DUT w=4u, replica XMpairr w=3.2u", R_PAIR),
+            ("dut", XM1, "w=1.6u", "w=4u", "XM1 w: DUT w=4u, replica XMpairr w=1.6u", R_PAIR),
             ("dut", XM1, "l=0.13u", "l=0.15u", "XM1 l: DUT l=0.15u, replica XMpairr l=0.13u", R_PAIR),
             ("dut", XM1, "ng=1", "ng=2", "XM1 ng: DUT ng=2, replica XMpairr ng=1", R_PAIR),
-            ("dut", XM2, "m=1", "m=2", "XM2 m: DUT m=2, replica XMpairr m=1", R_PAIR),
-            ("dut", XM5, "w=2.2u", "w=2.4u", "XM5 w: DUT w=2.4u, replica XM5r w=2.2u", R_TAIL),
+            ("dut", XM2, "m=2", "m=1", "XM2 m: DUT m=1, replica XMpairr m=2", R_PAIR),
+            ("dut", XM5, "w=1.1u", "w=1.4u", "XM5 w: DUT w=1.4u, replica XM5r w=1.1u", R_TAIL),
             ("dut", XM5, "l=0.52u", "l=0.6u", "XM5 l: DUT l=0.6u, replica XM5r l=0.52u", R_TAIL),
             ("dut", XM5, "ng=1", "ng=3", "XM5 ng: DUT ng=3, replica XM5r ng=1", R_TAIL),
-            ("dut", XM5, "m=1", "m=2", "XM5 m: DUT m=2, replica XM5r m=1", R_TAIL),
+            ("dut", XM5, "m=2", "m=3", "XM5 m: DUT m=3, replica XM5r m=2", R_TAIL),
             ("dut", XM5, "sg13_lv_nmos", "sg13_lv_pmos",
              "XM5 model: DUT sg13_lv_pmos, replica XM5r sg13_lv_nmos", R_TAIL),
-            ("dut", XMBIAS, "w=2.2u", "w=2.0u", "XMbias w: DUT w=2.0u, replica XMbiasr w=2.2u", R_BIAS),
+            ("dut", XMBIAS, "w=1.1u", "w=1.0u", "XMbias w: DUT w=1.0u, replica XMbiasr w=1.1u", R_BIAS),
             ("dut", XMBIAS, "l=0.52u", "l=1.04u", "XMbias l: DUT l=1.04u, replica XMbiasr l=0.52u", R_BIAS),
             ("dut", XMBIAS, "ng=1", "ng=4", "XMbias ng: DUT ng=4, replica XMbiasr ng=1", R_BIAS),
-            ("dut", XMBIAS, "m=1", "m=3", "XMbias m: DUT m=3, replica XMbiasr m=1", R_BIAS),
-            ("replica", R_TAIL, "w=2.2u", "w=2.1u", "XM5 w: DUT w=2.2u, replica XM5r w=2.1u", R_TAIL),
-            ("replica", R_BIAS, "w=2.2u", "w=2.6u", "XMbias w: DUT w=2.2u, replica XMbiasr w=2.6u", R_BIAS),
+            ("dut", XMBIAS, "m=2", "m=3", "XMbias m: DUT m=3, replica XMbiasr m=2", R_BIAS),
+            ("replica", R_TAIL, "w=1.1u", "w=1.2u", "XM5 w: DUT w=1.1u, replica XM5r w=1.2u", R_TAIL),
+            ("replica", R_BIAS, "w=1.1u", "w=1.6u", "XMbias w: DUT w=1.1u, replica XMbiasr w=1.6u", R_BIAS),
             ("replica", R_TAIL, "l=0.52u", "l=0.45u", "XM5 l: DUT l=0.52u, replica XM5r l=0.45u", R_TAIL),
-            ("replica", R_BIAS, "m=1", "m=1.5", "XMbias m: DUT m=1, replica XMbiasr m=1.5", R_BIAS),
-            # The issue's probes: only the tail replica's finger count.
+            ("replica", R_BIAS, "m=2", "m=1.5", "XMbias m: DUT m=2, replica XMbiasr m=1.5", R_BIAS),
+            # Only the tail replica's finger count, then only its multiplicity.
             ("replica", R_TAIL, "ng=1", "ng=2", "XM5 ng: DUT ng=1, replica XM5r ng=2", R_TAIL),
-            ("replica", R_TAIL, "m=1", "m=2", "XM5 m: DUT m=1, replica XM5r m=2", R_TAIL),
+            ("replica", R_TAIL, "m=2", "m=1", "XM5 m: DUT m=2, replica XM5r m=1", R_TAIL),
             ("replica", R_BIAS, "sg13_lv_nmos", "sg13_lv_pmos",
              "XMbias model: DUT sg13_lv_nmos, replica XMbiasr sg13_lv_pmos", R_BIAS),
         )
@@ -206,53 +210,58 @@ class OneSidedChange(Scratch):
                                             f"XM2 l: DUT {dut_l}, replica XMpairr {r_l} {where}"])
 
     def test_all_differences_on_a_card_are_reported_not_only_the_first(self):
-        swap = (R_TAIL, R_TAIL.replace("w=2.2u", "w=2.4u").replace("ng=1", "ng=2"))
+        swap = (R_TAIL, R_TAIL.replace("w=1.1u", "w=1.2u").replace("ng=1", "ng=2"))
         for msgs, path in self.check("replica", swap):
             with self.subTest(deck=os.path.basename(path)):
                 where = f"({_where(path, R_TAIL)})"
-                self.assertEqual(msgs, [f"XM5 w: DUT w=2.2u, replica XM5r w=2.4u {where}",
+                self.assertEqual(msgs, [f"XM5 w: DUT w=1.1u, replica XM5r w=1.2u {where}",
                                         f"XM5 ng: DUT ng=1, replica XM5r ng=2 {where}"])
 
     def test_cli_exits_1_and_prints_each_differing_parameter(self):
-        dut, _, deck = self.deck(dut=[(XM2, XM2.replace("m=1", "m=2"))])
+        dut, _, deck = self.deck(dut=[(XM2, XM2.replace("m=2", "m=1"))])
         r = _cli("check", "--dut", dut, "--replica", deck)
         self.assertEqual(r.returncode, 1, r.stderr)
         self.assertEqual(r.stderr.splitlines(),
-                         [f"replica_geometry.py: XM2 m: DUT m=2, replica XMpairr m=1 ({_where(deck, R_PAIR)})"])
+                         [f"replica_geometry.py: XM2 m: DUT m=1, replica XMpairr m=2 ({_where(deck, R_PAIR)})"])
 
 
-class MatchingDrawnGeometry(Scratch):
-    def drawn(self, **only):
-        swaps = {name: [(c, DRAWN[c]) for c in cards]
+class MatchingOtherForm(Scratch):
+    """The committed geometry is DR-0008's drawn form; the lumped cards it
+    replaced are the fixture here. Both runners must follow the DUT into
+    EITHER form, and the pair criterion is m*W/L, so it does not move."""
+
+    def lumped(self, **only):
+        swaps = {name: [(c, LUMPED[c]) for c in cards]
                  for name, cards in (("dut", (XM1, XM2, XM5, XMBIAS)),
                                      ("mech", (R_PAIR, R_TAIL, R_BIAS)),
                                      ("deck", (R_PAIR, R_TAIL, R_BIAS)))}
         return self.deck(**{name: swaps[name] for name in (only or swaps)})
 
-    def test_drawn_fingering_on_both_sides_passes_both_decks(self):
-        dut, mech, deck = self.drawn()
+    def test_lumped_form_on_both_sides_passes_both_decks(self):
+        dut, mech, deck = self.lumped()
         self.assertEqual(G.check(dut, mech), [])
         self.assertEqual(G.check(dut, deck), [])
 
-    def test_drawn_pair_keeps_the_committed_criterion_and_servo_literal(self):
-        # m units of width w carry 100 nA * w/L apiece: 2 x 1.6 um is the
-        # 3.2 um it replaces, so neither the threshold nor the shipped
-        # servo literal moves.
-        dut, _, deck = self.drawn()
+    def test_the_lumped_pair_keeps_the_committed_criterion_and_servo_literal(self):
+        # m units of width w carry 100 nA * w/L apiece: the committed
+        # 2 x 1.6 um is the 3.2 um of the lumped card, so neither the
+        # threshold nor the shipped servo literal moves between the forms.
+        dut, _, deck = self.lumped()
         self.assertTrue(math.isclose(G.pair_cc_current(G.read_cards(dut, ["XM1"])), COMMITTED_CC, rel_tol=1e-15))
         self.assertEqual(G.check(dut, deck, servo=True), [])
 
     def test_one_side_left_lumped_is_refused(self):
-        dut, mech, _ = self.drawn(dut=True)
+        # A DUT still on the lumped cards against the committed (drawn) decks.
+        dut, mech, _ = self.lumped(dut=True)
         self.assertEqual([m.split(" (")[0] for m in G.check(dut, mech)],
-                         ["XM1 w: DUT w=1.6u, replica XMpairr w=3.2u",
-                          "XM1 m: DUT m=2, replica XMpairr m=1",
-                          "XM2 w: DUT w=1.6u, replica XMpairr w=3.2u",
-                          "XM2 m: DUT m=2, replica XMpairr m=1",
-                          "XM5 w: DUT w=1.1u, replica XM5r w=2.2u",
-                          "XM5 m: DUT m=2, replica XM5r m=1",
-                          "XMbias w: DUT w=1.1u, replica XMbiasr w=2.2u",
-                          "XMbias m: DUT m=2, replica XMbiasr m=1"])
+                         ["XM1 w: DUT w=3.2u, replica XMpairr w=1.6u",
+                          "XM1 m: DUT m=1, replica XMpairr m=2",
+                          "XM2 w: DUT w=3.2u, replica XMpairr w=1.6u",
+                          "XM2 m: DUT m=1, replica XMpairr m=2",
+                          "XM5 w: DUT w=2.2u, replica XM5r w=1.1u",
+                          "XM5 m: DUT m=1, replica XM5r m=2",
+                          "XMbias w: DUT w=2.2u, replica XMbiasr w=1.1u",
+                          "XMbias m: DUT m=1, replica XMbiasr m=2"])
 
 
 class ServoCurrent(Scratch):
@@ -261,15 +270,15 @@ class ServoCurrent(Scratch):
     moves that number, so the deck is held to the pair geometry the guard
     just matched it to."""
 
-    RESIZED_DUT = [(c, c.replace("w=3.2u", "w=4u")) for c in (XM1, XM2)]
-    RESIZED_PAIR = (R_PAIR, R_PAIR.replace("w=3.2u", "w=4u"))
+    RESIZED_DUT = [(c, c.replace("w=1.6u", "w=4u")) for c in (XM1, XM2)]
+    RESIZED_PAIR = (R_PAIR, R_PAIR.replace("w=1.6u", "w=4u"))
 
     def test_resized_pair_with_the_shipped_servo_literal_is_refused(self):
         dut, _, deck = self.deck(dut=self.RESIZED_DUT, deck=[self.RESIZED_PAIR])
         msgs = G.check(dut, deck, servo=True)
         self.assertEqual(msgs,
                          ["Bsv: servo current 2.4615384615e-6 A, but 100 nA * m*W/L at XM1 "
-                          f"(w=4u l=0.13u m=1) is {100e-9 * (4 / 0.13)!r} A ({_where(deck, SERVO)})"])
+                          f"(w=4u l=0.13u m=2) is {100e-9 * (2 * 4 / 0.13)!r} A ({_where(deck, SERVO)})"])
 
     def test_matching_geometry_alone_does_not_pass_the_servo_check(self):
         dut, _, deck = self.deck(dut=self.RESIZED_DUT, deck=[self.RESIZED_PAIR])
@@ -279,14 +288,14 @@ class ServoCurrent(Scratch):
         self.assertIn("replica_geometry.py: Bsv: servo current", r.stderr)
 
     def test_updated_servo_literal_passes(self):
-        updated = SERVO.replace("2.4615384615e-6", repr(100e-9 * (4 / 0.13)))
+        updated = SERVO.replace("2.4615384615e-6", repr(100e-9 * (2 * 4 / 0.13)))
         dut, _, deck = self.deck(dut=self.RESIZED_DUT, deck=[self.RESIZED_PAIR, (SERVO, updated)])
         self.assertEqual(G.check(dut, deck, servo=True), [])
 
-    def test_drawn_multiplicity_scales_the_criterion(self):
-        # m=2 units of 1.6 um draw twice one unit's 100 nA * 1.6u/0.13u,
-        # which is the shipped literal again.
-        dut, _, deck = self.deck(dut=[(c, DRAWN[c]) for c in (XM1, XM2)], deck=[(R_PAIR, DRAWN[R_PAIR])])
+    def test_the_lumped_multiplicity_keeps_the_criterion(self):
+        # One 3.2 um unit draws the same 100 nA * W/L as the committed two
+        # 1.6 um units, which is the shipped literal again.
+        dut, _, deck = self.deck(dut=[(c, LUMPED[c]) for c in (XM1, XM2)], deck=[(R_PAIR, LUMPED[R_PAIR])])
         self.assertTrue(math.isclose(G.pair_cc_current(G.read_cards(dut, ["XM1"])), COMMITTED_CC, rel_tol=1e-15))
         self.assertEqual(G.check(dut, deck, servo=True), [])
 
@@ -307,60 +316,61 @@ class ServoCurrent(Scratch):
         # value: the differing cards are the message.
         dut, _, deck = self.deck(dut=self.RESIZED_DUT)
         self.assertEqual([m.split(" (")[0] for m in G.check(dut, deck, servo=True)],
-                         ["XM1 w: DUT w=4u, replica XMpairr w=3.2u",
-                          "XM2 w: DUT w=4u, replica XMpairr w=3.2u"])
+                         ["XM1 w: DUT w=4u, replica XMpairr w=1.6u",
+                          "XM2 w: DUT w=4u, replica XMpairr w=1.6u"])
 
 
 class ReadingCards(Scratch):
     def test_values_are_compared_as_spice_numbers(self):
-        for old, new in (("w=3.2u", "w=3.20u"), ("w=3.2u", "w=3.2e-6"), ("w=3.2u", "w=3200n"),
-                         ("l=0.13u", "l=130n"), ("l=0.13u", "l=1.3e-7"), ("m=1", "m=1.0"),
-                         ("ng=1", "NG=1"), ("m=1", "M=01")):
+        for old, new in (("w=1.6u", "w=1.60u"), ("w=1.6u", "w=1.6e-6"), ("w=1.6u", "w=1600n"),
+                         ("l=0.13u", "l=130n"), ("l=0.13u", "l=1.3e-7"), ("m=2", "m=2.0"),
+                         ("ng=1", "NG=1"), ("m=2", "M=02")):
             with self.subTest(new=new):
                 dut, mech, _ = self.deck(mech=[(R_PAIR, R_PAIR.replace(old, new))])
                 self.assertEqual(G.check(dut, mech), [])
 
     def test_assignment_whitespace_and_comments_on_both_sides(self):
-        for form in ("m = 2", "m= 2", "m =2", "m=2 ; was m=1",
-                     "m=2 $ was m=1", "m=2 // was m=1",
-                     "m=2 ; was m=1\n+ $ still a comment", "m=1\n+$ was m=2"):
+        for form in ("m = 1", "m= 1", "m =1", "m=1 ; was m=2",
+                     "m=1 $ was m=2", "m=1 // was m=2",
+                     "m=1 ; was m=2\n+ $ still a comment", "m=2\n+$ was m=1"):
             for side in ("dut", "mech", "deck"):
                 with self.subTest(form=form, side=side):
                     card = XM5 if side == "dut" else R_TAIL
-                    dut, mech, deck = self.deck(**{side: [(card, card.replace("m=1", form))]})
+                    dut, mech, deck = self.deck(**{side: [(card, card.replace("m=2", form))]})
                     path = deck if side == "deck" else mech
-                    dv, rv = (2, 1) if side == "dut" else (1, 2)
+                    dv, rv = (1, 2) if side == "dut" else (2, 1)
                     self.assertEqual(G.check(dut, path), [
                         f"XM5 m: DUT m={dv}, replica XM5r m={rv} ({_where(path, R_TAIL)})"])
 
     def test_comment_before_continuation_leaves_active_assignments(self):
         dut, mech, _ = self.deck(mech=[(R_TAIL, R_TAIL.replace(
-            " ng=1 m=1", " ; old m=2\n+ ng = 1 m = 1 ; old ng=3"))])
+            " ng=1 m=2", " ; old m=1\n+ ng = 1 m = 2 ; old ng=3"))])
         self.assertEqual(G.check(dut, mech), [])
 
     def test_a_bare_number_is_not_the_suffixed_one(self):
-        # SPICE reads a bare `3.2` as 3.2 (metres, for a width), not 3.2u.
-        dut, mech, _ = self.deck(mech=[(R_PAIR, R_PAIR.replace("w=3.2u", "w=3.2"))])
+        # SPICE reads a bare `1.6` as 1.6 (metres, for a width), not 1.6u.
+        dut, mech, _ = self.deck(mech=[(R_PAIR, R_PAIR.replace("w=1.6u", "w=1.6"))])
         self.assertEqual([m.split(" (")[0] for m in G.check(dut, mech)],
-                         ["XM1 w: DUT w=3.2u, replica XMpairr w=3.2",
-                          "XM2 w: DUT w=3.2u, replica XMpairr w=3.2"])
+                         ["XM1 w: DUT w=1.6u, replica XMpairr w=1.6",
+                          "XM2 w: DUT w=1.6u, replica XMpairr w=1.6"])
 
     def test_a_resize_smaller_than_one_percent_is_still_a_resize(self):
-        dut, mech, _ = self.deck(mech=[(R_PAIR, R_PAIR.replace("w=3.2u", "w=3.19u"))])
+        dut, mech, _ = self.deck(mech=[(R_PAIR, R_PAIR.replace("w=1.6u", "w=1.59u"))])
         self.assertEqual(len(G.check(dut, mech)), 2)
 
     def test_omitted_ng_or_m_is_the_simulator_default(self):
-        dut, mech, _ = self.deck(mech=[(R_TAIL, "XM5r p5 rbx 0 0 sg13_lv_nmos w=2.2u l=0.52u")])
-        self.assertEqual(G.check(dut, mech), [])
-        dut, mech, _ = self.deck(dut=[(XM5, XM5.replace(" m=1", ""))], mech=[(R_TAIL, R_TAIL.replace(" m=1", ""))])
-        self.assertEqual(G.check(dut, mech), [])
-        dut, mech, _ = self.deck(dut=[(XM5, XM5.replace(" m=1", " m=2"))], mech=[(R_TAIL, R_TAIL.replace(" m=1", ""))])
+        dut, mech, _ = self.deck(mech=[(R_TAIL, "XM5r p5 rbx 0 0 sg13_lv_nmos w=1.1u l=0.52u")])
         self.assertEqual([m.split(" (")[0] for m in G.check(dut, mech)],
                          ["XM5 m: DUT m=2, replica XM5r m=1"])
+        dut, mech, _ = self.deck(dut=[(XM5, XM5.replace(" m=2", ""))], mech=[(R_TAIL, R_TAIL.replace(" m=2", ""))])
+        self.assertEqual(G.check(dut, mech), [])
+        dut, mech, _ = self.deck(dut=[(XM5, XM5.replace(" m=2", ""))], mech=[(R_TAIL, R_TAIL.replace(" m=2", " m=3"))])
+        self.assertEqual([m.split(" (")[0] for m in G.check(dut, mech)],
+                         ["XM5 m: DUT m=1, replica XM5r m=3"])
 
     def test_omitted_w_or_l_is_refused_on_either_side(self):
         for dut_swaps, mech_swaps, needle in (
-                ((), [(R_TAIL, R_TAIL.replace(" w=2.2u", ""))], "XM5 w: DUT w=2.2u, replica XM5r has no w"),
+                ((), [(R_TAIL, R_TAIL.replace(" w=1.1u", ""))], "XM5 w: DUT w=1.1u, replica XM5r has no w"),
                 ([(XM5, XM5.replace(" l=0.52u", ""))], (), "XM5 l: DUT has no l, replica XM5r l=0.52u"),
                 ([(XM5, XM5.replace(" l=0.52u", ""))], [(R_TAIL, R_TAIL.replace(" l=0.52u", ""))],
                  "XM5 l: DUT has no l, replica XM5r has no l")):
@@ -406,11 +416,11 @@ class ReadingCards(Scratch):
         self.assertEqual(G.read_cards(mech, ["XMpairr"])["XMPAIRR"].where, _where(mech, R_PAIR))
 
     def test_cards_are_found_by_name_whatever_their_line_or_case(self):
-        dut, mech, _ = self.deck(mech=[(R_TAIL, R_TAIL.replace("w=2.2u", "w=2.3u"))])
+        dut, mech, _ = self.deck(mech=[(R_TAIL, R_TAIL.replace("w=1.1u", "w=1.2u"))])
         lines = _text(mech).splitlines()
         card = lines.pop(next(i for i, ln in enumerate(lines) if ln.startswith("XM5r ")))
         Path(mech).write_text("\n".join(["* moved to the top", card, *lines]) + "\n", encoding="utf-8")
-        self.assertEqual(G.check(dut, mech), [f"XM5 w: DUT w=2.2u, replica XM5r w=2.3u ({mech}:2)"])
+        self.assertEqual(G.check(dut, mech), [f"XM5 w: DUT w=1.1u, replica XM5r w=1.2u ({mech}:2)"])
 
     def test_instance_and_model_names_match_case_insensitively(self):
         dut, mech, _ = self.deck(dut=[(XM5, XM5.replace("sg13_lv_nmos", "SG13_LV_NMOS"))],

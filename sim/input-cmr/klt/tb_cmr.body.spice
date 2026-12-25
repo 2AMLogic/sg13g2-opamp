@@ -55,25 +55,31 @@ Cload out vss 2e-12
 
 * --- tail-device replica (M5 geometry) ---------------------------------
 Irbias 0 rbx dc 10u
-XMbiasr rbx rbx 0 0 sg13_lv_nmos w=2.2u l=0.52u ng=1 m=1
+XMbiasr rbx rbx 0 0 sg13_lv_nmos w=1.1u l=0.52u ng=1 m=2
 Bd5 p5 0 v = v(inp)
-XM5r p5 rbx 0 0 sg13_lv_nmos w=2.2u l=0.52u ng=1 m=1
+XM5r p5 rbx 0 0 sg13_lv_nmos w=1.1u l=0.52u ng=1 m=2
 
 * --- pair-device replica (M1/M2 geometry), constant-current servo -------
 * Source follows the DUT's tail; drain = source + 0.6 V capped at VDD - 0.02 V;
 * Vsn is a 0 V series sense source (Id = i(Vsn)). The servo node vthp is driven
 * by a current K*(Icc - Id) into Rsv = 1 ohm, so at the root Id = Icc to within
-* ~1e-4 relative (0.06 mV in Vth against K = 1e9; K = 1e9 makes ngspice ~50x slower per sweep point); Icc = 100 nA * m*W/L at the DUT pair, 100 nA * 3.2/0.13 here. The gate is clamped to
+* ~1e-4 relative (0.06 mV in Vth against K = 1e9; K = 1e9 makes ngspice ~50x slower per sweep point); Icc = 100 nA * m*W/L at the DUT pair, 100 nA * 3.2/0.13 here (m*W/L at two 1.6 um units, DR 0008). The gate is clamped to
 * Vgs in [0, 1] V so the servo has the single physical root (without the clamp a
 * second, unphysical root exists at large negative Vgs).
 Bps psn 0 v = v(tail)
 Bpd pdn0 0 v = min(v(tail) + 0.6, v(vdd) - 0.02)
 Vsn pdn0 pdn 0
 Bgp gpv 0 v = v(tail) + min(max(v(vthp), 0), 1)
-XMpairr pdn gpv psn 0 sg13_lv_nmos w=3.2u l=0.13u ng=1 m=1
+XMpairr pdn gpv psn 0 sg13_lv_nmos w=1.6u l=0.13u ng=1 m=2
 Rsv vthp 0 1
 Bsv 0 vthp i = 1e8 * (2.4615384615e-6 - i(Vsn))
-* Start the servo at its physical root (Vth 0.3-0.53 V over the grid; 0.45 V is mid-range). Without this the first sweep point
-* (Vcm = 0) needs source stepping, and the dynamic/true gmin-stepping failures it logs
-* first are classed by klt as `nonconvergence` (this request fails on that diagnostic).
-.nodeset v(vthp)=0.45
+* Start the first sweep point (Vcm = 0) where it physically sits: the servo at
+* its root (Vth 0.3-0.53 V over the grid; 0.45 V is mid-range), and the pair off,
+* so the tail and the output at vss. Without the servo value the first point needs
+* source stepping; without the two rail values it does on the drawn fingering
+* (DR 0008) at mos_ss / 27 C / 1.08 V. The dynamic/true gmin-stepping failures that
+* logs first are classed by klt as `nonconvergence` (this request fails on that
+* diagnostic). A nodeset is a first-iteration hint only: it moves the solver's
+* starting point, not the circuit, and the converged sweep differs from a
+* source-stepped one only within the solver tolerance (DR-0005).
+.nodeset v(vthp)=0.45 v(tail)=0 v(out)=0

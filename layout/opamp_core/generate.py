@@ -31,9 +31,11 @@ asserted, in two steps that are only worth something together:
 
 * :func:`verify_against_netlist` parses
   ``design/netlist/opamp_core.spice`` and asserts that the device table below
-  -- every instance name, model, W, L and drain/gate/source/bulk net -- is
-  what the file actually says, so the layout stays answerable to the netlist
-  rather than to a transcription of it.
+  -- every instance name, model, L and drain/gate/source/bulk net, and the
+  unit geometry ``w``/``ng``/``m`` each device is drawn as
+  (:func:`drawn_form`, DR 0008) -- is what the file actually says, so the
+  layout stays answerable to the netlist rather than to a transcription
+  of it.
 * :func:`check_connectivity` re-extracts the drawn interconnect with
   KLayout's own ``LayoutToNetlist`` and asserts that every device terminal
   lands on the net that table puts it on, that no two nets share an extracted
@@ -315,6 +317,44 @@ def _microns(value: str) -> float:
     return float(value[:-1]) if value.endswith("u") else float(value)
 
 
+def _count(value: str) -> float:
+    """An ``ng`` / ``m`` parameter as a number; a card without it gets the
+    simulator's default of 1."""
+    return float(value) if value else 1.0
+
+
+def drawn_form(inst: str) -> tuple[float, int, int]:
+    """The card the layout draws for netlist instance ``inst``: (w, ng, m).
+
+    This is DR 0008's device representation (issue #237): the schematic
+    writes each transistor as it is drawn. A matched pair device is
+    :data:`UNITS_PER_DEVICE` parallel single-finger units of the pair's
+    width split between them, ``w=<unit> ng=1 m=<units>``; a folded device
+    is ``fingers`` fingers whose widths sum to the total, ``w=<total>
+    ng=<fingers> m=1``. ``w * m`` is always the device's total width; ``ng``
+    subdivides ``w`` into fingers ``w / ng`` wide and never multiplies it.
+    """
+    for pair in PAIRS:
+        if inst in (pair.inst_a, pair.inst_b):
+            return pair.w_total_um / UNITS_PER_DEVICE, 1, UNITS_PER_DEVICE
+    for dev in FOLDED:
+        if dev.inst == inst:
+            return dev.w_total_um, dev.fingers, 1
+    raise KeyError(inst)
+
+
+def unit_geometry(inst: str, path: Path = NETLIST_PATH) -> tuple[float, int, int]:
+    """``(w um, ng, m)`` of netlist instance ``inst``, read off its card.
+
+    The numbers :func:`drawn_form` holds the card to, as the card writes
+    them; :func:`verify_against_netlist` is what proves the two agree.
+    """
+    params = parse_netlist(path)[inst]["params"]
+    return (_microns(params["w"]),
+            int(_count(params.get("ng", "1"))),
+            int(_count(params.get("m", "1"))))
+
+
 def verify_against_netlist(path: Path = NETLIST_PATH) -> list[str]:
     """Check this module's device table against the netlist file itself.
 
@@ -325,6 +365,13 @@ def verify_against_netlist(path: Path = NETLIST_PATH) -> list[str]:
     transcription of it that could drift the next time the schematic is
     re-netlisted.
 
+    Each MOS card is checked for its *unit geometry*: the instance name,
+    model, L and the four nets, then ``w``, ``ng`` and ``m`` against
+    :func:`drawn_form` -- the per-unit width and the number of parallel
+    units (``m``) and series fingers (``ng``) this layout actually draws.
+    A lumped ``ng=1 m=1`` card of the right total width is refused: it is a
+    different device from the one drawn (DR 0008).
+
     It is still not LVS: no device is *recognised* from the geometry, and
     nothing checks that a drawn transistor is the transistor the model card
     names. That is ``klt lvs``, T1 item 4.
@@ -332,24 +379,21 @@ def verify_against_netlist(path: Path = NETLIST_PATH) -> list[str]:
     problems: list[str] = []
     instances = parse_netlist(path)
 
-    expected: dict[str, tuple[str, float, float, tuple[str, ...]]] = {}
+    expected: dict[str, tuple[str, float, tuple[str, ...]]] = {}
     for pair in PAIRS:
         expected[pair.inst_a] = (
             pair.flavour,
-            pair.w_total_um,
             pair.l_um,
             (pair.drain_a, pair.gate_a, pair.source_net, pair.body_net),
         )
         expected[pair.inst_b] = (
             pair.flavour,
-            pair.w_total_um,
             pair.l_um,
             (pair.drain_b, pair.gate_b, pair.source_net, pair.body_net),
         )
     for dev in FOLDED:
         expected[dev.inst] = (
             dev.flavour,
-            dev.w_total_um,
             dev.l_um,
             (dev.drain_net, dev.gate_net, dev.source_net, dev.body_net),
         )
@@ -363,7 +407,7 @@ def verify_against_netlist(path: Path = NETLIST_PATH) -> list[str]:
             f"this layout draws instances the netlist does not have: {extra}"
         )
 
-    for name, (model, w_um, l_um, nodes) in sorted(expected.items()):
+    for name, (model, l_um, nodes) in sorted(expected.items()):
         found = instances.get(name)
         if found is None:
             continue
@@ -374,18 +418,29 @@ def verify_against_netlist(path: Path = NETLIST_PATH) -> list[str]:
                 f"{name}: netlist nodes {tuple(found['nodes'])} != the "
                 f"drain/gate/source/bulk nets this layout wires, {nodes}"
             )
-        for key, want in (("w", w_um), ("l", l_um)):
-            have = _microns(found["params"].get(key, "nan"))
-            if abs(have - want) > 1e-9:
+        w, ng, m = drawn_form(name)
+        as_drawn = f"w={w:g} um ng={ng} m={m}"
+        for key, want in (("w", w), ("l", l_um)):
+            raw = found["params"].get(key, "nan")
+            try:
+                have = _microns(raw)
+            except ValueError:
+                have = None
+            if have is None or abs(have - want) > 1e-9:
                 problems.append(
-                    f"{name}: netlist {key}={have} um, layout draws {want} um"
+                    f"{name}: netlist {key}={raw}, layout draws "
+                    f"{as_drawn} (l={l_um:g} um)"
                 )
-        for key in ("ng", "m"):
-            if found["params"].get(key, "1") != "1":
+        for key, want in (("ng", float(ng)), ("m", float(m))):
+            raw = found["params"].get(key, "1")
+            try:
+                have = _count(raw)
+            except ValueError:
+                have = None
+            if have is None or have != want:
                 problems.append(
-                    f"{name}: netlist sets {key}={found['params'][key]}, which this "
-                    "layout does not implement (it draws ng=1, m=1 devices and "
-                    "folds/splits them itself)"
+                    f"{name}: netlist sets {key}={raw}, but this layout draws "
+                    f"{name} as {as_drawn}"
                 )
 
     cap = instances.get("XCc")
