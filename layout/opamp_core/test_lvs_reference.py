@@ -119,13 +119,15 @@ class ReferenceFreshnessTest(unittest.TestCase):
     def test_reference_expands_each_card_s_own_ng_and_m(self):
         text = lr.build_reference()
         cards = [ln for ln in text.splitlines() if ln.startswith("M")]
-        # 38 devices = 37 MOS cards (18 pair units and dummies, 19 fingers) + Cc
-        self.assertEqual(len(cards) + sum(ln.startswith("Cc ") for ln in text.splitlines()), 38)
+        # 32 devices = 31 MOS cards (12 pair units, 19 fingers) + Cc; the
+        # arrays' dummy columns are not listed (klt drops them at extraction)
+        self.assertEqual(len(cards) + sum(ln.startswith("Cc ") for ln in text.splitlines()), 32)
+        self.assertEqual([c for c in cards if "_dummy" in c], [])
         for inst, length, width, count in (
             ("M5", "0.52", "1.1", 2), ("Mb", "0.52", "1.1", 2),
             ("M7", "0.52", "1.7", 7), ("M6", "1.04", "2.75", 12),
         ):
-            own = [ln for ln in cards if ln.startswith(inst) and "_dummy" not in ln]
+            own = [ln for ln in cards if ln.startswith(inst)]
             self.assertEqual(len(own), count, inst)
             for ln in own:
                 self.assertTrue(ln.endswith(f"L={length}U W={width}U"), (inst, ln))

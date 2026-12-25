@@ -38,10 +38,13 @@ from klt_envelope import InputError  # noqa: E402
 from stimulus_fixtures import shift_gains, simulate_netlist  # noqa: E402
 
 RECORDS = os.path.join(HERE, "records")
-CMRR = sorted(glob.glob(os.path.join(RECORDS, "*.cmrr.sim.json")))[-1]
-PSRR = sorted(glob.glob(os.path.join(RECORDS, "*.direct.sim.json")))[-1]
+# The lumped-netlist envelopes and netlist these tests were written against:
+# since issue #237 the newest envelopes and the design netlist are the drawn
+# fingering, a different circuit from the harness record below.
+CMRR = os.path.join(RECORDS, "20261125-011804-02d78dd.cmrr.sim.json")
+PSRR = os.path.join(RECORDS, "20261125-011604-02d78dd.direct.sim.json")
 HARNESS = os.path.join(HERE, "..", "records", "20260921-151815-707b34c.csv")
-NETLIST = Path(HERE).parents[2] / C.DUT
+NETLIST = Path(HERE).parents[2] / "sim/cmrr-psrr/netlist-snapshots/20260921-151815-707b34c/opamp_core.spice"
 RESIZED = NETLIST.read_text().replace("w=3.2u l=0.13u", "w=3.3u l=0.13u", 1)
 RECOMMENTED = NETLIST.read_text().replace("XM1 d1", "* reviewed by hand\n\nXM1 d1", 1)
 

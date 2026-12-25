@@ -37,7 +37,8 @@ from stimulus_fixtures import shift_gains, simulate_netlist  # noqa: E402
 RECORDS = os.path.join(HERE, "records")
 JOIN = os.path.join(RECORDS, "20261016-171154-ff5ee9a.compare.json")
 ENVELOPE = sorted(glob.glob(os.path.join(RECORDS, "*.direct.sim.json")))[0]
-NETLIST = Path(HERE).parents[2] / CD.DUT
+# the lumped netlist this envelope simulated (issue #237 moved the design one)
+NETLIST = Path(HERE).parents[2] / "sim/cmrr-psrr/netlist-snapshots/20260921-151815-707b34c/opamp_core.spice"
 RESIZED = NETLIST.read_text().replace("w=3.2u l=0.13u", "w=3.3u l=0.13u", 1)
 RECOMMENTED = NETLIST.read_text().replace("XM1 d1", "* reviewed by hand\n\nXM1 d1", 1)
 

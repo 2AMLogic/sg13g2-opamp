@@ -1,0 +1,3477 @@
+{
+  "schema": "sg13g2-opamp/input-noise/klt-compare/1",
+  "points_compared": 45,
+  "tolerances": {
+    "inoise_int_vrms": {
+      "abs": 0.0,
+      "rel": 2e-05,
+      "unit": "Vrms"
+    },
+    "inoise_100hz_v_rthz": {
+      "abs": 0.0,
+      "rel": 2e-05,
+      "unit": "V/rtHz"
+    },
+    "inoise_1khz_v_rthz": {
+      "abs": 0.0,
+      "rel": 2e-05,
+      "unit": "V/rtHz"
+    },
+    "inoise_10khz_v_rthz": {
+      "abs": 0.0,
+      "rel": 2e-05,
+      "unit": "V/rtHz"
+    },
+    "inoise_100khz_v_rthz": {
+      "abs": 0.0,
+      "rel": 2e-05,
+      "unit": "V/rtHz"
+    },
+    "inoise_1mhz_v_rthz": {
+      "abs": 0.0,
+      "rel": 2e-05,
+      "unit": "V/rtHz"
+    }
+  },
+  "tolerances_provisional": false,
+  "not_compared": [
+    "op_pass / clgain_* (need a second analysis per corner; klt sim runs one)",
+    "flicker/thermal split and crosscheck columns (derived by the harness from the written spectrum)"
+  ],
+  "out_of_tolerance": [
+    "mos_tt_-40C_1.08V inoise_int_vrms: tool 7.79335865e-05 vs harness 7.85085e-05 (delta -5.75e-07 Vrms, tolerance 1.57e-09)",
+    "mos_tt_-40C_1.08V inoise_100hz_v_rthz: tool 2.48146157e-06 vs harness 2.50089e-06 (delta -1.94e-08 V/rtHz, tolerance 5e-11)",
+    "mos_tt_-40C_1.08V inoise_1khz_v_rthz: tool 7.84936468e-07 vs harness 7.91078e-07 (delta -6.14e-09 V/rtHz, tolerance 1.58e-11)",
+    "mos_tt_-40C_1.08V inoise_10khz_v_rthz: tool 2.48943097e-07 vs harness 2.50879e-07 (delta -1.94e-09 V/rtHz, tolerance 5.02e-12)",
+    "mos_tt_-40C_1.08V inoise_100khz_v_rthz: tool 8.09799356e-08 vs harness 8.1573e-08 (delta -5.93e-10 V/rtHz, tolerance 1.63e-12)",
+    "mos_tt_-40C_1.08V inoise_1mhz_v_rthz: tool 3.19598737e-08 vs harness 3.21484e-08 (delta -1.89e-10 V/rtHz, tolerance 6.43e-13)",
+    "mos_tt_-40C_1.20V inoise_int_vrms: tool 7.67087902e-05 vs harness 7.72241e-05 (delta -5.15e-07 Vrms, tolerance 1.54e-09)",
+    "mos_tt_-40C_1.20V inoise_100hz_v_rthz: tool 2.4500435e-06 vs harness 2.46776e-06 (delta -1.77e-08 V/rtHz, tolerance 4.94e-11)",
+    "mos_tt_-40C_1.20V inoise_1khz_v_rthz: tool 7.74977344e-07 vs harness 7.80579e-07 (delta -5.6e-09 V/rtHz, tolerance 1.56e-11)",
+    "mos_tt_-40C_1.20V inoise_10khz_v_rthz: tool 2.45718504e-07 vs harness 2.47481e-07 (delta -1.76e-09 V/rtHz, tolerance 4.95e-12)",
+    "mos_tt_-40C_1.20V inoise_100khz_v_rthz: tool 7.97284202e-08 vs harness 8.02616e-08 (delta -5.33e-10 V/rtHz, tolerance 1.61e-12)",
+    "mos_tt_-40C_1.20V inoise_1mhz_v_rthz: tool 3.09605637e-08 vs harness 3.11055e-08 (delta -1.45e-10 V/rtHz, tolerance 6.22e-13)",
+    "mos_tt_-40C_1.32V inoise_int_vrms: tool 7.50307963e-05 vs harness 7.55027e-05 (delta -4.72e-07 Vrms, tolerance 1.51e-09)",
+    "mos_tt_-40C_1.32V inoise_100hz_v_rthz: tool 2.39746142e-06 vs harness 2.41355e-06 (delta -1.61e-08 V/rtHz, tolerance 4.83e-11)",
+    "mos_tt_-40C_1.32V inoise_1khz_v_rthz: tool 7.58342273e-07 vs harness 7.63427e-07 (delta -5.08e-09 V/rtHz, tolerance 1.53e-11)",
+    "mos_tt_-40C_1.32V inoise_10khz_v_rthz: tool 2.40435438e-07 vs harness 2.42037e-07 (delta -1.6e-09 V/rtHz, tolerance 4.84e-12)",
+    "mos_tt_-40C_1.32V inoise_100khz_v_rthz: tool 7.79875583e-08 vs harness 7.84755e-08 (delta -4.88e-10 V/rtHz, tolerance 1.57e-12)",
+    "mos_tt_-40C_1.32V inoise_1mhz_v_rthz: tool 3.02150804e-08 vs harness 3.03569e-08 (delta -1.42e-10 V/rtHz, tolerance 6.07e-13)",
+    "mos_tt_27C_1.08V inoise_int_vrms: tool 8.78108086e-05 vs harness 8.92841e-05 (delta -1.47e-06 Vrms, tolerance 1.79e-09)",
+    "mos_tt_27C_1.08V inoise_100hz_v_rthz: tool 2.79716435e-06 vs harness 2.84582e-06 (delta -4.87e-08 V/rtHz, tolerance 5.69e-11)",
+    "mos_tt_27C_1.08V inoise_1khz_v_rthz: tool 8.8479617e-07 vs harness 9.00182e-07 (delta -1.54e-08 V/rtHz, tolerance 1.8e-11)",
+    "mos_tt_27C_1.08V inoise_10khz_v_rthz: tool 2.80602728e-07 vs harness 2.85464e-07 (delta -4.86e-09 V/rtHz, tolerance 5.71e-12)",
+    "mos_tt_27C_1.08V inoise_100khz_v_rthz: tool 9.12453146e-08 vs harness 9.2773e-08 (delta -1.53e-09 V/rtHz, tolerance 1.86e-12)",
+    "mos_tt_27C_1.08V inoise_1mhz_v_rthz: tool 3.59389436e-08 vs harness 3.64571e-08 (delta -5.18e-10 V/rtHz, tolerance 7.29e-13)",
+    "mos_tt_27C_1.20V inoise_int_vrms: tool 8.58836083e-05 vs harness 8.7293e-05 (delta -1.41e-06 Vrms, tolerance 1.75e-09)",
+    "mos_tt_27C_1.20V inoise_100hz_v_rthz: tool 2.73973564e-06 vs harness 2.78673e-06 (delta -4.7e-08 V/rtHz, tolerance 5.57e-11)",
+    "mos_tt_27C_1.20V inoise_1khz_v_rthz: tool 8.66619489e-07 vs harness 8.81477e-07 (delta -1.49e-08 V/rtHz, tolerance 1.76e-11)",
+    "mos_tt_27C_1.20V inoise_10khz_v_rthz: tool 2.74803879e-07 vs harness 2.79495e-07 (delta -4.69e-09 V/rtHz, tolerance 5.59e-12)",
+    "mos_tt_27C_1.20V inoise_100khz_v_rthz: tool 8.9254347e-08 vs harness 9.07178e-08 (delta -1.46e-09 V/rtHz, tolerance 1.81e-12)",
+    "mos_tt_27C_1.20V inoise_1mhz_v_rthz: tool 3.4889359e-08 vs harness 3.53527e-08 (delta -4.63e-10 V/rtHz, tolerance 7.07e-13)",
+    "mos_tt_27C_1.32V inoise_int_vrms: tool 8.36982687e-05 vs harness 8.4968e-05 (delta -1.27e-06 Vrms, tolerance 1.7e-09)",
+    "mos_tt_27C_1.32V inoise_100hz_v_rthz: tool 2.67053927e-06 vs harness 2.71279e-06 (delta -4.23e-08 V/rtHz, tolerance 5.43e-11)",
+    "mos_tt_27C_1.32V inoise_1khz_v_rthz: tool 8.44730279e-07 vs harness 8.58089e-07 (delta -1.34e-08 V/rtHz, tolerance 1.72e-11)",
+    "mos_tt_27C_1.32V inoise_10khz_v_rthz: tool 2.67858547e-07 vs harness 2.72077e-07 (delta -4.22e-09 V/rtHz, tolerance 5.44e-12)",
+    "mos_tt_27C_1.32V inoise_100khz_v_rthz: tool 8.69852965e-08 vs harness 8.83033e-08 (delta -1.32e-09 V/rtHz, tolerance 1.77e-12)",
+    "mos_tt_27C_1.32V inoise_1mhz_v_rthz: tool 3.39656692e-08 vs harness 3.43888e-08 (delta -4.23e-10 V/rtHz, tolerance 6.88e-13)",
+    "mos_tt_125C_1.08V inoise_int_vrms: tool 0.00010372525 vs harness 0.000106622 (delta -2.9e-06 Vrms, tolerance 2.13e-09)",
+    "mos_tt_125C_1.08V inoise_100hz_v_rthz: tool 3.30238322e-06 vs harness 3.39659e-06 (delta -9.42e-08 V/rtHz, tolerance 6.79e-11)",
+    "mos_tt_125C_1.08V inoise_1khz_v_rthz: tool 1.04461114e-06 vs harness 1.0744e-06 (delta -2.98e-08 V/rtHz, tolerance 2.15e-11)",
+    "mos_tt_125C_1.08V inoise_10khz_v_rthz: tool 3.31300832e-07 vs harness 3.4073e-07 (delta -9.43e-09 V/rtHz, tolerance 6.81e-12)",
+    "mos_tt_125C_1.08V inoise_100khz_v_rthz: tool 1.07776099e-07 vs harness 1.10783e-07 (delta -3.01e-09 V/rtHz, tolerance 2.22e-12)",
+    "mos_tt_125C_1.08V inoise_1mhz_v_rthz: tool 4.25728869e-08 vs harness 4.36629e-08 (delta -1.09e-09 V/rtHz, tolerance 8.73e-13)",
+    "mos_tt_125C_1.20V inoise_int_vrms: tool 0.000101098811 vs harness 0.000103681 (delta -2.58e-06 Vrms, tolerance 2.07e-09)",
+    "mos_tt_125C_1.20V inoise_100hz_v_rthz: tool 3.22044726e-06 vs harness 3.30535e-06 (delta -8.49e-08 V/rtHz, tolerance 6.61e-11)",
+    "mos_tt_125C_1.20V inoise_1khz_v_rthz: tool 1.01868857e-06 vs harness 1.04554e-06 (delta -2.69e-08 V/rtHz, tolerance 2.09e-11)",
+    "mos_tt_125C_1.20V inoise_10khz_v_rthz: tool 3.23065066e-07 vs harness 3.31554e-07 (delta -8.49e-09 V/rtHz, tolerance 6.63e-12)",
+    "mos_tt_125C_1.20V inoise_100khz_v_rthz: tool 1.05052792e-07 vs harness 1.07735e-07 (delta -2.68e-09 V/rtHz, tolerance 2.15e-12)",
+    "mos_tt_125C_1.20V inoise_1mhz_v_rthz: tool 4.13824518e-08 vs harness 4.22955e-08 (delta -9.13e-10 V/rtHz, tolerance 8.46e-13)",
+    "mos_tt_125C_1.32V inoise_int_vrms: tool 9.83924697e-05 vs harness 0.00010066 (delta -2.27e-06 Vrms, tolerance 2.01e-09)",
+    "mos_tt_125C_1.32V inoise_100hz_v_rthz: tool 3.13420814e-06 vs harness 3.20888e-06 (delta -7.47e-08 V/rtHz, tolerance 6.42e-11)",
+    "mos_tt_125C_1.32V inoise_1khz_v_rthz: tool 9.9140968e-07 vs harness 1.01502e-06 (delta -2.36e-08 V/rtHz, tolerance 2.03e-11)",
+    "mos_tt_125C_1.32V inoise_10khz_v_rthz: tool 3.14414459e-07 vs harness 3.21879e-07 (delta -7.46e-09 V/rtHz, tolerance 6.44e-12)",
+    "mos_tt_125C_1.32V inoise_100khz_v_rthz: tool 1.02241457e-07 vs harness 1.04597e-07 (delta -2.36e-09 V/rtHz, tolerance 2.09e-12)",
+    "mos_tt_125C_1.32V inoise_1mhz_v_rthz: tool 4.02738381e-08 vs harness 4.10697e-08 (delta -7.96e-10 V/rtHz, tolerance 8.21e-13)",
+    "mos_ss_-40C_1.08V inoise_int_vrms: tool 7.89242019e-05 vs harness 7.9916e-05 (delta -9.92e-07 Vrms, tolerance 1.6e-09)",
+    "mos_ss_-40C_1.08V inoise_100hz_v_rthz: tool 2.48400018e-06 vs harness 2.51778e-06 (delta -3.38e-08 V/rtHz, tolerance 5.04e-11)",
+    "mos_ss_-40C_1.08V inoise_1khz_v_rthz: tool 7.8581997e-07 vs harness 7.96497e-07 (delta -1.07e-08 V/rtHz, tolerance 1.59e-11)",
+    "mos_ss_-40C_1.08V inoise_10khz_v_rthz: tool 2.49476852e-07 vs harness 2.52839e-07 (delta -3.36e-09 V/rtHz, tolerance 5.06e-12)",
+    "mos_ss_-40C_1.08V inoise_100khz_v_rthz: tool 8.19264199e-08 vs harness 8.29503e-08 (delta -1.02e-09 V/rtHz, tolerance 1.66e-12)",
+    "mos_ss_-40C_1.08V inoise_1mhz_v_rthz: tool 3.41936314e-08 vs harness 3.45083e-08 (delta -3.15e-10 V/rtHz, tolerance 6.9e-13)",
+    "mos_ss_-40C_1.20V inoise_int_vrms: tool 7.68581021e-05 vs harness 7.74683e-05 (delta -6.1e-07 Vrms, tolerance 1.55e-09)",
+    "mos_ss_-40C_1.20V inoise_100hz_v_rthz: tool 2.45202958e-06 vs harness 2.47361e-06 (delta -2.16e-08 V/rtHz, tolerance 4.95e-11)",
+    "mos_ss_-40C_1.20V inoise_1khz_v_rthz: tool 7.75613154e-07 vs harness 7.82433e-07 (delta -6.82e-09 V/rtHz, tolerance 1.56e-11)",
+    "mos_ss_-40C_1.20V inoise_10khz_v_rthz: tool 2.45944032e-07 vs harness 2.48086e-07 (delta -2.14e-09 V/rtHz, tolerance 4.96e-12)",
+    "mos_ss_-40C_1.20V inoise_100khz_v_rthz: tool 7.98752162e-08 vs harness 8.05089e-08 (delta -6.34e-10 V/rtHz, tolerance 1.61e-12)",
+    "mos_ss_-40C_1.20V inoise_1mhz_v_rthz: tool 3.12064417e-08 vs harness 3.13366e-08 (delta -1.3e-10 V/rtHz, tolerance 6.27e-13)",
+    "mos_ss_-40C_1.32V inoise_int_vrms: tool 7.58398304e-05 vs harness 7.63066e-05 (delta -4.67e-07 Vrms, tolerance 1.53e-09)",
+    "mos_ss_-40C_1.32V inoise_100hz_v_rthz: tool 2.42552038e-06 vs harness 2.44192e-06 (delta -1.64e-08 V/rtHz, tolerance 4.88e-11)",
+    "mos_ss_-40C_1.32V inoise_1khz_v_rthz: tool 7.67211444e-07 vs harness 7.72395e-07 (delta -5.18e-09 V/rtHz, tolerance 1.54e-11)",
+    "mos_ss_-40C_1.32V inoise_10khz_v_rthz: tool 2.43227979e-07 vs harness 2.44857e-07 (delta -1.63e-09 V/rtHz, tolerance 4.9e-12)",
+    "mos_ss_-40C_1.32V inoise_100khz_v_rthz: tool 7.88336691e-08 vs harness 7.93178e-08 (delta -4.84e-10 V/rtHz, tolerance 1.59e-12)",
+    "mos_ss_-40C_1.32V inoise_1mhz_v_rthz: tool 3.03969132e-08 vs harness 3.05036e-08 (delta -1.07e-10 V/rtHz, tolerance 6.1e-13)",
+    "mos_ss_27C_1.08V inoise_int_vrms: tool 8.82145369e-05 vs harness 8.99539e-05 (delta -1.74e-06 Vrms, tolerance 1.8e-09)",
+    "mos_ss_27C_1.08V inoise_100hz_v_rthz: tool 2.79463054e-06 vs harness 2.85193e-06 (delta -5.73e-08 V/rtHz, tolerance 5.7e-11)",
+    "mos_ss_27C_1.08V inoise_1khz_v_rthz: tool 8.84037171e-07 vs harness 9.02155e-07 (delta -1.81e-08 V/rtHz, tolerance 1.8e-11)",
+    "mos_ss_27C_1.08V inoise_10khz_v_rthz: tool 2.80495933e-07 vs harness 2.86221e-07 (delta -5.73e-09 V/rtHz, tolerance 5.72e-12)",
+    "mos_ss_27C_1.08V inoise_100khz_v_rthz: tool 9.16201814e-08 vs harness 9.34219e-08 (delta -1.8e-09 V/rtHz, tolerance 1.87e-12)",
+    "mos_ss_27C_1.08V inoise_1mhz_v_rthz: tool 3.70963101e-08 vs harness 3.77255e-08 (delta -6.29e-10 V/rtHz, tolerance 7.55e-13)",
+    "mos_ss_27C_1.20V inoise_int_vrms: tool 8.62714493e-05 vs harness 8.77557e-05 (delta -1.48e-06 Vrms, tolerance 1.76e-09)",
+    "mos_ss_27C_1.20V inoise_100hz_v_rthz: tool 2.75102316e-06 vs harness 2.80098e-06 (delta -5e-08 V/rtHz, tolerance 5.6e-11)",
+    "mos_ss_27C_1.20V inoise_1khz_v_rthz: tool 8.7019277e-07 vs harness 8.85987e-07 (delta -1.58e-08 V/rtHz, tolerance 1.77e-11)",
+    "mos_ss_27C_1.20V inoise_10khz_v_rthz: tool 2.75946013e-07 vs harness 2.80929e-07 (delta -4.98e-09 V/rtHz, tolerance 5.62e-12)",
+    "mos_ss_27C_1.20V inoise_100khz_v_rthz: tool 8.96532787e-08 vs harness 9.11957e-08 (delta -1.54e-09 V/rtHz, tolerance 1.82e-12)",
+    "mos_ss_27C_1.20V inoise_1mhz_v_rthz: tool 3.51218504e-08 vs harness 3.55787e-08 (delta -4.57e-10 V/rtHz, tolerance 7.12e-13)",
+    "mos_ss_27C_1.32V inoise_int_vrms: tool 8.44546739e-05 vs harness 8.57984e-05 (delta -1.34e-06 Vrms, tolerance 1.72e-09)",
+    "mos_ss_27C_1.32V inoise_100hz_v_rthz: tool 2.69647658e-06 vs harness 2.74167e-06 (delta -4.52e-08 V/rtHz, tolerance 5.48e-11)",
+    "mos_ss_27C_1.32V inoise_1khz_v_rthz: tool 8.52929529e-07 vs harness 8.67217e-07 (delta -1.43e-08 V/rtHz, tolerance 1.73e-11)",
+    "mos_ss_27C_1.32V inoise_10khz_v_rthz: tool 2.7044241e-07 vs harness 2.74951e-07 (delta -4.51e-09 V/rtHz, tolerance 5.5e-12)",
+    "mos_ss_27C_1.32V inoise_100khz_v_rthz: tool 8.7775275e-08 vs harness 8.91718e-08 (delta -1.4e-09 V/rtHz, tolerance 1.78e-12)",
+    "mos_ss_27C_1.32V inoise_1mhz_v_rthz: tool 3.41575709e-08 vs harness 3.45716e-08 (delta -4.14e-10 V/rtHz, tolerance 6.91e-13)",
+    "mos_ss_125C_1.08V inoise_int_vrms: tool 0.000103938503 vs harness 0.000106896 (delta -2.96e-06 Vrms, tolerance 2.14e-09)",
+    "mos_ss_125C_1.08V inoise_100hz_v_rthz: tool 3.30305178e-06 vs harness 3.3991e-06 (delta -9.6e-08 V/rtHz, tolerance 6.8e-11)",
+    "mos_ss_125C_1.08V inoise_1khz_v_rthz: tool 1.04483935e-06 vs harness 1.07521e-06 (delta -3.04e-08 V/rtHz, tolerance 2.15e-11)",
+    "mos_ss_125C_1.08V inoise_10khz_v_rthz: tool 3.31425951e-07 vs harness 3.4104e-07 (delta -9.61e-09 V/rtHz, tolerance 6.82e-12)",
+    "mos_ss_125C_1.08V inoise_100khz_v_rthz: tool 1.07978535e-07 vs harness 1.11047e-07 (delta -3.07e-09 V/rtHz, tolerance 2.22e-12)",
+    "mos_ss_125C_1.08V inoise_1mhz_v_rthz: tool 4.30628609e-08 vs harness 4.41901e-08 (delta -1.13e-09 V/rtHz, tolerance 8.84e-13)",
+    "mos_ss_125C_1.20V inoise_int_vrms: tool 0.000101605223 vs harness 0.000104253 (delta -2.65e-06 Vrms, tolerance 2.09e-09)",
+    "mos_ss_125C_1.20V inoise_100hz_v_rthz: tool 3.2367157e-06 vs harness 3.32425e-06 (delta -8.75e-08 V/rtHz, tolerance 6.65e-11)",
+    "mos_ss_125C_1.20V inoise_1khz_v_rthz: tool 1.02383402e-06 vs harness 1.05151e-06 (delta -2.77e-08 V/rtHz, tolerance 2.1e-11)",
+    "mos_ss_125C_1.20V inoise_10khz_v_rthz: tool 3.24695107e-07 vs harness 3.33443e-07 (delta -8.75e-09 V/rtHz, tolerance 6.67e-12)",
+    "mos_ss_125C_1.20V inoise_100khz_v_rthz: tool 1.05577701e-07 vs harness 1.0833e-07 (delta -2.75e-09 V/rtHz, tolerance 2.17e-12)",
+    "mos_ss_125C_1.20V inoise_1mhz_v_rthz: tool 4.15867893e-08 vs harness 4.2493e-08 (delta -9.06e-10 V/rtHz, tolerance 8.5e-13)",
+    "mos_ss_125C_1.32V inoise_int_vrms: tool 9.90542313e-05 vs harness 0.000101441 (delta -2.39e-06 Vrms, tolerance 2.03e-09)",
+    "mos_ss_125C_1.32V inoise_100hz_v_rthz: tool 3.15693186e-06 vs harness 3.23604e-06 (delta -7.91e-08 V/rtHz, tolerance 6.47e-11)",
+    "mos_ss_125C_1.32V inoise_1khz_v_rthz: tool 9.98592901e-07 vs harness 1.02361e-06 (delta -2.5e-08 V/rtHz, tolerance 2.05e-11)",
+    "mos_ss_125C_1.32V inoise_10khz_v_rthz: tool 3.16677656e-07 vs harness 3.24581e-07 (delta -7.9e-09 V/rtHz, tolerance 6.49e-12)",
+    "mos_ss_125C_1.32V inoise_100khz_v_rthz: tool 1.02932093e-07 vs harness 1.05413e-07 (delta -2.48e-09 V/rtHz, tolerance 2.11e-12)",
+    "mos_ss_125C_1.32V inoise_1mhz_v_rthz: tool 4.04430173e-08 vs harness 4.1246e-08 (delta -8.03e-10 V/rtHz, tolerance 8.25e-13)",
+    "mos_ff_-40C_1.08V inoise_int_vrms: tool 7.62072482e-05 vs harness 7.66174e-05 (delta -4.1e-07 Vrms, tolerance 1.53e-09)",
+    "mos_ff_-40C_1.08V inoise_100hz_v_rthz: tool 2.4330325e-06 vs harness 2.44731e-06 (delta -1.43e-08 V/rtHz, tolerance 4.89e-11)",
+    "mos_ff_-40C_1.08V inoise_1khz_v_rthz: tool 7.69599362e-07 vs harness 7.74112e-07 (delta -4.51e-09 V/rtHz, tolerance 1.55e-11)",
+    "mos_ff_-40C_1.08V inoise_10khz_v_rthz: tool 2.44022138e-07 vs harness 2.45441e-07 (delta -1.42e-09 V/rtHz, tolerance 4.91e-12)",
+    "mos_ff_-40C_1.08V inoise_100khz_v_rthz: tool 7.92049363e-08 vs harness 7.96286e-08 (delta -4.24e-10 V/rtHz, tolerance 1.59e-12)",
+    "mos_ff_-40C_1.08V inoise_1mhz_v_rthz: tool 3.08220196e-08 vs harness 3.09308e-08 (delta -1.09e-10 V/rtHz, tolerance 6.19e-13)",
+    "mos_ff_-40C_1.20V inoise_int_vrms: tool 7.46377014e-05 vs harness 7.5076e-05 (delta -4.38e-07 Vrms, tolerance 1.5e-09)",
+    "mos_ff_-40C_1.20V inoise_100hz_v_rthz: tool 2.38413108e-06 vs harness 2.39923e-06 (delta -1.51e-08 V/rtHz, tolerance 4.8e-11)",
+    "mos_ff_-40C_1.20V inoise_1khz_v_rthz: tool 7.54127921e-07 vs harness 7.58902e-07 (delta -4.77e-09 V/rtHz, tolerance 1.52e-11)",
+    "mos_ff_-40C_1.20V inoise_10khz_v_rthz: tool 2.39106115e-07 vs harness 2.40608e-07 (delta -1.5e-09 V/rtHz, tolerance 4.81e-12)",
+    "mos_ff_-40C_1.20V inoise_100khz_v_rthz: tool 7.75773412e-08 vs harness 7.80305e-08 (delta -4.53e-10 V/rtHz, tolerance 1.56e-12)",
+    "mos_ff_-40C_1.20V inoise_1mhz_v_rthz: tool 3.01062619e-08 vs harness 3.02291e-08 (delta -1.23e-10 V/rtHz, tolerance 6.05e-13)",
+    "mos_ff_-40C_1.32V inoise_int_vrms: tool 7.29529806e-05 vs harness 7.33562e-05 (delta -4.03e-07 Vrms, tolerance 1.47e-09)",
+    "mos_ff_-40C_1.32V inoise_100hz_v_rthz: tool 2.33059005e-06 vs harness 2.34434e-06 (delta -1.37e-08 V/rtHz, tolerance 4.69e-11)",
+    "mos_ff_-40C_1.32V inoise_1khz_v_rthz: tool 7.37191567e-07 vs harness 7.41539e-07 (delta -4.35e-09 V/rtHz, tolerance 1.48e-11)",
+    "mos_ff_-40C_1.32V inoise_10khz_v_rthz: tool 2.33733972e-07 vs harness 2.35103e-07 (delta -1.37e-09 V/rtHz, tolerance 4.7e-12)",
+    "mos_ff_-40C_1.32V inoise_100khz_v_rthz: tool 7.58273981e-08 vs harness 7.6244e-08 (delta -4.17e-10 V/rtHz, tolerance 1.52e-12)",
+    "mos_ff_-40C_1.32V inoise_1mhz_v_rthz: tool 2.94074146e-08 vs harness 2.95302e-08 (delta -1.23e-10 V/rtHz, tolerance 5.91e-13)",
+    "mos_ff_27C_1.08V inoise_int_vrms: tool 8.5759721e-05 vs harness 8.70961e-05 (delta -1.34e-06 Vrms, tolerance 1.74e-09)",
+    "mos_ff_27C_1.08V inoise_100hz_v_rthz: tool 2.73514016e-06 vs harness 2.77963e-06 (delta -4.45e-08 V/rtHz, tolerance 5.56e-11)",
+    "mos_ff_27C_1.08V inoise_1khz_v_rthz: tool 8.65167727e-07 vs harness 8.79235e-07 (delta -1.41e-08 V/rtHz, tolerance 1.76e-11)",
+    "mos_ff_27C_1.08V inoise_10khz_v_rthz: tool 2.74349374e-07 vs harness 2.78792e-07 (delta -4.44e-09 V/rtHz, tolerance 5.58e-12)",
+    "mos_ff_27C_1.08V inoise_100khz_v_rthz: tool 8.91245199e-08 vs harness 9.05117e-08 (delta -1.39e-09 V/rtHz, tolerance 1.81e-12)",
+    "mos_ff_27C_1.08V inoise_1mhz_v_rthz: tool 3.48789079e-08 vs harness 3.53239e-08 (delta -4.45e-10 V/rtHz, tolerance 7.06e-13)",
+    "mos_ff_27C_1.20V inoise_int_vrms: tool 8.36644518e-05 vs harness 8.49391e-05 (delta -1.27e-06 Vrms, tolerance 1.7e-09)",
+    "mos_ff_27C_1.20V inoise_100hz_v_rthz: tool 2.66892745e-06 vs harness 2.71142e-06 (delta -4.25e-08 V/rtHz, tolerance 5.42e-11)",
+    "mos_ff_27C_1.20V inoise_1khz_v_rthz: tool 8.4422198e-07 vs harness 8.57658e-07 (delta -1.34e-08 V/rtHz, tolerance 1.72e-11)",
+    "mos_ff_27C_1.20V inoise_10khz_v_rthz: tool 2.67702234e-07 vs harness 2.71945e-07 (delta -4.24e-09 V/rtHz, tolerance 5.44e-12)",
+    "mos_ff_27C_1.20V inoise_100khz_v_rthz: tool 8.694933e-08 vs harness 8.82728e-08 (delta -1.32e-09 V/rtHz, tolerance 1.77e-12)",
+    "mos_ff_27C_1.20V inoise_1mhz_v_rthz: tool 3.39847782e-08 vs harness 3.44044e-08 (delta -4.2e-10 V/rtHz, tolerance 6.88e-13)",
+    "mos_ff_27C_1.32V inoise_int_vrms: tool 8.15431394e-05 vs harness 8.26782e-05 (delta -1.14e-06 Vrms, tolerance 1.65e-09)",
+    "mos_ff_27C_1.32V inoise_100hz_v_rthz: tool 2.60121669e-06 vs harness 2.63896e-06 (delta -3.77e-08 V/rtHz, tolerance 5.28e-11)",
+    "mos_ff_27C_1.32V inoise_1khz_v_rthz: tool 8.22804217e-07 vs harness 8.34738e-07 (delta -1.19e-08 V/rtHz, tolerance 1.67e-11)",
+    "mos_ff_27C_1.32V inoise_10khz_v_rthz: tool 2.60911212e-07 vs harness 2.6468e-07 (delta -3.77e-09 V/rtHz, tolerance 5.29e-12)",
+    "mos_ff_27C_1.32V inoise_100khz_v_rthz: tool 8.47451825e-08 vs harness 8.59232e-08 (delta -1.18e-09 V/rtHz, tolerance 1.72e-12)",
+    "mos_ff_27C_1.32V inoise_1mhz_v_rthz: tool 3.31239593e-08 vs harness 3.35052e-08 (delta -3.81e-10 V/rtHz, tolerance 6.7e-13)",
+    "mos_ff_125C_1.08V inoise_int_vrms: tool 0.000101234237 vs harness 0.000103957 (delta -2.72e-06 Vrms, tolerance 2.08e-09)",
+    "mos_ff_125C_1.08V inoise_100hz_v_rthz: tool 3.2240395e-06 vs harness 3.31298e-06 (delta -8.89e-08 V/rtHz, tolerance 6.63e-11)",
+    "mos_ff_125C_1.08V inoise_1khz_v_rthz: tool 1.01982698e-06 vs harness 1.04795e-06 (delta -2.81e-08 V/rtHz, tolerance 2.1e-11)",
+    "mos_ff_125C_1.08V inoise_10khz_v_rthz: tool 3.23432781e-07 vs harness 3.32331e-07 (delta -8.9e-09 V/rtHz, tolerance 6.65e-12)",
+    "mos_ff_125C_1.08V inoise_100khz_v_rthz: tool 1.05192605e-07 vs harness 1.08021e-07 (delta -2.83e-09 V/rtHz, tolerance 2.16e-12)",
+    "mos_ff_125C_1.08V inoise_1mhz_v_rthz: tool 4.14809597e-08 vs harness 4.24805e-08 (delta -1e-09 V/rtHz, tolerance 8.5e-13)",
+    "mos_ff_125C_1.20V inoise_int_vrms: tool 9.85938714e-05 vs harness 0.000100988 (delta -2.39e-06 Vrms, tolerance 2.02e-09)",
+    "mos_ff_125C_1.20V inoise_100hz_v_rthz: tool 3.13999866e-06 vs harness 3.21874e-06 (delta -7.87e-08 V/rtHz, tolerance 6.44e-11)",
+    "mos_ff_125C_1.20V inoise_1khz_v_rthz: tool 9.93243177e-07 vs harness 1.01814e-06 (delta -2.49e-08 V/rtHz, tolerance 2.04e-11)",
+    "mos_ff_125C_1.20V inoise_10khz_v_rthz: tool 3.1500174e-07 vs harness 3.22874e-07 (delta -7.87e-09 V/rtHz, tolerance 6.46e-12)",
+    "mos_ff_125C_1.20V inoise_100khz_v_rthz: tool 1.02450016e-07 vs harness 1.04937e-07 (delta -2.49e-09 V/rtHz, tolerance 2.1e-12)",
+    "mos_ff_125C_1.20V inoise_1mhz_v_rthz: tool 4.03933301e-08 vs harness 4.12372e-08 (delta -8.44e-10 V/rtHz, tolerance 8.25e-13)",
+    "mos_ff_125C_1.32V inoise_int_vrms: tool 9.60016741e-05 vs harness 9.80847e-05 (delta -2.08e-06 Vrms, tolerance 1.96e-09)",
+    "mos_ff_125C_1.32V inoise_100hz_v_rthz: tool 3.05698995e-06 vs harness 3.12558e-06 (delta -6.86e-08 V/rtHz, tolerance 6.25e-11)",
+    "mos_ff_125C_1.32V inoise_1khz_v_rthz: tool 9.66987236e-07 vs harness 9.88677e-07 (delta -2.17e-08 V/rtHz, tolerance 1.98e-11)",
+    "mos_ff_125C_1.32V inoise_10khz_v_rthz: tool 3.06679035e-07 vs harness 3.13536e-07 (delta -6.86e-09 V/rtHz, tolerance 6.27e-12)",
+    "mos_ff_125C_1.32V inoise_100khz_v_rthz: tool 9.97560052e-08 vs harness 1.0192e-07 (delta -2.16e-09 V/rtHz, tolerance 2.04e-12)",
+    "mos_ff_125C_1.32V inoise_1mhz_v_rthz: tool 3.93582646e-08 vs harness 4.00899e-08 (delta -7.32e-10 V/rtHz, tolerance 8.02e-13)",
+    "mos_sf_-40C_1.08V inoise_int_vrms: tool 7.56923679e-05 vs harness 7.65575e-05 (delta -8.65e-07 Vrms, tolerance 1.53e-09)",
+    "mos_sf_-40C_1.08V inoise_100hz_v_rthz: tool 2.39690411e-06 vs harness 2.42627e-06 (delta -2.94e-08 V/rtHz, tolerance 4.85e-11)",
+    "mos_sf_-40C_1.08V inoise_1khz_v_rthz: tool 7.58225969e-07 vs harness 7.6751e-07 (delta -9.28e-09 V/rtHz, tolerance 1.54e-11)",
+    "mos_sf_-40C_1.08V inoise_10khz_v_rthz: tool 2.405876e-07 vs harness 2.43513e-07 (delta -2.93e-09 V/rtHz, tolerance 4.87e-12)",
+    "mos_sf_-40C_1.08V inoise_100khz_v_rthz: tool 7.86154451e-08 vs harness 7.95101e-08 (delta -8.95e-10 V/rtHz, tolerance 1.59e-12)",
+    "mos_sf_-40C_1.08V inoise_1mhz_v_rthz: tool 3.18815535e-08 vs harness 3.2153e-08 (delta -2.71e-10 V/rtHz, tolerance 6.43e-13)",
+    "mos_sf_-40C_1.20V inoise_int_vrms: tool 7.45965102e-05 vs harness 7.52175e-05 (delta -6.21e-07 Vrms, tolerance 1.5e-09)",
+    "mos_sf_-40C_1.20V inoise_100hz_v_rthz: tool 2.37837827e-06 vs harness 2.39975e-06 (delta -2.14e-08 V/rtHz, tolerance 4.8e-11)",
+    "mos_sf_-40C_1.20V inoise_1khz_v_rthz: tool 7.52320446e-07 vs harness 7.59076e-07 (delta -6.76e-09 V/rtHz, tolerance 1.52e-11)",
+    "mos_sf_-40C_1.20V inoise_10khz_v_rthz: tool 2.38571508e-07 vs harness 2.40698e-07 (delta -2.13e-09 V/rtHz, tolerance 4.81e-12)",
+    "mos_sf_-40C_1.20V inoise_100khz_v_rthz: tool 7.75220593e-08 vs harness 7.81654e-08 (delta -6.43e-10 V/rtHz, tolerance 1.56e-12)",
+    "mos_sf_-40C_1.20V inoise_1mhz_v_rthz: tool 3.03824701e-08 vs harness 3.0554e-08 (delta -1.72e-10 V/rtHz, tolerance 6.11e-13)",
+    "mos_sf_-40C_1.32V inoise_int_vrms: tool 7.31752614e-05 vs harness 7.36702e-05 (delta -4.95e-07 Vrms, tolerance 1.47e-09)",
+    "mos_sf_-40C_1.32V inoise_100hz_v_rthz: tool 2.335445e-06 vs harness 2.3524e-06 (delta -1.7e-08 V/rtHz, tolerance 4.7e-11)",
+    "mos_sf_-40C_1.32V inoise_1khz_v_rthz: tool 7.38733393e-07 vs harness 7.44093e-07 (delta -5.36e-09 V/rtHz, tolerance 1.49e-11)",
+    "mos_sf_-40C_1.32V inoise_10khz_v_rthz: tool 2.34242217e-07 vs harness 2.3593e-07 (delta -1.69e-09 V/rtHz, tolerance 4.72e-12)",
+    "mos_sf_-40C_1.32V inoise_100khz_v_rthz: tool 7.60519209e-08 vs harness 7.6564e-08 (delta -5.12e-10 V/rtHz, tolerance 1.53e-12)",
+    "mos_sf_-40C_1.32V inoise_1mhz_v_rthz: tool 2.96464656e-08 vs harness 2.97901e-08 (delta -1.44e-10 V/rtHz, tolerance 5.96e-13)",
+    "mos_sf_27C_1.08V inoise_int_vrms: tool 8.5337173e-05 vs harness 8.69202e-05 (delta -1.58e-06 Vrms, tolerance 1.74e-09)",
+    "mos_sf_27C_1.08V inoise_100hz_v_rthz: tool 2.70896893e-06 vs harness 2.76147e-06 (delta -5.25e-08 V/rtHz, tolerance 5.52e-11)",
+    "mos_sf_27C_1.08V inoise_1khz_v_rthz: tool 8.5692444e-07 vs harness 8.73526e-07 (delta -1.66e-08 V/rtHz, tolerance 1.75e-11)",
+    "mos_sf_27C_1.08V inoise_10khz_v_rthz: tool 2.71845956e-07 vs harness 2.7709e-07 (delta -5.24e-09 V/rtHz, tolerance 5.54e-12)",
+    "mos_sf_27C_1.08V inoise_100khz_v_rthz: tool 8.86498257e-08 vs harness 9.02914e-08 (delta -1.64e-09 V/rtHz, tolerance 1.81e-12)",
+    "mos_sf_27C_1.08V inoise_1mhz_v_rthz: tool 3.55297594e-08 vs harness 3.60763e-08 (delta -5.47e-10 V/rtHz, tolerance 7.22e-13)",
+    "mos_sf_27C_1.20V inoise_int_vrms: tool 8.36053713e-05 vs harness 8.49986e-05 (delta -1.39e-06 Vrms, tolerance 1.7e-09)",
+    "mos_sf_27C_1.20V inoise_100hz_v_rthz: tool 2.66253516e-06 vs harness 2.70916e-06 (delta -4.66e-08 V/rtHz, tolerance 5.42e-11)",
+    "mos_sf_27C_1.20V inoise_1khz_v_rthz: tool 8.42212404e-07 vs harness 8.56955e-07 (delta -1.47e-08 V/rtHz, tolerance 1.71e-11)",
+    "mos_sf_27C_1.20V inoise_10khz_v_rthz: tool 2.67104091e-07 vs harness 2.71757e-07 (delta -4.65e-09 V/rtHz, tolerance 5.44e-12)",
+    "mos_sf_27C_1.20V inoise_100khz_v_rthz: tool 8.68750119e-08 vs harness 8.83217e-08 (delta -1.45e-09 V/rtHz, tolerance 1.77e-12)",
+    "mos_sf_27C_1.20V inoise_1mhz_v_rthz: tool 3.42570485e-08 vs harness 3.4706e-08 (delta -4.49e-10 V/rtHz, tolerance 6.94e-13)",
+    "mos_sf_27C_1.32V inoise_int_vrms: tool 8.15905713e-05 vs harness 8.27878e-05 (delta -1.2e-06 Vrms, tolerance 1.66e-09)",
+    "mos_sf_27C_1.32V inoise_100hz_v_rthz: tool 2.59976038e-06 vs harness 2.63978e-06 (delta -4e-08 V/rtHz, tolerance 5.28e-11)",
+    "mos_sf_27C_1.32V inoise_1khz_v_rthz: tool 8.22351714e-07 vs harness 8.35004e-07 (delta -1.27e-08 V/rtHz, tolerance 1.67e-11)",
+    "mos_sf_27C_1.32V inoise_10khz_v_rthz: tool 2.60793418e-07 vs harness 2.64787e-07 (delta -3.99e-09 V/rtHz, tolerance 5.3e-12)",
+    "mos_sf_27C_1.32V inoise_100khz_v_rthz: tool 8.4785825e-08 vs harness 8.60285e-08 (delta -1.24e-09 V/rtHz, tolerance 1.72e-12)",
+    "mos_sf_27C_1.32V inoise_1mhz_v_rthz: tool 3.33392534e-08 vs harness 3.37294e-08 (delta -3.9e-10 V/rtHz, tolerance 6.75e-13)",
+    "mos_sf_125C_1.08V inoise_int_vrms: tool 0.000100910189 vs harness 0.000103572 (delta -2.66e-06 Vrms, tolerance 2.07e-09)",
+    "mos_sf_125C_1.08V inoise_100hz_v_rthz: tool 3.2052662e-06 vs harness 3.29263e-06 (delta -8.74e-08 V/rtHz, tolerance 6.59e-11)",
+    "mos_sf_125C_1.08V inoise_1khz_v_rthz: tool 1.01391195e-06 vs harness 1.04154e-06 (delta -2.76e-08 V/rtHz, tolerance 2.08e-11)",
+    "mos_sf_125C_1.08V inoise_10khz_v_rthz: tool 3.21630386e-07 vs harness 3.30366e-07 (delta -8.74e-09 V/rtHz, tolerance 6.61e-12)",
+    "mos_sf_125C_1.08V inoise_100khz_v_rthz: tool 1.04831542e-07 vs harness 1.07595e-07 (delta -2.76e-09 V/rtHz, tolerance 2.15e-12)",
+    "mos_sf_125C_1.08V inoise_1mhz_v_rthz: tool 4.18971466e-08 vs harness 4.28554e-08 (delta -9.58e-10 V/rtHz, tolerance 8.57e-13)",
+    "mos_sf_125C_1.20V inoise_int_vrms: tool 9.84737042e-05 vs harness 0.000100856 (delta -2.38e-06 Vrms, tolerance 2.02e-09)",
+    "mos_sf_125C_1.20V inoise_100hz_v_rthz: tool 3.13153584e-06 vs harness 3.21032e-06 (delta -7.88e-08 V/rtHz, tolerance 6.42e-11)",
+    "mos_sf_125C_1.20V inoise_1khz_v_rthz: tool 9.90578973e-07 vs harness 1.01549e-06 (delta -2.49e-08 V/rtHz, tolerance 2.03e-11)",
+    "mos_sf_125C_1.20V inoise_10khz_v_rthz: tool 3.14197004e-07 vs harness 3.22069e-07 (delta -7.87e-09 V/rtHz, tolerance 6.44e-12)",
+    "mos_sf_125C_1.20V inoise_100khz_v_rthz: tool 1.02311527e-07 vs harness 1.04787e-07 (delta -2.48e-09 V/rtHz, tolerance 2.1e-12)",
+    "mos_sf_125C_1.20V inoise_1mhz_v_rthz: tool 4.06473955e-08 vs harness 4.14654e-08 (delta -8.18e-10 V/rtHz, tolerance 8.29e-13)",
+    "mos_sf_125C_1.32V inoise_int_vrms: tool 9.59042833e-05 vs harness 9.7955e-05 (delta -2.05e-06 Vrms, tolerance 1.96e-09)",
+    "mos_sf_125C_1.32V inoise_100hz_v_rthz: tool 3.05035521e-06 vs harness 3.11822e-06 (delta -6.79e-08 V/rtHz, tolerance 6.24e-11)",
+    "mos_sf_125C_1.32V inoise_1khz_v_rthz: tool 9.64898242e-07 vs harness 9.86356e-07 (delta -2.15e-08 V/rtHz, tolerance 1.97e-11)",
+    "mos_sf_125C_1.32V inoise_10khz_v_rthz: tool 3.06047122e-07 vs harness 3.12828e-07 (delta -6.78e-09 V/rtHz, tolerance 6.26e-12)",
+    "mos_sf_125C_1.32V inoise_100khz_v_rthz: tool 9.96443199e-08 vs harness 1.01775e-07 (delta -2.13e-09 V/rtHz, tolerance 2.04e-12)",
+    "mos_sf_125C_1.32V inoise_1mhz_v_rthz: tool 3.95499818e-08 vs harness 4.02524e-08 (delta -7.02e-10 V/rtHz, tolerance 8.05e-13)",
+    "mos_fs_-40C_1.08V inoise_int_vrms: tool 7.94362404e-05 vs harness 7.96706e-05 (delta -2.34e-07 Vrms, tolerance 1.59e-09)",
+    "mos_fs_-40C_1.08V inoise_100hz_v_rthz: tool 2.53843413e-06 vs harness 2.5468e-06 (delta -8.37e-09 V/rtHz, tolerance 5.09e-11)",
+    "mos_fs_-40C_1.08V inoise_1khz_v_rthz: tool 8.02932713e-07 vs harness 8.05577e-07 (delta -2.64e-09 V/rtHz, tolerance 1.61e-11)",
+    "mos_fs_-40C_1.08V inoise_10khz_v_rthz: tool 2.54570775e-07 vs harness 2.55399e-07 (delta -8.28e-10 V/rtHz, tolerance 5.11e-12)",
+    "mos_fs_-40C_1.08V inoise_100khz_v_rthz: tool 8.25657906e-08 vs harness 8.28057e-08 (delta -2.4e-10 V/rtHz, tolerance 1.66e-12)",
+    "mos_fs_-40C_1.08V inoise_1mhz_v_rthz: tool 3.1979498e-08 vs harness 3.20367e-08 (delta -5.72e-11 V/rtHz, tolerance 6.41e-13)",
+    "mos_fs_-40C_1.20V inoise_int_vrms: tool 7.80605359e-05 vs harness 7.83936e-05 (delta -3.33e-07 Vrms, tolerance 1.57e-09)",
+    "mos_fs_-40C_1.20V inoise_100hz_v_rthz: tool 2.4976891e-06 vs harness 2.5095e-06 (delta -1.18e-08 V/rtHz, tolerance 5.02e-11)",
+    "mos_fs_-40C_1.20V inoise_1khz_v_rthz: tool 7.9003583e-07 vs harness 7.93767e-07 (delta -3.73e-09 V/rtHz, tolerance 1.59e-11)",
+    "mos_fs_-40C_1.20V inoise_10khz_v_rthz: tool 2.50454017e-07 vs harness 2.51625e-07 (delta -1.17e-09 V/rtHz, tolerance 5.03e-12)",
+    "mos_fs_-40C_1.20V inoise_100khz_v_rthz: tool 8.11451059e-08 vs harness 8.14893e-08 (delta -3.44e-10 V/rtHz, tolerance 1.63e-12)",
+    "mos_fs_-40C_1.20V inoise_1mhz_v_rthz: tool 3.12105608e-08 vs harness 3.12854e-08 (delta -7.48e-11 V/rtHz, tolerance 6.26e-13)",
+    "mos_fs_-40C_1.32V inoise_int_vrms: tool 7.63499411e-05 vs harness 7.67165e-05 (delta -3.67e-07 Vrms, tolerance 1.53e-09)",
+    "mos_fs_-40C_1.32V inoise_100hz_v_rthz: tool 2.44338891e-06 vs harness 2.4561e-06 (delta -1.27e-08 V/rtHz, tolerance 4.91e-11)",
+    "mos_fs_-40C_1.32V inoise_1khz_v_rthz: tool 7.72859172e-07 vs harness 7.76877e-07 (delta -4.02e-09 V/rtHz, tolerance 1.55e-11)",
+    "mos_fs_-40C_1.32V inoise_10khz_v_rthz: tool 2.45005129e-07 vs harness 2.46269e-07 (delta -1.26e-09 V/rtHz, tolerance 4.93e-12)",
+    "mos_fs_-40C_1.32V inoise_100khz_v_rthz: tool 7.93685348e-08 vs harness 7.97474e-08 (delta -3.79e-10 V/rtHz, tolerance 1.59e-12)",
+    "mos_fs_-40C_1.32V inoise_1mhz_v_rthz: tool 3.04963365e-08 vs harness 3.05942e-08 (delta -9.79e-11 V/rtHz, tolerance 6.12e-13)",
+    "mos_fs_27C_1.08V inoise_int_vrms: tool 8.94174352e-05 vs harness 9.0752e-05 (delta -1.33e-06 Vrms, tolerance 1.82e-09)",
+    "mos_fs_27C_1.08V inoise_100hz_v_rthz: tool 2.85573473e-06 vs harness 2.89969e-06 (delta -4.4e-08 V/rtHz, tolerance 5.8e-11)",
+    "mos_fs_27C_1.08V inoise_1khz_v_rthz: tool 9.03302574e-07 vs harness 9.17201e-07 (delta -1.39e-08 V/rtHz, tolerance 1.83e-11)",
+    "mos_fs_27C_1.08V inoise_10khz_v_rthz: tool 2.86407136e-07 vs harness 2.908e-07 (delta -4.39e-09 V/rtHz, tolerance 5.82e-12)",
+    "mos_fs_27C_1.08V inoise_100khz_v_rthz: tool 9.29344741e-08 vs harness 9.43183e-08 (delta -1.38e-09 V/rtHz, tolerance 1.89e-12)",
+    "mos_fs_27C_1.08V inoise_1mhz_v_rthz: tool 3.61137757e-08 vs harness 3.65891e-08 (delta -4.75e-10 V/rtHz, tolerance 7.32e-13)",
+    "mos_fs_27C_1.20V inoise_int_vrms: tool 8.73860819e-05 vs harness 8.87141e-05 (delta -1.33e-06 Vrms, tolerance 1.77e-09)",
+    "mos_fs_27C_1.20V inoise_100hz_v_rthz: tool 2.79257354e-06 vs harness 2.83689e-06 (delta -4.43e-08 V/rtHz, tolerance 5.67e-11)",
+    "mos_fs_27C_1.20V inoise_1khz_v_rthz: tool 8.83319295e-07 vs harness 8.97331e-07 (delta -1.4e-08 V/rtHz, tolerance 1.79e-11)",
+    "mos_fs_27C_1.20V inoise_10khz_v_rthz: tool 2.80056439e-07 vs harness 2.8448e-07 (delta -4.42e-09 V/rtHz, tolerance 5.69e-12)",
+    "mos_fs_27C_1.20V inoise_100khz_v_rthz: tool 9.08286306e-08 vs harness 9.22079e-08 (delta -1.38e-09 V/rtHz, tolerance 1.84e-12)",
+    "mos_fs_27C_1.20V inoise_1mhz_v_rthz: tool 3.51778268e-08 vs harness 3.56101e-08 (delta -4.32e-10 V/rtHz, tolerance 7.12e-13)",
+    "mos_fs_27C_1.32V inoise_int_vrms: tool 8.51761543e-05 vs harness 8.64432e-05 (delta -1.27e-06 Vrms, tolerance 1.73e-09)",
+    "mos_fs_27C_1.32V inoise_100hz_v_rthz: tool 2.72202191e-06 vs harness 2.76423e-06 (delta -4.22e-08 V/rtHz, tolerance 5.53e-11)",
+    "mos_fs_27C_1.32V inoise_1khz_v_rthz: tool 8.61002973e-07 vs harness 8.74349e-07 (delta -1.33e-08 V/rtHz, tolerance 1.75e-11)",
+    "mos_fs_27C_1.32V inoise_10khz_v_rthz: tool 2.72980649e-07 vs harness 2.77195e-07 (delta -4.21e-09 V/rtHz, tolerance 5.54e-12)",
+    "mos_fs_27C_1.32V inoise_100khz_v_rthz: tool 8.85324785e-08 vs harness 8.98483e-08 (delta -1.32e-09 V/rtHz, tolerance 1.8e-12)",
+    "mos_fs_27C_1.32V inoise_1mhz_v_rthz: tool 3.42815517e-08 vs harness 3.46981e-08 (delta -4.17e-10 V/rtHz, tolerance 6.94e-13)",
+    "mos_fs_125C_1.08V inoise_int_vrms: tool 0.000105533152 vs harness 0.000108949 (delta -3.42e-06 Vrms, tolerance 2.18e-09)",
+    "mos_fs_125C_1.08V inoise_100hz_v_rthz: tool 3.36669981e-06 vs harness 3.47626e-06 (delta -1.1e-07 V/rtHz, tolerance 6.95e-11)",
+    "mos_fs_125C_1.08V inoise_1khz_v_rthz: tool 1.06493698e-06 vs harness 1.09959e-06 (delta -3.47e-08 V/rtHz, tolerance 2.2e-11)",
+    "mos_fs_125C_1.08V inoise_10khz_v_rthz: tool 3.37687951e-07 vs harness 3.48669e-07 (delta -1.1e-08 V/rtHz, tolerance 6.97e-12)",
+    "mos_fs_125C_1.08V inoise_100khz_v_rthz: tool 1.09672372e-07 vs harness 1.13216e-07 (delta -3.54e-09 V/rtHz, tolerance 2.26e-12)",
+    "mos_fs_125C_1.08V inoise_1mhz_v_rthz: tool 4.2876522e-08 vs harness 4.42529e-08 (delta -1.38e-09 V/rtHz, tolerance 8.85e-13)",
+    "mos_fs_125C_1.20V inoise_int_vrms: tool 0.000102843974 vs harness 0.000105579 (delta -2.74e-06 Vrms, tolerance 2.11e-09)",
+    "mos_fs_125C_1.20V inoise_100hz_v_rthz: tool 3.2815979e-06 vs harness 3.37102e-06 (delta -8.94e-08 V/rtHz, tolerance 6.74e-11)",
+    "mos_fs_125C_1.20V inoise_1khz_v_rthz: tool 1.0380162e-06 vs harness 1.06629e-06 (delta -2.83e-08 V/rtHz, tolerance 2.13e-11)",
+    "mos_fs_125C_1.20V inoise_10khz_v_rthz: tool 3.29145805e-07 vs harness 3.38091e-07 (delta -8.95e-09 V/rtHz, tolerance 6.76e-12)",
+    "mos_fs_125C_1.20V inoise_100khz_v_rthz: tool 1.06880633e-07 vs harness 1.09721e-07 (delta -2.84e-09 V/rtHz, tolerance 2.19e-12)",
+    "mos_fs_125C_1.20V inoise_1mhz_v_rthz: tool 4.17358514e-08 vs harness 4.27294e-08 (delta -9.94e-10 V/rtHz, tolerance 8.55e-13)",
+    "mos_fs_125C_1.32V inoise_int_vrms: tool 0.000100101493 vs harness 0.000102522 (delta -2.42e-06 Vrms, tolerance 2.05e-09)",
+    "mos_fs_125C_1.32V inoise_100hz_v_rthz: tool 3.19372713e-06 vs harness 3.27324e-06 (delta -7.95e-08 V/rtHz, tolerance 6.55e-11)",
+    "mos_fs_125C_1.32V inoise_1khz_v_rthz: tool 1.01022252e-06 vs harness 1.03537e-06 (delta -2.51e-08 V/rtHz, tolerance 2.07e-11)",
+    "mos_fs_125C_1.32V inoise_10khz_v_rthz: tool 3.20336133e-07 vs harness 3.28287e-07 (delta -7.95e-09 V/rtHz, tolerance 6.57e-12)",
+    "mos_fs_125C_1.32V inoise_100khz_v_rthz: tool 1.04030437e-07 vs harness 1.06545e-07 (delta -2.51e-09 V/rtHz, tolerance 2.13e-12)",
+    "mos_fs_125C_1.32V inoise_1mhz_v_rthz: tool 4.06439249e-08 vs harness 4.15009e-08 (delta -8.57e-10 V/rtHz, tolerance 8.3e-13)"
+  ],
+  "bound_verdict_disagreements": [
+    {
+      "point": "mos_fs_125C_1.08V",
+      "row": "input_referred_noise",
+      "harness": 0.000108949,
+      "tool_status": "pass",
+      "bound": 0.0001089,
+      "explained_by_tolerance": false
+    }
+  ],
+  "unexplained_bound_verdict_disagreements": 1,
+  "row": {
+    "bound": {
+      "max": 0.0001089,
+      "band_hz": [
+        100.0,
+        1000000.0
+      ]
+    },
+    "harness_worst": {
+      "point": "mos_fs_125C_1.08V",
+      "value": 0.000108949,
+      "verdict": "fail"
+    },
+    "tool": {
+      "inoise_int_vrms": {
+        "status": "pass",
+        "limits": {
+          "max": 0.0001089
+        },
+        "worst_case": {
+          "corner_id": "mos_fs/vdd=1.080_vinp=0.540V/125C",
+          "value": 0.0001055331515876,
+          "margin": 3.3668484124000075e-06
+        }
+      }
+    }
+  },
+  "points": [
+    {
+      "point_id": "mos_tt_-40C_1.08V",
+      "process": "mos_tt",
+      "temperature_c": -40,
+      "vdd_v": 1.08,
+      "metrics": {
+        "inoise_int_vrms": {
+          "harness": 7.85085e-05,
+          "tool": 7.793358649405e-05,
+          "delta": -5.749135059500004e-07,
+          "rel_delta": -0.0073229459988408945,
+          "tolerance": 1.57017e-09,
+          "unit": "Vrms",
+          "within": false
+        },
+        "inoise_100hz_v_rthz": {
+          "harness": 2.50089e-06,
+          "tool": 2.481461566682e-06,
+          "delta": -1.9428433318000192e-08,
+          "rel_delta": -0.007768607702857859,
+          "tolerance": 5.001780000000001e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1khz_v_rthz": {
+          "harness": 7.91078e-07,
+          "tool": 7.849364675039e-07,
+          "delta": -6.141532496099917e-09,
+          "rel_delta": -0.007763498031925951,
+          "tolerance": 1.582156e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_10khz_v_rthz": {
+          "harness": 2.50879e-07,
+          "tool": 2.489430973775e-07,
+          "delta": -1.935902622500011e-09,
+          "rel_delta": -0.007716479348610331,
+          "tolerance": 5.0175800000000005e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_100khz_v_rthz": {
+          "harness": 8.1573e-08,
+          "tool": 8.097993556467e-08,
+          "delta": -5.930644353299938e-10,
+          "rel_delta": -0.007270352142620644,
+          "tolerance": 1.6314600000000002e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1mhz_v_rthz": {
+          "harness": 3.21484e-08,
+          "tool": 3.195987373467e-08,
+          "delta": -1.8852626532999727e-10,
+          "rel_delta": -0.0058642503306540065,
+          "tolerance": 6.429680000000001e-13,
+          "unit": "V/rtHz",
+          "within": false
+        }
+      },
+      "row": {
+        "tool_status": "pass",
+        "tool_pass": true,
+        "harness_pass": true,
+        "agree": true,
+        "harness_within_tolerance_of_bound": false
+      }
+    },
+    {
+      "point_id": "mos_tt_-40C_1.20V",
+      "process": "mos_tt",
+      "temperature_c": -40,
+      "vdd_v": 1.2,
+      "metrics": {
+        "inoise_int_vrms": {
+          "harness": 7.72241e-05,
+          "tool": 7.670879018312e-05,
+          "delta": -5.153098168800003e-07,
+          "rel_delta": -0.006672914503114964,
+          "tolerance": 1.544482e-09,
+          "unit": "Vrms",
+          "within": false
+        },
+        "inoise_100hz_v_rthz": {
+          "harness": 2.46776e-06,
+          "tool": 2.45004349844e-06,
+          "delta": -1.7716501560000046e-08,
+          "rel_delta": -0.007179183372775329,
+          "tolerance": 4.9355200000000006e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1khz_v_rthz": {
+          "harness": 7.80579e-07,
+          "tool": 7.749773440836e-07,
+          "delta": -5.601655916400041e-09,
+          "rel_delta": -0.0071762831390545226,
+          "tolerance": 1.5611580000000002e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_10khz_v_rthz": {
+          "harness": 2.47481e-07,
+          "tool": 2.457185040464e-07,
+          "delta": -1.7624959535999972e-09,
+          "rel_delta": -0.007121742491746829,
+          "tolerance": 4.949620000000001e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_100khz_v_rthz": {
+          "harness": 8.02616e-08,
+          "tool": 7.972842023557e-08,
+          "delta": -5.331797644299995e-10,
+          "rel_delta": -0.006643024365699157,
+          "tolerance": 1.6052320000000002e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1mhz_v_rthz": {
+          "harness": 3.11055e-08,
+          "tool": 3.096056370433e-08,
+          "delta": -1.4493629566999754e-10,
+          "rel_delta": -0.004659507021909229,
+          "tolerance": 6.221100000000001e-13,
+          "unit": "V/rtHz",
+          "within": false
+        }
+      },
+      "row": {
+        "tool_status": "pass",
+        "tool_pass": true,
+        "harness_pass": true,
+        "agree": true,
+        "harness_within_tolerance_of_bound": false
+      }
+    },
+    {
+      "point_id": "mos_tt_-40C_1.32V",
+      "process": "mos_tt",
+      "temperature_c": -40,
+      "vdd_v": 1.32,
+      "metrics": {
+        "inoise_int_vrms": {
+          "harness": 7.55027e-05,
+          "tool": 7.503079634591e-05,
+          "delta": -4.719036540900087e-07,
+          "rel_delta": -0.006250156008858076,
+          "tolerance": 1.5100540000000002e-09,
+          "unit": "Vrms",
+          "within": false
+        },
+        "inoise_100hz_v_rthz": {
+          "harness": 2.41355e-06,
+          "tool": 2.397461420054e-06,
+          "delta": -1.608857994599976e-08,
+          "rel_delta": -0.006665940190176197,
+          "tolerance": 4.8271e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1khz_v_rthz": {
+          "harness": 7.63427e-07,
+          "tool": 7.583422728718e-07,
+          "delta": -5.0847271281999565e-09,
+          "rel_delta": -0.0066603972982354,
+          "tolerance": 1.526854e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_10khz_v_rthz": {
+          "harness": 2.42037e-07,
+          "tool": 2.404354379209e-07,
+          "delta": -1.601562079099976e-09,
+          "rel_delta": -0.006617013428112132,
+          "tolerance": 4.84074e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_100khz_v_rthz": {
+          "harness": 7.84755e-08,
+          "tool": 7.798755834464e-08,
+          "delta": -4.879416553599877e-10,
+          "rel_delta": -0.006217757839835206,
+          "tolerance": 1.56951e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1mhz_v_rthz": {
+          "harness": 3.03569e-08,
+          "tool": 3.021508037173e-08,
+          "delta": -1.4181962827000018e-10,
+          "rel_delta": -0.004671742775777506,
+          "tolerance": 6.07138e-13,
+          "unit": "V/rtHz",
+          "within": false
+        }
+      },
+      "row": {
+        "tool_status": "pass",
+        "tool_pass": true,
+        "harness_pass": true,
+        "agree": true,
+        "harness_within_tolerance_of_bound": false
+      }
+    },
+    {
+      "point_id": "mos_tt_27C_1.08V",
+      "process": "mos_tt",
+      "temperature_c": 27,
+      "vdd_v": 1.08,
+      "metrics": {
+        "inoise_int_vrms": {
+          "harness": 8.92841e-05,
+          "tool": 8.781080857832e-05,
+          "delta": -1.4732914216800049e-06,
+          "rel_delta": -0.016501162263829784,
+          "tolerance": 1.7856820000000002e-09,
+          "unit": "Vrms",
+          "within": false
+        },
+        "inoise_100hz_v_rthz": {
+          "harness": 2.84582e-06,
+          "tool": 2.797164349482e-06,
+          "delta": -4.865565051799994e-08,
+          "rel_delta": -0.017097234019720128,
+          "tolerance": 5.6916400000000005e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1khz_v_rthz": {
+          "harness": 9.00182e-07,
+          "tool": 8.84796169766e-07,
+          "delta": -1.5385830233999994e-08,
+          "rel_delta": -0.01709191056253068,
+          "tolerance": 1.800364e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_10khz_v_rthz": {
+          "harness": 2.85464e-07,
+          "tool": 2.806027283937e-07,
+          "delta": -4.8612716063e-09,
+          "rel_delta": -0.01702936834872348,
+          "tolerance": 5.709280000000001e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_100khz_v_rthz": {
+          "harness": 9.2773e-08,
+          "tool": 9.124531458925e-08,
+          "delta": -1.5276854107500007e-09,
+          "rel_delta": -0.0164669182924989,
+          "tolerance": 1.8554600000000003e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1mhz_v_rthz": {
+          "harness": 3.64571e-08,
+          "tool": 3.593894363589e-08,
+          "delta": -5.181563641099984e-10,
+          "rel_delta": -0.014212769641852982,
+          "tolerance": 7.29142e-13,
+          "unit": "V/rtHz",
+          "within": false
+        }
+      },
+      "row": {
+        "tool_status": "pass",
+        "tool_pass": true,
+        "harness_pass": true,
+        "agree": true,
+        "harness_within_tolerance_of_bound": false
+      }
+    },
+    {
+      "point_id": "mos_tt_27C_1.20V",
+      "process": "mos_tt",
+      "temperature_c": 27,
+      "vdd_v": 1.2,
+      "metrics": {
+        "inoise_int_vrms": {
+          "harness": 8.7293e-05,
+          "tool": 8.588360834192e-05,
+          "delta": -1.4093916580800044e-06,
+          "rel_delta": -0.016145528943672507,
+          "tolerance": 1.7458600000000002e-09,
+          "unit": "Vrms",
+          "within": false
+        },
+        "inoise_100hz_v_rthz": {
+          "harness": 2.78673e-06,
+          "tool": 2.739735636917e-06,
+          "delta": -4.699436308300004e-08,
+          "rel_delta": -0.016863622626878114,
+          "tolerance": 5.5734600000000004e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1khz_v_rthz": {
+          "harness": 8.81477e-07,
+          "tool": 8.666194885184e-07,
+          "delta": -1.485751148160005e-08,
+          "rel_delta": -0.016855245776804216,
+          "tolerance": 1.7629540000000004e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_10khz_v_rthz": {
+          "harness": 2.79495e-07,
+          "tool": 2.748038787858e-07,
+          "delta": -4.691121214199982e-09,
+          "rel_delta": -0.016784275977029937,
+          "tolerance": 5.589900000000001e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_100khz_v_rthz": {
+          "harness": 9.07178e-08,
+          "tool": 8.925434704609e-08,
+          "delta": -1.4634529539099927e-09,
+          "rel_delta": -0.016131927294422845,
+          "tolerance": 1.814356e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1mhz_v_rthz": {
+          "harness": 3.53527e-08,
+          "tool": 3.4889358994e-08,
+          "delta": -4.6334100599999933e-10,
+          "rel_delta": -0.013106240994322903,
+          "tolerance": 7.070540000000001e-13,
+          "unit": "V/rtHz",
+          "within": false
+        }
+      },
+      "row": {
+        "tool_status": "pass",
+        "tool_pass": true,
+        "harness_pass": true,
+        "agree": true,
+        "harness_within_tolerance_of_bound": false
+      }
+    },
+    {
+      "point_id": "mos_tt_27C_1.32V",
+      "process": "mos_tt",
+      "temperature_c": 27,
+      "vdd_v": 1.32,
+      "metrics": {
+        "inoise_int_vrms": {
+          "harness": 8.4968e-05,
+          "tool": 8.369826872487e-05,
+          "delta": -1.26973127513e-06,
+          "rel_delta": -0.014943640842787872,
+          "tolerance": 1.6993600000000002e-09,
+          "unit": "Vrms",
+          "within": false
+        },
+        "inoise_100hz_v_rthz": {
+          "harness": 2.71279e-06,
+          "tool": 2.670539270939e-06,
+          "delta": -4.2250729060999814e-08,
+          "rel_delta": -0.015574640521750602,
+          "tolerance": 5.42558e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1khz_v_rthz": {
+          "harness": 8.58089e-07,
+          "tool": 8.447302790181e-07,
+          "delta": -1.3358720981899992e-08,
+          "rel_delta": -0.015567990012574444,
+          "tolerance": 1.7161780000000002e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_10khz_v_rthz": {
+          "harness": 2.72077e-07,
+          "tool": 2.678585474897e-07,
+          "delta": -4.218452510299992e-09,
+          "rel_delta": -0.015504627404374468,
+          "tolerance": 5.441540000000001e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_100khz_v_rthz": {
+          "harness": 8.83033e-08,
+          "tool": 8.698529649078e-08,
+          "delta": -1.3180035092199918e-09,
+          "rel_delta": -0.014925869239541352,
+          "tolerance": 1.766066e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1mhz_v_rthz": {
+          "harness": 3.43888e-08,
+          "tool": 3.396566915291e-08,
+          "delta": -4.231308470900012e-10,
+          "rel_delta": -0.012304321380507641,
+          "tolerance": 6.87776e-13,
+          "unit": "V/rtHz",
+          "within": false
+        }
+      },
+      "row": {
+        "tool_status": "pass",
+        "tool_pass": true,
+        "harness_pass": true,
+        "agree": true,
+        "harness_within_tolerance_of_bound": false
+      }
+    },
+    {
+      "point_id": "mos_tt_125C_1.08V",
+      "process": "mos_tt",
+      "temperature_c": 125,
+      "vdd_v": 1.08,
+      "metrics": {
+        "inoise_int_vrms": {
+          "harness": 0.000106622,
+          "tool": 0.0001037252504813,
+          "delta": -2.8967495187000016e-06,
+          "rel_delta": -0.02716840350678098,
+          "tolerance": 2.13244e-09,
+          "unit": "Vrms",
+          "within": false
+        },
+        "inoise_100hz_v_rthz": {
+          "harness": 3.39659e-06,
+          "tool": 3.302383221175e-06,
+          "delta": -9.420677882500004e-08,
+          "rel_delta": -0.02773569339396278,
+          "tolerance": 6.793180000000001e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1khz_v_rthz": {
+          "harness": 1.0744e-06,
+          "tool": 1.044611138194e-06,
+          "delta": -2.9788861805999973e-08,
+          "rel_delta": -0.027726044123231545,
+          "tolerance": 2.1488000000000004e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_10khz_v_rthz": {
+          "harness": 3.4073e-07,
+          "tool": 3.31300831676e-07,
+          "delta": -9.429168324e-09,
+          "rel_delta": -0.027673431526428552,
+          "tolerance": 6.8146000000000005e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_100khz_v_rthz": {
+          "harness": 1.10783e-07,
+          "tool": 1.077760993605e-07,
+          "delta": -3.0069006394999916e-09,
+          "rel_delta": -0.027142256839948295,
+          "tolerance": 2.21566e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1mhz_v_rthz": {
+          "harness": 4.36629e-08,
+          "tool": 4.257288691992e-08,
+          "delta": -1.090013080080003e-09,
+          "rel_delta": -0.024964285012676734,
+          "tolerance": 8.732580000000001e-13,
+          "unit": "V/rtHz",
+          "within": false
+        }
+      },
+      "row": {
+        "tool_status": "pass",
+        "tool_pass": true,
+        "harness_pass": true,
+        "agree": true,
+        "harness_within_tolerance_of_bound": false
+      }
+    },
+    {
+      "point_id": "mos_tt_125C_1.20V",
+      "process": "mos_tt",
+      "temperature_c": 125,
+      "vdd_v": 1.2,
+      "metrics": {
+        "inoise_int_vrms": {
+          "harness": 0.000103681,
+          "tool": 0.0001010988106651,
+          "delta": -2.5821893348999955e-06,
+          "rel_delta": -0.024905135317946348,
+          "tolerance": 2.07362e-09,
+          "unit": "Vrms",
+          "within": false
+        },
+        "inoise_100hz_v_rthz": {
+          "harness": 3.30535e-06,
+          "tool": 3.220447262763e-06,
+          "delta": -8.490273723700014e-08,
+          "rel_delta": -0.025686458994357675,
+          "tolerance": 6.6107e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1khz_v_rthz": {
+          "harness": 1.04554e-06,
+          "tool": 1.01868856829e-06,
+          "delta": -2.6851431709999965e-08,
+          "rel_delta": -0.025681878942938545,
+          "tolerance": 2.0910800000000002e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_10khz_v_rthz": {
+          "harness": 3.31554e-07,
+          "tool": 3.230650657321e-07,
+          "delta": -8.488934267899994e-09,
+          "rel_delta": -0.025603474148705774,
+          "tolerance": 6.6310800000000005e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_100khz_v_rthz": {
+          "harness": 1.07735e-07,
+          "tool": 1.050527920736e-07,
+          "delta": -2.6822079264000075e-09,
+          "rel_delta": -0.024896346836218566,
+          "tolerance": 2.1547e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1mhz_v_rthz": {
+          "harness": 4.22955e-08,
+          "tool": 4.138245176484e-08,
+          "delta": -9.130482351600019e-10,
+          "rel_delta": -0.021587361188778992,
+          "tolerance": 8.459100000000002e-13,
+          "unit": "V/rtHz",
+          "within": false
+        }
+      },
+      "row": {
+        "tool_status": "pass",
+        "tool_pass": true,
+        "harness_pass": true,
+        "agree": true,
+        "harness_within_tolerance_of_bound": false
+      }
+    },
+    {
+      "point_id": "mos_tt_125C_1.32V",
+      "process": "mos_tt",
+      "temperature_c": 125,
+      "vdd_v": 1.32,
+      "metrics": {
+        "inoise_int_vrms": {
+          "harness": 0.00010066,
+          "tool": 9.839246973783e-05,
+          "delta": -2.2675302621699993e-06,
+          "rel_delta": -0.02252662688426385,
+          "tolerance": 2.0132e-09,
+          "unit": "Vrms",
+          "within": false
+        },
+        "inoise_100hz_v_rthz": {
+          "harness": 3.20888e-06,
+          "tool": 3.134208140263e-06,
+          "delta": -7.467185973700039e-08,
+          "rel_delta": -0.02327038086092356,
+          "tolerance": 6.417760000000002e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1khz_v_rthz": {
+          "harness": 1.01502e-06,
+          "tool": 9.914096799399e-07,
+          "delta": -2.3610320060099986e-08,
+          "rel_delta": -0.023260940730330425,
+          "tolerance": 2.0300400000000002e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_10khz_v_rthz": {
+          "harness": 3.21879e-07,
+          "tool": 3.144144588194e-07,
+          "delta": -7.464541180599968e-09,
+          "rel_delta": -0.023190519358516612,
+          "tolerance": 6.4375800000000005e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_100khz_v_rthz": {
+          "harness": 1.04597e-07,
+          "tool": 1.022414572087e-07,
+          "delta": -2.3555427912999968e-09,
+          "rel_delta": -0.022520175447670553,
+          "tolerance": 2.09194e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1mhz_v_rthz": {
+          "harness": 4.10697e-08,
+          "tool": 4.027383808833e-08,
+          "delta": -7.958619116699997e-10,
+          "rel_delta": -0.01937832298921102,
+          "tolerance": 8.213940000000001e-13,
+          "unit": "V/rtHz",
+          "within": false
+        }
+      },
+      "row": {
+        "tool_status": "pass",
+        "tool_pass": true,
+        "harness_pass": true,
+        "agree": true,
+        "harness_within_tolerance_of_bound": false
+      }
+    },
+    {
+      "point_id": "mos_ss_-40C_1.08V",
+      "process": "mos_ss",
+      "temperature_c": -40,
+      "vdd_v": 1.08,
+      "metrics": {
+        "inoise_int_vrms": {
+          "harness": 7.9916e-05,
+          "tool": 7.892420193905e-05,
+          "delta": -9.91798060949998e-07,
+          "rel_delta": -0.012410506794008683,
+          "tolerance": 1.5983200000000001e-09,
+          "unit": "Vrms",
+          "within": false
+        },
+        "inoise_100hz_v_rthz": {
+          "harness": 2.51778e-06,
+          "tool": 2.484000184642e-06,
+          "delta": -3.377981535800032e-08,
+          "rel_delta": -0.01341650793873981,
+          "tolerance": 5.035560000000001e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1khz_v_rthz": {
+          "harness": 7.96497e-07,
+          "tool": 7.858199699008e-07,
+          "delta": -1.0677030099200012e-08,
+          "rel_delta": -0.01340498470075846,
+          "tolerance": 1.592994e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_10khz_v_rthz": {
+          "harness": 2.52839e-07,
+          "tool": 2.494768521268e-07,
+          "delta": -3.362147873200023e-09,
+          "rel_delta": -0.013297584127448784,
+          "tolerance": 5.0567800000000006e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_100khz_v_rthz": {
+          "harness": 8.29503e-08,
+          "tool": 8.192641986646e-08,
+          "delta": -1.0238801335399963e-09,
+          "rel_delta": -0.012343296329729926,
+          "tolerance": 1.6590060000000001e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1mhz_v_rthz": {
+          "harness": 3.45083e-08,
+          "tool": 3.419363141708e-08,
+          "delta": -3.146685829199943e-10,
+          "rel_delta": -0.009118634731933892,
+          "tolerance": 6.90166e-13,
+          "unit": "V/rtHz",
+          "within": false
+        }
+      },
+      "row": {
+        "tool_status": "pass",
+        "tool_pass": true,
+        "harness_pass": true,
+        "agree": true,
+        "harness_within_tolerance_of_bound": false
+      }
+    },
+    {
+      "point_id": "mos_ss_-40C_1.20V",
+      "process": "mos_ss",
+      "temperature_c": -40,
+      "vdd_v": 1.2,
+      "metrics": {
+        "inoise_int_vrms": {
+          "harness": 7.74683e-05,
+          "tool": 7.685810211554e-05,
+          "delta": -6.101978844600076e-07,
+          "rel_delta": -0.007876742931754117,
+          "tolerance": 1.5493660000000002e-09,
+          "unit": "Vrms",
+          "within": false
+        },
+        "inoise_100hz_v_rthz": {
+          "harness": 2.47361e-06,
+          "tool": 2.452029576782e-06,
+          "delta": -2.1580423218000193e-08,
+          "rel_delta": -0.008724262603239876,
+          "tolerance": 4.947220000000001e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1khz_v_rthz": {
+          "harness": 7.82433e-07,
+          "tool": 7.756131543847e-07,
+          "delta": -6.819845615299951e-09,
+          "rel_delta": -0.008716203962895163,
+          "tolerance": 1.564866e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_10khz_v_rthz": {
+          "harness": 2.48086e-07,
+          "tool": 2.459440323132e-07,
+          "delta": -2.141967686799969e-09,
+          "rel_delta": -0.008633972440202064,
+          "tolerance": 4.96172e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_100khz_v_rthz": {
+          "harness": 8.05089e-08,
+          "tool": 7.987521624816e-08,
+          "delta": -6.336837518400023e-10,
+          "rel_delta": -0.007870977641478174,
+          "tolerance": 1.6101780000000002e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1mhz_v_rthz": {
+          "harness": 3.13366e-08,
+          "tool": 3.120644166801e-08,
+          "delta": -1.301583319900035e-10,
+          "rel_delta": -0.004153556288493439,
+          "tolerance": 6.267320000000001e-13,
+          "unit": "V/rtHz",
+          "within": false
+        }
+      },
+      "row": {
+        "tool_status": "pass",
+        "tool_pass": true,
+        "harness_pass": true,
+        "agree": true,
+        "harness_within_tolerance_of_bound": false
+      }
+    },
+    {
+      "point_id": "mos_ss_-40C_1.32V",
+      "process": "mos_ss",
+      "temperature_c": -40,
+      "vdd_v": 1.32,
+      "metrics": {
+        "inoise_int_vrms": {
+          "harness": 7.63066e-05,
+          "tool": 7.583983042288e-05,
+          "delta": -4.667695771199987e-07,
+          "rel_delta": -0.006117027585031946,
+          "tolerance": 1.526132e-09,
+          "unit": "Vrms",
+          "within": false
+        },
+        "inoise_100hz_v_rthz": {
+          "harness": 2.44192e-06,
+          "tool": 2.425520384861e-06,
+          "delta": -1.6399615139000166e-08,
+          "rel_delta": -0.006715869127162301,
+          "tolerance": 4.88384e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1khz_v_rthz": {
+          "harness": 7.72395e-07,
+          "tool": 7.67211443877e-07,
+          "delta": -5.183556123000016e-09,
+          "rel_delta": -0.006711017190686134,
+          "tolerance": 1.5447900000000002e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_10khz_v_rthz": {
+          "harness": 2.44857e-07,
+          "tool": 2.432279792244e-07,
+          "delta": -1.6290207755999992e-09,
+          "rel_delta": -0.006652947539175924,
+          "tolerance": 4.897140000000001e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_100khz_v_rthz": {
+          "harness": 7.93178e-08,
+          "tool": 7.883366913066e-08,
+          "delta": -4.84130869339998e-10,
+          "rel_delta": -0.006103685040936562,
+          "tolerance": 1.586356e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1mhz_v_rthz": {
+          "harness": 3.05036e-08,
+          "tool": 3.039691323755e-08,
+          "delta": -1.0668676244999876e-10,
+          "rel_delta": -0.003497513816401958,
+          "tolerance": 6.10072e-13,
+          "unit": "V/rtHz",
+          "within": false
+        }
+      },
+      "row": {
+        "tool_status": "pass",
+        "tool_pass": true,
+        "harness_pass": true,
+        "agree": true,
+        "harness_within_tolerance_of_bound": false
+      }
+    },
+    {
+      "point_id": "mos_ss_27C_1.08V",
+      "process": "mos_ss",
+      "temperature_c": 27,
+      "vdd_v": 1.08,
+      "metrics": {
+        "inoise_int_vrms": {
+          "harness": 8.99539e-05,
+          "tool": 8.821453685943e-05,
+          "delta": -1.739363140570001e-06,
+          "rel_delta": -0.019336161529072124,
+          "tolerance": 1.7990780000000004e-09,
+          "unit": "Vrms",
+          "within": false
+        },
+        "inoise_100hz_v_rthz": {
+          "harness": 2.85193e-06,
+          "tool": 2.794630541581e-06,
+          "delta": -5.7299458419000315e-08,
+          "rel_delta": -0.02009146732879149,
+          "tolerance": 5.703860000000001e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1khz_v_rthz": {
+          "harness": 9.02155e-07,
+          "tool": 8.840371710863e-07,
+          "delta": -1.8117828913700014e-08,
+          "rel_delta": -0.020082833785436,
+          "tolerance": 1.8043100000000003e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_10khz_v_rthz": {
+          "harness": 2.86221e-07,
+          "tool": 2.804959327668e-07,
+          "delta": -5.725067233200014e-09,
+          "rel_delta": -0.020002261305774257,
+          "tolerance": 5.72442e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_100khz_v_rthz": {
+          "harness": 9.34219e-08,
+          "tool": 9.162018144108e-08,
+          "delta": -1.8017185589199987e-09,
+          "rel_delta": -0.019285826545167663,
+          "tolerance": 1.868438e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1mhz_v_rthz": {
+          "harness": 3.77255e-08,
+          "tool": 3.709631013489e-08,
+          "delta": -6.291898651100027e-10,
+          "rel_delta": -0.016678105395819876,
+          "tolerance": 7.545100000000001e-13,
+          "unit": "V/rtHz",
+          "within": false
+        }
+      },
+      "row": {
+        "tool_status": "pass",
+        "tool_pass": true,
+        "harness_pass": true,
+        "agree": true,
+        "harness_within_tolerance_of_bound": false
+      }
+    },
+    {
+      "point_id": "mos_ss_27C_1.20V",
+      "process": "mos_ss",
+      "temperature_c": 27,
+      "vdd_v": 1.2,
+      "metrics": {
+        "inoise_int_vrms": {
+          "harness": 8.77557e-05,
+          "tool": 8.62714492619e-05,
+          "delta": -1.4842507381000026e-06,
+          "rel_delta": -0.016913439675143638,
+          "tolerance": 1.7551140000000002e-09,
+          "unit": "Vrms",
+          "within": false
+        },
+        "inoise_100hz_v_rthz": {
+          "harness": 2.80098e-06,
+          "tool": 2.751023159343e-06,
+          "delta": -4.995684065699992e-08,
+          "rel_delta": -0.017835486385836357,
+          "tolerance": 5.60196e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1khz_v_rthz": {
+          "harness": 8.85987e-07,
+          "tool": 8.701927704692e-07,
+          "delta": -1.5794229530800025e-08,
+          "rel_delta": -0.01782670573134823,
+          "tolerance": 1.7719740000000003e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_10khz_v_rthz": {
+          "harness": 2.80929e-07,
+          "tool": 2.75946013289e-07,
+          "delta": -4.982986711e-09,
+          "rel_delta": -0.01773753051838721,
+          "tolerance": 5.61858e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_100khz_v_rthz": {
+          "harness": 9.11957e-08,
+          "tool": 8.965327865011e-08,
+          "delta": -1.5424213498900075e-09,
+          "rel_delta": -0.016913312249261833,
+          "tolerance": 1.8239140000000003e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1mhz_v_rthz": {
+          "harness": 3.55787e-08,
+          "tool": 3.512185036717e-08,
+          "delta": -4.568496328299982e-10,
+          "rel_delta": -0.012840537535941398,
+          "tolerance": 7.115740000000001e-13,
+          "unit": "V/rtHz",
+          "within": false
+        }
+      },
+      "row": {
+        "tool_status": "pass",
+        "tool_pass": true,
+        "harness_pass": true,
+        "agree": true,
+        "harness_within_tolerance_of_bound": false
+      }
+    },
+    {
+      "point_id": "mos_ss_27C_1.32V",
+      "process": "mos_ss",
+      "temperature_c": 27,
+      "vdd_v": 1.32,
+      "metrics": {
+        "inoise_int_vrms": {
+          "harness": 8.57984e-05,
+          "tool": 8.445467391133e-05,
+          "delta": -1.3437260886700007e-06,
+          "rel_delta": -0.015661435279329228,
+          "tolerance": 1.715968e-09,
+          "unit": "Vrms",
+          "within": false
+        },
+        "inoise_100hz_v_rthz": {
+          "harness": 2.74167e-06,
+          "tool": 2.696476584013e-06,
+          "delta": -4.5193415987e-08,
+          "rel_delta": -0.016483900683525007,
+          "tolerance": 5.4833400000000004e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1khz_v_rthz": {
+          "harness": 8.67217e-07,
+          "tool": 8.529295285897e-07,
+          "delta": -1.4287471410299996e-08,
+          "rel_delta": -0.016475082257727876,
+          "tolerance": 1.734434e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_10khz_v_rthz": {
+          "harness": 2.74951e-07,
+          "tool": 2.704424098141e-07,
+          "delta": -4.508590185899961e-09,
+          "rel_delta": -0.016397795192234114,
+          "tolerance": 5.49902e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_100khz_v_rthz": {
+          "harness": 8.91718e-08,
+          "tool": 8.777527496464e-08,
+          "delta": -1.3965250353600058e-09,
+          "rel_delta": -0.015661061404614526,
+          "tolerance": 1.7834360000000002e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1mhz_v_rthz": {
+          "harness": 3.45716e-08,
+          "tool": 3.415757086035e-08,
+          "delta": -4.140291396499967e-10,
+          "rel_delta": -0.011975990108933248,
+          "tolerance": 6.914320000000001e-13,
+          "unit": "V/rtHz",
+          "within": false
+        }
+      },
+      "row": {
+        "tool_status": "pass",
+        "tool_pass": true,
+        "harness_pass": true,
+        "agree": true,
+        "harness_within_tolerance_of_bound": false
+      }
+    },
+    {
+      "point_id": "mos_ss_125C_1.08V",
+      "process": "mos_ss",
+      "temperature_c": 125,
+      "vdd_v": 1.08,
+      "metrics": {
+        "inoise_int_vrms": {
+          "harness": 0.000106896,
+          "tool": 0.0001039385027263,
+          "delta": -2.9574972737000065e-06,
+          "rel_delta": -0.02766705277746601,
+          "tolerance": 2.13792e-09,
+          "unit": "Vrms",
+          "within": false
+        },
+        "inoise_100hz_v_rthz": {
+          "harness": 3.3991e-06,
+          "tool": 3.303051777616e-06,
+          "delta": -9.604822238400008e-08,
+          "rel_delta": -0.028256956954487975,
+          "tolerance": 6.798200000000001e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1khz_v_rthz": {
+          "harness": 1.07521e-06,
+          "tool": 1.044839348178e-06,
+          "delta": -3.037065182199985e-08,
+          "rel_delta": -0.028246251264404023,
+          "tolerance": 2.15042e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_10khz_v_rthz": {
+          "harness": 3.4104e-07,
+          "tool": 3.314259514336e-07,
+          "delta": -9.614048566399985e-09,
+          "rel_delta": -0.028190384020642695,
+          "tolerance": 6.8208e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_100khz_v_rthz": {
+          "harness": 1.11047e-07,
+          "tool": 1.079785349179e-07,
+          "delta": -3.068465082099996e-09,
+          "rel_delta": -0.027632129477608545,
+          "tolerance": 2.22094e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1mhz_v_rthz": {
+          "harness": 4.41901e-08,
+          "tool": 4.306286088461e-08,
+          "delta": -1.1272391153900022e-09,
+          "rel_delta": -0.025508860930163142,
+          "tolerance": 8.838020000000001e-13,
+          "unit": "V/rtHz",
+          "within": false
+        }
+      },
+      "row": {
+        "tool_status": "pass",
+        "tool_pass": true,
+        "harness_pass": true,
+        "agree": true,
+        "harness_within_tolerance_of_bound": false
+      }
+    },
+    {
+      "point_id": "mos_ss_125C_1.20V",
+      "process": "mos_ss",
+      "temperature_c": 125,
+      "vdd_v": 1.2,
+      "metrics": {
+        "inoise_int_vrms": {
+          "harness": 0.000104253,
+          "tool": 0.0001016052228352,
+          "delta": -2.6477771648000066e-06,
+          "rel_delta": -0.02539761124188279,
+          "tolerance": 2.0850600000000002e-09,
+          "unit": "Vrms",
+          "within": false
+        },
+        "inoise_100hz_v_rthz": {
+          "harness": 3.32425e-06,
+          "tool": 3.236715704278e-06,
+          "delta": -8.753429572199988e-08,
+          "rel_delta": -0.026332043535233475,
+          "tolerance": 6.6485e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1khz_v_rthz": {
+          "harness": 1.05151e-06,
+          "tool": 1.023834017951e-06,
+          "delta": -2.7675982049000092e-08,
+          "rel_delta": -0.026320227148576895,
+          "tolerance": 2.1030200000000003e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_10khz_v_rthz": {
+          "harness": 3.33443e-07,
+          "tool": 3.246951067316e-07,
+          "delta": -8.747893268399968e-09,
+          "rel_delta": -0.026235048474251874,
+          "tolerance": 6.66886e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_100khz_v_rthz": {
+          "harness": 1.0833e-07,
+          "tool": 1.055777005378e-07,
+          "delta": -2.7522994622000016e-09,
+          "rel_delta": -0.02540662293178253,
+          "tolerance": 2.1666e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1mhz_v_rthz": {
+          "harness": 4.2493e-08,
+          "tool": 4.158678934459e-08,
+          "delta": -9.062106554100029e-10,
+          "rel_delta": -0.021326116193490757,
+          "tolerance": 8.498600000000001e-13,
+          "unit": "V/rtHz",
+          "within": false
+        }
+      },
+      "row": {
+        "tool_status": "pass",
+        "tool_pass": true,
+        "harness_pass": true,
+        "agree": true,
+        "harness_within_tolerance_of_bound": false
+      }
+    },
+    {
+      "point_id": "mos_ss_125C_1.32V",
+      "process": "mos_ss",
+      "temperature_c": 125,
+      "vdd_v": 1.32,
+      "metrics": {
+        "inoise_int_vrms": {
+          "harness": 0.000101441,
+          "tool": 9.905423126999e-05,
+          "delta": -2.3867687300100005e-06,
+          "rel_delta": -0.023528639603414798,
+          "tolerance": 2.0288200000000004e-09,
+          "unit": "Vrms",
+          "within": false
+        },
+        "inoise_100hz_v_rthz": {
+          "harness": 3.23604e-06,
+          "tool": 3.156931860404e-06,
+          "delta": -7.91081395959997e-08,
+          "rel_delta": -0.024445970876750503,
+          "tolerance": 6.472080000000001e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1khz_v_rthz": {
+          "harness": 1.02361e-06,
+          "tool": 9.985929012219e-07,
+          "delta": -2.5017098778100086e-08,
+          "rel_delta": -0.024440068754799274,
+          "tolerance": 2.0472200000000005e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_10khz_v_rthz": {
+          "harness": 3.24581e-07,
+          "tool": 3.166776561888e-07,
+          "delta": -7.903343811199974e-09,
+          "rel_delta": -0.02434937291831615,
+          "tolerance": 6.4916200000000006e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_100khz_v_rthz": {
+          "harness": 1.05413e-07,
+          "tool": 1.02932092556e-07,
+          "delta": -2.4809074440000077e-09,
+          "rel_delta": -0.023535118476848277,
+          "tolerance": 2.10826e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1mhz_v_rthz": {
+          "harness": 4.1246e-08,
+          "tool": 4.044301733996e-08,
+          "delta": -8.029826600399999e-10,
+          "rel_delta": -0.01946813412306648,
+          "tolerance": 8.2492e-13,
+          "unit": "V/rtHz",
+          "within": false
+        }
+      },
+      "row": {
+        "tool_status": "pass",
+        "tool_pass": true,
+        "harness_pass": true,
+        "agree": true,
+        "harness_within_tolerance_of_bound": false
+      }
+    },
+    {
+      "point_id": "mos_ff_-40C_1.08V",
+      "process": "mos_ff",
+      "temperature_c": -40,
+      "vdd_v": 1.08,
+      "metrics": {
+        "inoise_int_vrms": {
+          "harness": 7.66174e-05,
+          "tool": 7.62072481946e-05,
+          "delta": -4.1015180540000145e-07,
+          "rel_delta": -0.005353246199949377,
+          "tolerance": 1.5323480000000002e-09,
+          "unit": "Vrms",
+          "within": false
+        },
+        "inoise_100hz_v_rthz": {
+          "harness": 2.44731e-06,
+          "tool": 2.433032504207e-06,
+          "delta": -1.4277495793000092e-08,
+          "rel_delta": -0.00583395474745745,
+          "tolerance": 4.8946200000000006e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1khz_v_rthz": {
+          "harness": 7.74112e-07,
+          "tool": 7.695993622902e-07,
+          "delta": -4.512637709800073e-09,
+          "rel_delta": -0.0058294377426006475,
+          "tolerance": 1.5482240000000002e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_10khz_v_rthz": {
+          "harness": 2.45441e-07,
+          "tool": 2.44022137986e-07,
+          "delta": -1.4188620139999955e-09,
+          "rel_delta": -0.0057808679641950435,
+          "tolerance": 4.90882e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_100khz_v_rthz": {
+          "harness": 7.96286e-08,
+          "tool": 7.920493631105e-08,
+          "delta": -4.2366368894999664e-10,
+          "rel_delta": -0.005320496516954922,
+          "tolerance": 1.592572e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1mhz_v_rthz": {
+          "harness": 3.09308e-08,
+          "tool": 3.082201963862e-08,
+          "delta": -1.0878036138000326e-10,
+          "rel_delta": -0.0035168945316643363,
+          "tolerance": 6.186160000000002e-13,
+          "unit": "V/rtHz",
+          "within": false
+        }
+      },
+      "row": {
+        "tool_status": "pass",
+        "tool_pass": true,
+        "harness_pass": true,
+        "agree": true,
+        "harness_within_tolerance_of_bound": false
+      }
+    },
+    {
+      "point_id": "mos_ff_-40C_1.20V",
+      "process": "mos_ff",
+      "temperature_c": -40,
+      "vdd_v": 1.2,
+      "metrics": {
+        "inoise_int_vrms": {
+          "harness": 7.5076e-05,
+          "tool": 7.463770142116e-05,
+          "delta": -4.382985788399952e-07,
+          "rel_delta": -0.005838065145186148,
+          "tolerance": 1.50152e-09,
+          "unit": "Vrms",
+          "within": false
+        },
+        "inoise_100hz_v_rthz": {
+          "harness": 2.39923e-06,
+          "tool": 2.384131079015e-06,
+          "delta": -1.509892098499976e-08,
+          "rel_delta": -0.0062932361570169435,
+          "tolerance": 4.79846e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1khz_v_rthz": {
+          "harness": 7.58902e-07,
+          "tool": 7.541279206497e-07,
+          "delta": -4.77407935030004e-09,
+          "rel_delta": -0.006290771865537368,
+          "tolerance": 1.5178040000000002e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_10khz_v_rthz": {
+          "harness": 2.40608e-07,
+          "tool": 2.391061149425e-07,
+          "delta": -1.5018850575e-09,
+          "rel_delta": -0.006242041235121027,
+          "tolerance": 4.81216e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_100khz_v_rthz": {
+          "harness": 7.80305e-08,
+          "tool": 7.757734118569e-08,
+          "delta": -4.531588143100014e-10,
+          "rel_delta": -0.005807457523788793,
+          "tolerance": 1.5606100000000002e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1mhz_v_rthz": {
+          "harness": 3.02291e-08,
+          "tool": 3.010626186647e-08,
+          "delta": -1.2283813352999461e-10,
+          "rel_delta": -0.0040635723038395,
+          "tolerance": 6.04582e-13,
+          "unit": "V/rtHz",
+          "within": false
+        }
+      },
+      "row": {
+        "tool_status": "pass",
+        "tool_pass": true,
+        "harness_pass": true,
+        "agree": true,
+        "harness_within_tolerance_of_bound": false
+      }
+    },
+    {
+      "point_id": "mos_ff_-40C_1.32V",
+      "process": "mos_ff",
+      "temperature_c": -40,
+      "vdd_v": 1.32,
+      "metrics": {
+        "inoise_int_vrms": {
+          "harness": 7.33562e-05,
+          "tool": 7.295298058389e-05,
+          "delta": -4.03219416109999e-07,
+          "rel_delta": -0.005496732602152225,
+          "tolerance": 1.467124e-09,
+          "unit": "Vrms",
+          "within": false
+        },
+        "inoise_100hz_v_rthz": {
+          "harness": 2.34434e-06,
+          "tool": 2.330590046198e-06,
+          "delta": -1.3749953801999821e-08,
+          "rel_delta": -0.0058651704966002464,
+          "tolerance": 4.6886800000000007e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1khz_v_rthz": {
+          "harness": 7.41539e-07,
+          "tool": 7.371915666249e-07,
+          "delta": -4.347433375100085e-09,
+          "rel_delta": -0.005862717099303051,
+          "tolerance": 1.4830780000000003e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_10khz_v_rthz": {
+          "harness": 2.35103e-07,
+          "tool": 2.337339724046e-07,
+          "delta": -1.3690275954000083e-09,
+          "rel_delta": -0.005823097091062251,
+          "tolerance": 4.702060000000001e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_100khz_v_rthz": {
+          "harness": 7.6244e-08,
+          "tool": 7.582739812473e-08,
+          "delta": -4.166018752699998e-10,
+          "rel_delta": -0.00546406110998898,
+          "tolerance": 1.5248800000000003e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1mhz_v_rthz": {
+          "harness": 2.95302e-08,
+          "tool": 2.940741462849e-08,
+          "delta": -1.2278537151000208e-10,
+          "rel_delta": -0.004157959360586859,
+          "tolerance": 5.906040000000001e-13,
+          "unit": "V/rtHz",
+          "within": false
+        }
+      },
+      "row": {
+        "tool_status": "pass",
+        "tool_pass": true,
+        "harness_pass": true,
+        "agree": true,
+        "harness_within_tolerance_of_bound": false
+      }
+    },
+    {
+      "point_id": "mos_ff_27C_1.08V",
+      "process": "mos_ff",
+      "temperature_c": 27,
+      "vdd_v": 1.08,
+      "metrics": {
+        "inoise_int_vrms": {
+          "harness": 8.70961e-05,
+          "tool": 8.57597210304e-05,
+          "delta": -1.3363789696000067e-06,
+          "rel_delta": -0.01534372916353323,
+          "tolerance": 1.7419220000000001e-09,
+          "unit": "Vrms",
+          "within": false
+        },
+        "inoise_100hz_v_rthz": {
+          "harness": 2.77963e-06,
+          "tool": 2.735140161894e-06,
+          "delta": -4.448983810600018e-08,
+          "rel_delta": -0.01600566913797886,
+          "tolerance": 5.559260000000001e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1khz_v_rthz": {
+          "harness": 8.79235e-07,
+          "tool": 8.651677269564e-07,
+          "delta": -1.4067273043600042e-08,
+          "rel_delta": -0.015999446158990533,
+          "tolerance": 1.75847e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_10khz_v_rthz": {
+          "harness": 2.78792e-07,
+          "tool": 2.743493738504e-07,
+          "delta": -4.4426261496000495e-09,
+          "rel_delta": -0.015935271276076964,
+          "tolerance": 5.575840000000001e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_100khz_v_rthz": {
+          "harness": 9.05117e-08,
+          "tool": 8.912451991878e-08,
+          "delta": -1.387180081219993e-09,
+          "rel_delta": -0.015325975329377232,
+          "tolerance": 1.810234e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1mhz_v_rthz": {
+          "harness": 3.53239e-08,
+          "tool": 3.487890789119e-08,
+          "delta": -4.449921088099971e-10,
+          "rel_delta": -0.012597479576434003,
+          "tolerance": 7.064780000000001e-13,
+          "unit": "V/rtHz",
+          "within": false
+        }
+      },
+      "row": {
+        "tool_status": "pass",
+        "tool_pass": true,
+        "harness_pass": true,
+        "agree": true,
+        "harness_within_tolerance_of_bound": false
+      }
+    },
+    {
+      "point_id": "mos_ff_27C_1.20V",
+      "process": "mos_ff",
+      "temperature_c": 27,
+      "vdd_v": 1.2,
+      "metrics": {
+        "inoise_int_vrms": {
+          "harness": 8.49391e-05,
+          "tool": 8.366445181067e-05,
+          "delta": -1.274648189329998e-06,
+          "rel_delta": -0.015006612847675545,
+          "tolerance": 1.6987820000000002e-09,
+          "unit": "Vrms",
+          "within": false
+        },
+        "inoise_100hz_v_rthz": {
+          "harness": 2.71142e-06,
+          "tool": 2.668927445217e-06,
+          "delta": -4.249255478300012e-08,
+          "rel_delta": -0.015671697775704287,
+          "tolerance": 5.422840000000001e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1khz_v_rthz": {
+          "harness": 8.57658e-07,
+          "tool": 8.44221979791e-07,
+          "delta": -1.3436020208999935e-08,
+          "rel_delta": -0.015665941679550516,
+          "tolerance": 1.7153160000000002e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_10khz_v_rthz": {
+          "harness": 2.71945e-07,
+          "tool": 2.677022341685e-07,
+          "delta": -4.242765831500019e-09,
+          "rel_delta": -0.015601558519185934,
+          "tolerance": 5.438900000000001e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_100khz_v_rthz": {
+          "harness": 8.82728e-08,
+          "tool": 8.694932999246e-08,
+          "delta": -1.3234700075399984e-09,
+          "rel_delta": -0.014992953747247151,
+          "tolerance": 1.7654560000000001e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1mhz_v_rthz": {
+          "harness": 3.44044e-08,
+          "tool": 3.398477820652e-08,
+          "delta": -4.1962179347999863e-10,
+          "rel_delta": -0.012196747900849852,
+          "tolerance": 6.88088e-13,
+          "unit": "V/rtHz",
+          "within": false
+        }
+      },
+      "row": {
+        "tool_status": "pass",
+        "tool_pass": true,
+        "harness_pass": true,
+        "agree": true,
+        "harness_within_tolerance_of_bound": false
+      }
+    },
+    {
+      "point_id": "mos_ff_27C_1.32V",
+      "process": "mos_ff",
+      "temperature_c": 27,
+      "vdd_v": 1.32,
+      "metrics": {
+        "inoise_int_vrms": {
+          "harness": 8.26782e-05,
+          "tool": 8.154313938097e-05,
+          "delta": -1.1350606190300001e-06,
+          "rel_delta": -0.013728656635364584,
+          "tolerance": 1.653564e-09,
+          "unit": "Vrms",
+          "within": false
+        },
+        "inoise_100hz_v_rthz": {
+          "harness": 2.63896e-06,
+          "tool": 2.601216687493e-06,
+          "delta": -3.7743312506999686e-08,
+          "rel_delta": -0.014302343539500292,
+          "tolerance": 5.27792e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1khz_v_rthz": {
+          "harness": 8.34738e-07,
+          "tool": 8.228042173728e-07,
+          "delta": -1.1933782627200034e-08,
+          "rel_delta": -0.014296441071569802,
+          "tolerance": 1.669476e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_10khz_v_rthz": {
+          "harness": 2.6468e-07,
+          "tool": 2.609112120528e-07,
+          "delta": -3.768787947200027e-09,
+          "rel_delta": -0.014239035617349353,
+          "tolerance": 5.293600000000001e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_100khz_v_rthz": {
+          "harness": 8.59232e-08,
+          "tool": 8.47451825289e-08,
+          "delta": -1.1780174710999998e-09,
+          "rel_delta": -0.013710121027848122,
+          "tolerance": 1.7184640000000002e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1mhz_v_rthz": {
+          "harness": 3.35052e-08,
+          "tool": 3.312395932408e-08,
+          "delta": -3.812406759199957e-10,
+          "rel_delta": -0.011378552461110386,
+          "tolerance": 6.70104e-13,
+          "unit": "V/rtHz",
+          "within": false
+        }
+      },
+      "row": {
+        "tool_status": "pass",
+        "tool_pass": true,
+        "harness_pass": true,
+        "agree": true,
+        "harness_within_tolerance_of_bound": false
+      }
+    },
+    {
+      "point_id": "mos_ff_125C_1.08V",
+      "process": "mos_ff",
+      "temperature_c": 125,
+      "vdd_v": 1.08,
+      "metrics": {
+        "inoise_int_vrms": {
+          "harness": 0.000103957,
+          "tool": 0.0001012342368106,
+          "delta": -2.7227631893999882e-06,
+          "rel_delta": -0.026191244354877387,
+          "tolerance": 2.07914e-09,
+          "unit": "Vrms",
+          "within": false
+        },
+        "inoise_100hz_v_rthz": {
+          "harness": 3.31298e-06,
+          "tool": 3.224039504338e-06,
+          "delta": -8.894049566200003e-08,
+          "rel_delta": -0.026846070806947227,
+          "tolerance": 6.625960000000001e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1khz_v_rthz": {
+          "harness": 1.04795e-06,
+          "tool": 1.019826983974e-06,
+          "delta": -2.812301602600015e-08,
+          "rel_delta": -0.02683621931008173,
+          "tolerance": 2.0959000000000002e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_10khz_v_rthz": {
+          "harness": 3.32331e-07,
+          "tool": 3.234327806602e-07,
+          "delta": -8.898219339800004e-09,
+          "rel_delta": -0.02677517095847214,
+          "tolerance": 6.646620000000001e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_100khz_v_rthz": {
+          "harness": 1.08021e-07,
+          "tool": 1.051926050181e-07,
+          "delta": -2.8283949818999986e-09,
+          "rel_delta": -0.026183751140056086,
+          "tolerance": 2.16042e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1mhz_v_rthz": {
+          "harness": 4.24805e-08,
+          "tool": 4.148095973892e-08,
+          "delta": -9.995402610800005e-10,
+          "rel_delta": -0.023529390216216865,
+          "tolerance": 8.496100000000001e-13,
+          "unit": "V/rtHz",
+          "within": false
+        }
+      },
+      "row": {
+        "tool_status": "pass",
+        "tool_pass": true,
+        "harness_pass": true,
+        "agree": true,
+        "harness_within_tolerance_of_bound": false
+      }
+    },
+    {
+      "point_id": "mos_ff_125C_1.20V",
+      "process": "mos_ff",
+      "temperature_c": 125,
+      "vdd_v": 1.2,
+      "metrics": {
+        "inoise_int_vrms": {
+          "harness": 0.000100988,
+          "tool": 9.859387135814e-05,
+          "delta": -2.39412864186e-06,
+          "rel_delta": -0.02370706065928625,
+          "tolerance": 2.01976e-09,
+          "unit": "Vrms",
+          "within": false
+        },
+        "inoise_100hz_v_rthz": {
+          "harness": 3.21874e-06,
+          "tool": 3.13999866237e-06,
+          "delta": -7.874133762999993e-08,
+          "rel_delta": -0.024463404198537292,
+          "tolerance": 6.437480000000001e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1khz_v_rthz": {
+          "harness": 1.01814e-06,
+          "tool": 9.932431770668e-07,
+          "delta": -2.4896822933199998e-08,
+          "rel_delta": -0.02445324113893963,
+          "tolerance": 2.0362800000000002e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_10khz_v_rthz": {
+          "harness": 3.22874e-07,
+          "tool": 3.150017399506e-07,
+          "delta": -7.87226004939999e-09,
+          "rel_delta": -0.024381833313924288,
+          "tolerance": 6.4574800000000005e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_100khz_v_rthz": {
+          "harness": 1.04937e-07,
+          "tool": 1.024500161213e-07,
+          "delta": -2.486983878699994e-09,
+          "rel_delta": -0.023699780617894493,
+          "tolerance": 2.09874e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1mhz_v_rthz": {
+          "harness": 4.12372e-08,
+          "tool": 4.039333013616e-08,
+          "delta": -8.438698638399987e-10,
+          "rel_delta": -0.0204638012241374,
+          "tolerance": 8.247440000000001e-13,
+          "unit": "V/rtHz",
+          "within": false
+        }
+      },
+      "row": {
+        "tool_status": "pass",
+        "tool_pass": true,
+        "harness_pass": true,
+        "agree": true,
+        "harness_within_tolerance_of_bound": false
+      }
+    },
+    {
+      "point_id": "mos_ff_125C_1.32V",
+      "process": "mos_ff",
+      "temperature_c": 125,
+      "vdd_v": 1.32,
+      "metrics": {
+        "inoise_int_vrms": {
+          "harness": 9.80847e-05,
+          "tool": 9.600167412987e-05,
+          "delta": -2.0830258701299995e-06,
+          "rel_delta": -0.021237011176360832,
+          "tolerance": 1.961694e-09,
+          "unit": "Vrms",
+          "within": false
+        },
+        "inoise_100hz_v_rthz": {
+          "harness": 3.12558e-06,
+          "tool": 3.05698995433e-06,
+          "delta": -6.859004566999995e-08,
+          "rel_delta": -0.021944741670345966,
+          "tolerance": 6.25116e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1khz_v_rthz": {
+          "harness": 9.88677e-07,
+          "tool": 9.669872358935e-07,
+          "delta": -2.1689764106499856e-08,
+          "rel_delta": -0.021938170005471814,
+          "tolerance": 1.977354e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_10khz_v_rthz": {
+          "harness": 3.13536e-07,
+          "tool": 3.06679034653e-07,
+          "delta": -6.856965346999963e-09,
+          "rel_delta": -0.021869786394544687,
+          "tolerance": 6.27072e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_100khz_v_rthz": {
+          "harness": 1.0192e-07,
+          "tool": 9.975600517742e-08,
+          "delta": -2.163994822580003e-09,
+          "rel_delta": -0.02123228829062012,
+          "tolerance": 2.0384000000000003e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1mhz_v_rthz": {
+          "harness": 4.00899e-08,
+          "tool": 3.935826462643e-08,
+          "delta": -7.316353735700003e-10,
+          "rel_delta": -0.018249867761456134,
+          "tolerance": 8.01798e-13,
+          "unit": "V/rtHz",
+          "within": false
+        }
+      },
+      "row": {
+        "tool_status": "pass",
+        "tool_pass": true,
+        "harness_pass": true,
+        "agree": true,
+        "harness_within_tolerance_of_bound": false
+      }
+    },
+    {
+      "point_id": "mos_sf_-40C_1.08V",
+      "process": "mos_sf",
+      "temperature_c": -40,
+      "vdd_v": 1.08,
+      "metrics": {
+        "inoise_int_vrms": {
+          "harness": 7.65575e-05,
+          "tool": 7.569236788989e-05,
+          "delta": -8.65132110110001e-07,
+          "rel_delta": -0.0113004226902655,
+          "tolerance": 1.53115e-09,
+          "unit": "Vrms",
+          "within": false
+        },
+        "inoise_100hz_v_rthz": {
+          "harness": 2.42627e-06,
+          "tool": 2.396904105258e-06,
+          "delta": -2.9365894741999842e-08,
+          "rel_delta": -0.012103308676280811,
+          "tolerance": 4.8525400000000006e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1khz_v_rthz": {
+          "harness": 7.6751e-07,
+          "tool": 7.582259693074e-07,
+          "delta": -9.284030692600043e-09,
+          "rel_delta": -0.012096299321963287,
+          "tolerance": 1.5350200000000003e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_10khz_v_rthz": {
+          "harness": 2.43513e-07,
+          "tool": 2.405876000523e-07,
+          "delta": -2.9253999477000332e-09,
+          "rel_delta": -0.012013321455938832,
+          "tolerance": 4.870260000000001e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_100khz_v_rthz": {
+          "harness": 7.95101e-08,
+          "tool": 7.861544514513e-08,
+          "delta": -8.946548548699985e-10,
+          "rel_delta": -0.011252090676153074,
+          "tolerance": 1.590202e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1mhz_v_rthz": {
+          "harness": 3.2153e-08,
+          "tool": 3.188155349171e-08,
+          "delta": -2.7144650828999877e-10,
+          "rel_delta": -0.008442338453332466,
+          "tolerance": 6.4306e-13,
+          "unit": "V/rtHz",
+          "within": false
+        }
+      },
+      "row": {
+        "tool_status": "pass",
+        "tool_pass": true,
+        "harness_pass": true,
+        "agree": true,
+        "harness_within_tolerance_of_bound": false
+      }
+    },
+    {
+      "point_id": "mos_sf_-40C_1.20V",
+      "process": "mos_sf",
+      "temperature_c": -40,
+      "vdd_v": 1.2,
+      "metrics": {
+        "inoise_int_vrms": {
+          "harness": 7.52175e-05,
+          "tool": 7.459651021696e-05,
+          "delta": -6.209897830399973e-07,
+          "rel_delta": -0.008255921601223083,
+          "tolerance": 1.50435e-09,
+          "unit": "Vrms",
+          "within": false
+        },
+        "inoise_100hz_v_rthz": {
+          "harness": 2.39975e-06,
+          "tool": 2.378378270216e-06,
+          "delta": -2.1371729784000313e-08,
+          "rel_delta": -0.00890581509907295,
+          "tolerance": 4.7995000000000005e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1khz_v_rthz": {
+          "harness": 7.59076e-07,
+          "tool": 7.52320445562e-07,
+          "delta": -6.755554438000004e-09,
+          "rel_delta": -0.008899707589226907,
+          "tolerance": 1.518152e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_10khz_v_rthz": {
+          "harness": 2.40698e-07,
+          "tool": 2.38571508175e-07,
+          "delta": -2.1264918249999888e-09,
+          "rel_delta": -0.008834688385445617,
+          "tolerance": 4.81396e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_100khz_v_rthz": {
+          "harness": 7.81654e-08,
+          "tool": 7.752205931218e-08,
+          "delta": -6.433406878199927e-10,
+          "rel_delta": -0.008230504645533609,
+          "tolerance": 1.563308e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1mhz_v_rthz": {
+          "harness": 3.0554e-08,
+          "tool": 3.0382470051e-08,
+          "delta": -1.7152994899999955e-10,
+          "rel_delta": -0.005613993225109628,
+          "tolerance": 6.1108e-13,
+          "unit": "V/rtHz",
+          "within": false
+        }
+      },
+      "row": {
+        "tool_status": "pass",
+        "tool_pass": true,
+        "harness_pass": true,
+        "agree": true,
+        "harness_within_tolerance_of_bound": false
+      }
+    },
+    {
+      "point_id": "mos_sf_-40C_1.32V",
+      "process": "mos_sf",
+      "temperature_c": -40,
+      "vdd_v": 1.32,
+      "metrics": {
+        "inoise_int_vrms": {
+          "harness": 7.36702e-05,
+          "tool": 7.317526140936e-05,
+          "delta": -4.949385906400093e-07,
+          "rel_delta": -0.00671830116709347,
+          "tolerance": 1.4734040000000001e-09,
+          "unit": "Vrms",
+          "within": false
+        },
+        "inoise_100hz_v_rthz": {
+          "harness": 2.3524e-06,
+          "tool": 2.335444999252e-06,
+          "delta": -1.695500074800022e-08,
+          "rel_delta": -0.007207533050501708,
+          "tolerance": 4.7048000000000004e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1khz_v_rthz": {
+          "harness": 7.44093e-07,
+          "tool": 7.38733392773e-07,
+          "delta": -5.359607227000059e-09,
+          "rel_delta": -0.0072028727954705375,
+          "tolerance": 1.4881860000000002e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_10khz_v_rthz": {
+          "harness": 2.3593e-07,
+          "tool": 2.34242217458e-07,
+          "delta": -1.6877825419999832e-09,
+          "rel_delta": -0.00715374281354632,
+          "tolerance": 4.7186000000000005e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_100khz_v_rthz": {
+          "harness": 7.6564e-08,
+          "tool": 7.605192086672e-08,
+          "delta": -5.120791332799926e-10,
+          "rel_delta": -0.006688249481218231,
+          "tolerance": 1.5312800000000001e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1mhz_v_rthz": {
+          "harness": 2.97901e-08,
+          "tool": 2.964646563622e-08,
+          "delta": -1.436343637799981e-10,
+          "rel_delta": -0.004821546882353469,
+          "tolerance": 5.95802e-13,
+          "unit": "V/rtHz",
+          "within": false
+        }
+      },
+      "row": {
+        "tool_status": "pass",
+        "tool_pass": true,
+        "harness_pass": true,
+        "agree": true,
+        "harness_within_tolerance_of_bound": false
+      }
+    },
+    {
+      "point_id": "mos_sf_27C_1.08V",
+      "process": "mos_sf",
+      "temperature_c": 27,
+      "vdd_v": 1.08,
+      "metrics": {
+        "inoise_int_vrms": {
+          "harness": 8.69202e-05,
+          "tool": 8.533717304578e-05,
+          "delta": -1.583026954219999e-06,
+          "rel_delta": -0.0182124173002363,
+          "tolerance": 1.7384040000000002e-09,
+          "unit": "Vrms",
+          "within": false
+        },
+        "inoise_100hz_v_rthz": {
+          "harness": 2.76147e-06,
+          "tool": 2.70896893259e-06,
+          "delta": -5.250106741000003e-08,
+          "rel_delta": -0.01901199991671104,
+          "tolerance": 5.522940000000001e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1khz_v_rthz": {
+          "harness": 8.73526e-07,
+          "tool": 8.569244395407e-07,
+          "delta": -1.6601560459299934e-08,
+          "rel_delta": -0.019005227616922603,
+          "tolerance": 1.7470520000000002e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_10khz_v_rthz": {
+          "harness": 2.7709e-07,
+          "tool": 2.718459555874e-07,
+          "delta": -5.244044412599984e-09,
+          "rel_delta": -0.018925419223356974,
+          "tolerance": 5.5418000000000005e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_100khz_v_rthz": {
+          "harness": 9.02914e-08,
+          "tool": 8.864982569666e-08,
+          "delta": -1.6415743033400071e-09,
+          "rel_delta": -0.018180848932899556,
+          "tolerance": 1.8058280000000002e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1mhz_v_rthz": {
+          "harness": 3.60763e-08,
+          "tool": 3.552975937489e-08,
+          "delta": -5.465406251100012e-10,
+          "rel_delta": -0.015149575347527358,
+          "tolerance": 7.215260000000001e-13,
+          "unit": "V/rtHz",
+          "within": false
+        }
+      },
+      "row": {
+        "tool_status": "pass",
+        "tool_pass": true,
+        "harness_pass": true,
+        "agree": true,
+        "harness_within_tolerance_of_bound": false
+      }
+    },
+    {
+      "point_id": "mos_sf_27C_1.20V",
+      "process": "mos_sf",
+      "temperature_c": 27,
+      "vdd_v": 1.2,
+      "metrics": {
+        "inoise_int_vrms": {
+          "harness": 8.49986e-05,
+          "tool": 8.360537133904e-05,
+          "delta": -1.3932286609600041e-06,
+          "rel_delta": -0.016391195395688916,
+          "tolerance": 1.6999720000000003e-09,
+          "unit": "Vrms",
+          "within": false
+        },
+        "inoise_100hz_v_rthz": {
+          "harness": 2.70916e-06,
+          "tool": 2.662535158909e-06,
+          "delta": -4.6624841091000046e-08,
+          "rel_delta": -0.0172100728975033,
+          "tolerance": 5.4183200000000006e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1khz_v_rthz": {
+          "harness": 8.56955e-07,
+          "tool": 8.422124036213e-07,
+          "delta": -1.4742596378700045e-08,
+          "rel_delta": -0.017203466201492545,
+          "tolerance": 1.7139100000000002e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_10khz_v_rthz": {
+          "harness": 2.71757e-07,
+          "tool": 2.671040907868e-07,
+          "delta": -4.652909213200042e-09,
+          "rel_delta": -0.017121579989476044,
+          "tolerance": 5.435140000000001e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_100khz_v_rthz": {
+          "harness": 8.83217e-08,
+          "tool": 8.687501191791e-08,
+          "delta": -1.4466880820899924e-09,
+          "rel_delta": -0.01637975811255889,
+          "tolerance": 1.766434e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1mhz_v_rthz": {
+          "harness": 3.4706e-08,
+          "tool": 3.425704849199e-08,
+          "delta": -4.489515080100025e-10,
+          "rel_delta": -0.012935847058433772,
+          "tolerance": 6.941200000000001e-13,
+          "unit": "V/rtHz",
+          "within": false
+        }
+      },
+      "row": {
+        "tool_status": "pass",
+        "tool_pass": true,
+        "harness_pass": true,
+        "agree": true,
+        "harness_within_tolerance_of_bound": false
+      }
+    },
+    {
+      "point_id": "mos_sf_27C_1.32V",
+      "process": "mos_sf",
+      "temperature_c": 27,
+      "vdd_v": 1.32,
+      "metrics": {
+        "inoise_int_vrms": {
+          "harness": 8.27878e-05,
+          "tool": 8.159057133845e-05,
+          "delta": -1.1972286615499902e-06,
+          "rel_delta": -0.01446141414012681,
+          "tolerance": 1.655756e-09,
+          "unit": "Vrms",
+          "within": false
+        },
+        "inoise_100hz_v_rthz": {
+          "harness": 2.63978e-06,
+          "tool": 2.599760376704e-06,
+          "delta": -4.0019623296000077e-08,
+          "rel_delta": -0.015160211569145942,
+          "tolerance": 5.27956e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1khz_v_rthz": {
+          "harness": 8.35004e-07,
+          "tool": 8.223517143894e-07,
+          "delta": -1.2652285610599927e-08,
+          "rel_delta": -0.015152365270824964,
+          "tolerance": 1.670008e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_10khz_v_rthz": {
+          "harness": 2.64787e-07,
+          "tool": 2.60793418432e-07,
+          "delta": -3.99358156800001e-09,
+          "rel_delta": -0.015082241832114152,
+          "tolerance": 5.29574e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_100khz_v_rthz": {
+          "harness": 8.60285e-08,
+          "tool": 8.47858249736e-08,
+          "delta": -1.2426750263999976e-09,
+          "rel_delta": -0.01444492262912869,
+          "tolerance": 1.72057e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1mhz_v_rthz": {
+          "harness": 3.37294e-08,
+          "tool": 3.333925344972e-08,
+          "delta": -3.9014655027999576e-10,
+          "rel_delta": -0.011566957914460257,
+          "tolerance": 6.74588e-13,
+          "unit": "V/rtHz",
+          "within": false
+        }
+      },
+      "row": {
+        "tool_status": "pass",
+        "tool_pass": true,
+        "harness_pass": true,
+        "agree": true,
+        "harness_within_tolerance_of_bound": false
+      }
+    },
+    {
+      "point_id": "mos_sf_125C_1.08V",
+      "process": "mos_sf",
+      "temperature_c": 125,
+      "vdd_v": 1.08,
+      "metrics": {
+        "inoise_int_vrms": {
+          "harness": 0.000103572,
+          "tool": 0.0001009101886368,
+          "delta": -2.6618113632000085e-06,
+          "rel_delta": -0.025700105851002283,
+          "tolerance": 2.0714400000000004e-09,
+          "unit": "Vrms",
+          "within": false
+        },
+        "inoise_100hz_v_rthz": {
+          "harness": 3.29263e-06,
+          "tool": 3.205266199587e-06,
+          "delta": -8.73638004129999e-08,
+          "rel_delta": -0.02653313625065674,
+          "tolerance": 6.585260000000001e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1khz_v_rthz": {
+          "harness": 1.04154e-06,
+          "tool": 1.013911948424e-06,
+          "delta": -2.762805157599994e-08,
+          "rel_delta": -0.026526155093419306,
+          "tolerance": 2.08308e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_10khz_v_rthz": {
+          "harness": 3.30366e-07,
+          "tool": 3.216303864511e-07,
+          "delta": -8.735613548899987e-09,
+          "rel_delta": -0.026442229372574618,
+          "tolerance": 6.607320000000001e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_100khz_v_rthz": {
+          "harness": 1.07595e-07,
+          "tool": 1.048315417864e-07,
+          "delta": -2.7634582136000075e-09,
+          "rel_delta": -0.025683890641758515,
+          "tolerance": 2.1519e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1mhz_v_rthz": {
+          "harness": 4.28554e-08,
+          "tool": 4.189714655267e-08,
+          "delta": -9.582534473299966e-10,
+          "rel_delta": -0.02236015641739423,
+          "tolerance": 8.57108e-13,
+          "unit": "V/rtHz",
+          "within": false
+        }
+      },
+      "row": {
+        "tool_status": "pass",
+        "tool_pass": true,
+        "harness_pass": true,
+        "agree": true,
+        "harness_within_tolerance_of_bound": false
+      }
+    },
+    {
+      "point_id": "mos_sf_125C_1.20V",
+      "process": "mos_sf",
+      "temperature_c": 125,
+      "vdd_v": 1.2,
+      "metrics": {
+        "inoise_int_vrms": {
+          "harness": 0.000100856,
+          "tool": 9.847370416211e-05,
+          "delta": -2.382295837889998e-06,
+          "rel_delta": -0.023620764633636056,
+          "tolerance": 2.01712e-09,
+          "unit": "Vrms",
+          "within": false
+        },
+        "inoise_100hz_v_rthz": {
+          "harness": 3.21032e-06,
+          "tool": 3.131535837077e-06,
+          "delta": -7.878416292300029e-08,
+          "rel_delta": -0.024540906490007317,
+          "tolerance": 6.42064e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1khz_v_rthz": {
+          "harness": 1.01549e-06,
+          "tool": 9.905789734057e-07,
+          "delta": -2.4911026594300066e-08,
+          "rel_delta": -0.02453104077273047,
+          "tolerance": 2.0309800000000003e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_10khz_v_rthz": {
+          "harness": 3.22069e-07,
+          "tool": 3.141970043609e-07,
+          "delta": -7.871995639099978e-09,
+          "rel_delta": -0.024441953864233996,
+          "tolerance": 6.44138e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_100khz_v_rthz": {
+          "harness": 1.04787e-07,
+          "tool": 1.02311526997e-07,
+          "delta": -2.4754730030000013e-09,
+          "rel_delta": -0.023623856041302845,
+          "tolerance": 2.09574e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1mhz_v_rthz": {
+          "harness": 4.14654e-08,
+          "tool": 4.064739552135e-08,
+          "delta": -8.180044786500027e-10,
+          "rel_delta": -0.01972739871434986,
+          "tolerance": 8.293080000000001e-13,
+          "unit": "V/rtHz",
+          "within": false
+        }
+      },
+      "row": {
+        "tool_status": "pass",
+        "tool_pass": true,
+        "harness_pass": true,
+        "agree": true,
+        "harness_within_tolerance_of_bound": false
+      }
+    },
+    {
+      "point_id": "mos_sf_125C_1.32V",
+      "process": "mos_sf",
+      "temperature_c": 125,
+      "vdd_v": 1.32,
+      "metrics": {
+        "inoise_int_vrms": {
+          "harness": 9.7955e-05,
+          "tool": 9.59042833382e-05,
+          "delta": -2.050716661800009e-06,
+          "rel_delta": -0.020935293367362655,
+          "tolerance": 1.9591000000000004e-09,
+          "unit": "Vrms",
+          "within": false
+        },
+        "inoise_100hz_v_rthz": {
+          "harness": 3.11822e-06,
+          "tool": 3.050355206629e-06,
+          "delta": -6.786479337100032e-08,
+          "rel_delta": -0.021763952951042685,
+          "tolerance": 6.236440000000001e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1khz_v_rthz": {
+          "harness": 9.86356e-07,
+          "tool": 9.648982424955e-07,
+          "delta": -2.1457757504500127e-08,
+          "rel_delta": -0.021754576952439205,
+          "tolerance": 1.9727120000000004e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_10khz_v_rthz": {
+          "harness": 3.12828e-07,
+          "tool": 3.060471218154e-07,
+          "delta": -6.7808781845999986e-09,
+          "rel_delta": -0.021676058999194444,
+          "tolerance": 6.25656e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_100khz_v_rthz": {
+          "harness": 1.01775e-07,
+          "tool": 9.964431988985e-08,
+          "delta": -2.1306801101500024e-09,
+          "rel_delta": -0.020935201278801302,
+          "tolerance": 2.0355e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1mhz_v_rthz": {
+          "harness": 4.02524e-08,
+          "tool": 3.954998183058e-08,
+          "delta": -7.024181694199992e-10,
+          "rel_delta": -0.017450342573858933,
+          "tolerance": 8.05048e-13,
+          "unit": "V/rtHz",
+          "within": false
+        }
+      },
+      "row": {
+        "tool_status": "pass",
+        "tool_pass": true,
+        "harness_pass": true,
+        "agree": true,
+        "harness_within_tolerance_of_bound": false
+      }
+    },
+    {
+      "point_id": "mos_fs_-40C_1.08V",
+      "process": "mos_fs",
+      "temperature_c": -40,
+      "vdd_v": 1.08,
+      "metrics": {
+        "inoise_int_vrms": {
+          "harness": 7.96706e-05,
+          "tool": 7.94362403703e-05,
+          "delta": -2.3435962970000054e-07,
+          "rel_delta": -0.002941607439883728,
+          "tolerance": 1.5934120000000002e-09,
+          "unit": "Vrms",
+          "within": false
+        },
+        "inoise_100hz_v_rthz": {
+          "harness": 2.5468e-06,
+          "tool": 2.538434132748e-06,
+          "delta": -8.365867252000088e-09,
+          "rel_delta": -0.00328485442594632,
+          "tolerance": 5.0936000000000005e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1khz_v_rthz": {
+          "harness": 8.05577e-07,
+          "tool": 8.029327132442e-07,
+          "delta": -2.6442867557999936e-09,
+          "rel_delta": -0.003282475487507704,
+          "tolerance": 1.611154e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_10khz_v_rthz": {
+          "harness": 2.55399e-07,
+          "tool": 2.545707753619e-07,
+          "delta": -8.282246380999933e-10,
+          "rel_delta": -0.0032428656263336713,
+          "tolerance": 5.10798e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_100khz_v_rthz": {
+          "harness": 8.28057e-08,
+          "tool": 8.256579056595e-08,
+          "delta": -2.399094340499983e-10,
+          "rel_delta": -0.0028972574840862198,
+          "tolerance": 1.6561140000000002e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1mhz_v_rthz": {
+          "harness": 3.20367e-08,
+          "tool": 3.197949796915e-08,
+          "delta": -5.7202030850002024e-11,
+          "rel_delta": -0.0017855157007432732,
+          "tolerance": 6.407340000000001e-13,
+          "unit": "V/rtHz",
+          "within": false
+        }
+      },
+      "row": {
+        "tool_status": "pass",
+        "tool_pass": true,
+        "harness_pass": true,
+        "agree": true,
+        "harness_within_tolerance_of_bound": false
+      }
+    },
+    {
+      "point_id": "mos_fs_-40C_1.20V",
+      "process": "mos_fs",
+      "temperature_c": -40,
+      "vdd_v": 1.2,
+      "metrics": {
+        "inoise_int_vrms": {
+          "harness": 7.83936e-05,
+          "tool": 7.806053587843e-05,
+          "delta": -3.330641215699905e-07,
+          "rel_delta": -0.004248613682366807,
+          "tolerance": 1.5678720000000001e-09,
+          "unit": "Vrms",
+          "within": false
+        },
+        "inoise_100hz_v_rthz": {
+          "harness": 2.5095e-06,
+          "tool": 2.497689099887e-06,
+          "delta": -1.1810900112999893e-08,
+          "rel_delta": -0.00470647543853353,
+          "tolerance": 5.0190000000000003e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1khz_v_rthz": {
+          "harness": 7.93767e-07,
+          "tool": 7.900358304075e-07,
+          "delta": -3.731169592499917e-09,
+          "rel_delta": -0.004700585426831699,
+          "tolerance": 1.587534e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_10khz_v_rthz": {
+          "harness": 2.51625e-07,
+          "tool": 2.504540171763e-07,
+          "delta": -1.1709828237000138e-09,
+          "rel_delta": -0.004653682359463542,
+          "tolerance": 5.032500000000001e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_100khz_v_rthz": {
+          "harness": 8.14893e-08,
+          "tool": 8.114510589091e-08,
+          "delta": -3.4419410909000386e-10,
+          "rel_delta": -0.004223795137398454,
+          "tolerance": 1.6297860000000002e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1mhz_v_rthz": {
+          "harness": 3.12854e-08,
+          "tool": 3.121056084137e-08,
+          "delta": -7.483915862999835e-11,
+          "rel_delta": -0.002392143256279234,
+          "tolerance": 6.25708e-13,
+          "unit": "V/rtHz",
+          "within": false
+        }
+      },
+      "row": {
+        "tool_status": "pass",
+        "tool_pass": true,
+        "harness_pass": true,
+        "agree": true,
+        "harness_within_tolerance_of_bound": false
+      }
+    },
+    {
+      "point_id": "mos_fs_-40C_1.32V",
+      "process": "mos_fs",
+      "temperature_c": -40,
+      "vdd_v": 1.32,
+      "metrics": {
+        "inoise_int_vrms": {
+          "harness": 7.67165e-05,
+          "tool": 7.634994107503e-05,
+          "delta": -3.6655892497000316e-07,
+          "rel_delta": -0.00477809760573023,
+          "tolerance": 1.53433e-09,
+          "unit": "Vrms",
+          "within": false
+        },
+        "inoise_100hz_v_rthz": {
+          "harness": 2.4561e-06,
+          "tool": 2.443388913446e-06,
+          "delta": -1.2711086554000293e-08,
+          "rel_delta": -0.0051753131199870905,
+          "tolerance": 4.9122000000000005e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1khz_v_rthz": {
+          "harness": 7.76877e-07,
+          "tool": 7.728591720326e-07,
+          "delta": -4.017827967399993e-09,
+          "rel_delta": -0.005171768461931544,
+          "tolerance": 1.553754e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_10khz_v_rthz": {
+          "harness": 2.46269e-07,
+          "tool": 2.450051291767e-07,
+          "delta": -1.2638708233000458e-09,
+          "rel_delta": -0.005132074371114698,
+          "tolerance": 4.9253800000000006e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_100khz_v_rthz": {
+          "harness": 7.97474e-08,
+          "tool": 7.936853484363e-08,
+          "delta": -3.788651563700042e-10,
+          "rel_delta": -0.004750815153472141,
+          "tolerance": 1.5949480000000002e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1mhz_v_rthz": {
+          "harness": 3.05942e-08,
+          "tool": 3.049633649935e-08,
+          "delta": -9.786350064999831e-11,
+          "rel_delta": -0.0031987599169123007,
+          "tolerance": 6.118840000000001e-13,
+          "unit": "V/rtHz",
+          "within": false
+        }
+      },
+      "row": {
+        "tool_status": "pass",
+        "tool_pass": true,
+        "harness_pass": true,
+        "agree": true,
+        "harness_within_tolerance_of_bound": false
+      }
+    },
+    {
+      "point_id": "mos_fs_27C_1.08V",
+      "process": "mos_fs",
+      "temperature_c": 27,
+      "vdd_v": 1.08,
+      "metrics": {
+        "inoise_int_vrms": {
+          "harness": 9.0752e-05,
+          "tool": 8.941743518945e-05,
+          "delta": -1.3345648105499988e-06,
+          "rel_delta": -0.014705624234727595,
+          "tolerance": 1.8150400000000002e-09,
+          "unit": "Vrms",
+          "within": false
+        },
+        "inoise_100hz_v_rthz": {
+          "harness": 2.89969e-06,
+          "tool": 2.855734730973e-06,
+          "delta": -4.39552690270002e-08,
+          "rel_delta": -0.015158609722763536,
+          "tolerance": 5.799380000000001e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1khz_v_rthz": {
+          "harness": 9.17201e-07,
+          "tool": 9.033025737215e-07,
+          "delta": -1.389842627849998e-08,
+          "rel_delta": -0.015153086704550017,
+          "tolerance": 1.8344020000000002e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_10khz_v_rthz": {
+          "harness": 2.908e-07,
+          "tool": 2.86407136191e-07,
+          "delta": -4.392863808999961e-09,
+          "rel_delta": -0.01510613414374127,
+          "tolerance": 5.816e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_100khz_v_rthz": {
+          "harness": 9.43183e-08,
+          "tool": 9.293447406806e-08,
+          "delta": -1.3838259319400012e-09,
+          "rel_delta": -0.014671871014850789,
+          "tolerance": 1.8863660000000003e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1mhz_v_rthz": {
+          "harness": 3.65891e-08,
+          "tool": 3.611377574124e-08,
+          "delta": -4.753242587600024e-10,
+          "rel_delta": -0.012990870471260631,
+          "tolerance": 7.317820000000001e-13,
+          "unit": "V/rtHz",
+          "within": false
+        }
+      },
+      "row": {
+        "tool_status": "pass",
+        "tool_pass": true,
+        "harness_pass": true,
+        "agree": true,
+        "harness_within_tolerance_of_bound": false
+      }
+    },
+    {
+      "point_id": "mos_fs_27C_1.20V",
+      "process": "mos_fs",
+      "temperature_c": 27,
+      "vdd_v": 1.2,
+      "metrics": {
+        "inoise_int_vrms": {
+          "harness": 8.87141e-05,
+          "tool": 8.738608189509e-05,
+          "delta": -1.3280181049099983e-06,
+          "rel_delta": -0.014969639605316385,
+          "tolerance": 1.774282e-09,
+          "unit": "Vrms",
+          "within": false
+        },
+        "inoise_100hz_v_rthz": {
+          "harness": 2.83689e-06,
+          "tool": 2.792573544252e-06,
+          "delta": -4.4316455748000205e-08,
+          "rel_delta": -0.015621492461110654,
+          "tolerance": 5.6737800000000006e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1khz_v_rthz": {
+          "harness": 8.97331e-07,
+          "tool": 8.833192947447e-07,
+          "delta": -1.401170525529996e-08,
+          "rel_delta": -0.015614868153780445,
+          "tolerance": 1.794662e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_10khz_v_rthz": {
+          "harness": 2.8448e-07,
+          "tool": 2.800564385729e-07,
+          "delta": -4.423561427100041e-09,
+          "rel_delta": -0.015549639437218928,
+          "tolerance": 5.689600000000001e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_100khz_v_rthz": {
+          "harness": 9.22079e-08,
+          "tool": 9.082863063566e-08,
+          "delta": -1.3792693643399974e-09,
+          "rel_delta": -0.01495825590150082,
+          "tolerance": 1.844158e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1mhz_v_rthz": {
+          "harness": 3.56101e-08,
+          "tool": 3.517782675523e-08,
+          "delta": -4.3227324477000044e-10,
+          "rel_delta": -0.01213906292793338,
+          "tolerance": 7.12202e-13,
+          "unit": "V/rtHz",
+          "within": false
+        }
+      },
+      "row": {
+        "tool_status": "pass",
+        "tool_pass": true,
+        "harness_pass": true,
+        "agree": true,
+        "harness_within_tolerance_of_bound": false
+      }
+    },
+    {
+      "point_id": "mos_fs_27C_1.32V",
+      "process": "mos_fs",
+      "temperature_c": 27,
+      "vdd_v": 1.32,
+      "metrics": {
+        "inoise_int_vrms": {
+          "harness": 8.64432e-05,
+          "tool": 8.517615429671e-05,
+          "delta": -1.2670457032900023e-06,
+          "rel_delta": -0.014657552049091221,
+          "tolerance": 1.7288640000000002e-09,
+          "unit": "Vrms",
+          "within": false
+        },
+        "inoise_100hz_v_rthz": {
+          "harness": 2.76423e-06,
+          "tool": 2.722021911874e-06,
+          "delta": -4.2208088126000285e-08,
+          "rel_delta": -0.015269383562872945,
+          "tolerance": 5.528460000000001e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1khz_v_rthz": {
+          "harness": 8.74349e-07,
+          "tool": 8.610029732472e-07,
+          "delta": -1.3346026752800036e-08,
+          "rel_delta": -0.015263958388240892,
+          "tolerance": 1.748698e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_10khz_v_rthz": {
+          "harness": 2.77195e-07,
+          "tool": 2.729806485971e-07,
+          "delta": -4.214351402899973e-09,
+          "rel_delta": -0.015203562123775584,
+          "tolerance": 5.5439e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_100khz_v_rthz": {
+          "harness": 8.98483e-08,
+          "tool": 8.853247845094e-08,
+          "delta": -1.3158215490600004e-09,
+          "rel_delta": -0.01464492426745971,
+          "tolerance": 1.796966e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1mhz_v_rthz": {
+          "harness": 3.46981e-08,
+          "tool": 3.428155167095e-08,
+          "delta": -4.165483290500037e-10,
+          "rel_delta": -0.01200493194295952,
+          "tolerance": 6.939620000000001e-13,
+          "unit": "V/rtHz",
+          "within": false
+        }
+      },
+      "row": {
+        "tool_status": "pass",
+        "tool_pass": true,
+        "harness_pass": true,
+        "agree": true,
+        "harness_within_tolerance_of_bound": false
+      }
+    },
+    {
+      "point_id": "mos_fs_125C_1.08V",
+      "process": "mos_fs",
+      "temperature_c": 125,
+      "vdd_v": 1.08,
+      "metrics": {
+        "inoise_int_vrms": {
+          "harness": 0.000108949,
+          "tool": 0.0001055331515876,
+          "delta": -3.4158484124000065e-06,
+          "rel_delta": -0.031352728454598085,
+          "tolerance": 2.1789800000000003e-09,
+          "unit": "Vrms",
+          "within": false
+        },
+        "inoise_100hz_v_rthz": {
+          "harness": 3.47626e-06,
+          "tool": 3.366699810225e-06,
+          "delta": -1.0956018977499966e-07,
+          "rel_delta": -0.03151668453309006,
+          "tolerance": 6.95252e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1khz_v_rthz": {
+          "harness": 1.09959e-06,
+          "tool": 1.064936982196e-06,
+          "delta": -3.465301780399986e-08,
+          "rel_delta": -0.031514489768004306,
+          "tolerance": 2.1991800000000002e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_10khz_v_rthz": {
+          "harness": 3.48669e-07,
+          "tool": 3.376879505112e-07,
+          "delta": -1.0981049488800006e-08,
+          "rel_delta": -0.03149419503540609,
+          "tolerance": 6.97338e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_100khz_v_rthz": {
+          "harness": 1.13216e-07,
+          "tool": 1.096723720202e-07,
+          "delta": -3.5436279797999937e-09,
+          "rel_delta": -0.031299710109878406,
+          "tolerance": 2.26432e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1mhz_v_rthz": {
+          "harness": 4.42529e-08,
+          "tool": 4.287652198046e-08,
+          "delta": -1.3763780195399979e-09,
+          "rel_delta": -0.031102549653017043,
+          "tolerance": 8.850580000000001e-13,
+          "unit": "V/rtHz",
+          "within": false
+        }
+      },
+      "row": {
+        "tool_status": "pass",
+        "tool_pass": true,
+        "harness_pass": false,
+        "agree": false,
+        "harness_within_tolerance_of_bound": false
+      }
+    },
+    {
+      "point_id": "mos_fs_125C_1.20V",
+      "process": "mos_fs",
+      "temperature_c": 125,
+      "vdd_v": 1.2,
+      "metrics": {
+        "inoise_int_vrms": {
+          "harness": 0.000105579,
+          "tool": 0.000102843974473,
+          "delta": -2.735025526999995e-06,
+          "rel_delta": -0.025905014510461313,
+          "tolerance": 2.1115800000000003e-09,
+          "unit": "Vrms",
+          "within": false
+        },
+        "inoise_100hz_v_rthz": {
+          "harness": 3.37102e-06,
+          "tool": 3.281597897505e-06,
+          "delta": -8.942210249499998e-08,
+          "rel_delta": -0.026526719656068485,
+          "tolerance": 6.742040000000001e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1khz_v_rthz": {
+          "harness": 1.06629e-06,
+          "tool": 1.038016195296e-06,
+          "delta": -2.827380470400006e-08,
+          "rel_delta": -0.026516055392060377,
+          "tolerance": 2.13258e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_10khz_v_rthz": {
+          "harness": 3.38091e-07,
+          "tool": 3.291458054054e-07,
+          "delta": -8.945194594599997e-09,
+          "rel_delta": -0.026457949471000403,
+          "tolerance": 6.761820000000001e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_100khz_v_rthz": {
+          "harness": 1.09721e-07,
+          "tool": 1.068806331619e-07,
+          "delta": -2.8403668380999874e-09,
+          "rel_delta": -0.02588717600185915,
+          "tolerance": 2.19442e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1mhz_v_rthz": {
+          "harness": 4.27294e-08,
+          "tool": 4.173585139584e-08,
+          "delta": -9.935486041599977e-10,
+          "rel_delta": -0.02325210754562427,
+          "tolerance": 8.545880000000001e-13,
+          "unit": "V/rtHz",
+          "within": false
+        }
+      },
+      "row": {
+        "tool_status": "pass",
+        "tool_pass": true,
+        "harness_pass": true,
+        "agree": true,
+        "harness_within_tolerance_of_bound": false
+      }
+    },
+    {
+      "point_id": "mos_fs_125C_1.32V",
+      "process": "mos_fs",
+      "temperature_c": 125,
+      "vdd_v": 1.32,
+      "metrics": {
+        "inoise_int_vrms": {
+          "harness": 0.000102522,
+          "tool": 0.0001001014925249,
+          "delta": -2.4205074751000084e-06,
+          "rel_delta": -0.023609639639297013,
+          "tolerance": 2.0504400000000002e-09,
+          "unit": "Vrms",
+          "within": false
+        },
+        "inoise_100hz_v_rthz": {
+          "harness": 3.27324e-06,
+          "tool": 3.193727134731e-06,
+          "delta": -7.951286526900011e-08,
+          "rel_delta": -0.02429179200700227,
+          "tolerance": 6.54648e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1khz_v_rthz": {
+          "harness": 1.03537e-06,
+          "tool": 1.010222518423e-06,
+          "delta": -2.5147481577000066e-08,
+          "rel_delta": -0.024288400839313544,
+          "tolerance": 2.0707400000000004e-11,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_10khz_v_rthz": {
+          "harness": 3.28287e-07,
+          "tool": 3.203361328456e-07,
+          "delta": -7.950867154400008e-09,
+          "rel_delta": -0.02421925679177064,
+          "tolerance": 6.565740000000001e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_100khz_v_rthz": {
+          "harness": 1.06545e-07,
+          "tool": 1.040304370507e-07,
+          "delta": -2.514562949300005e-09,
+          "rel_delta": -0.023600947480407388,
+          "tolerance": 2.1309e-12,
+          "unit": "V/rtHz",
+          "within": false
+        },
+        "inoise_1mhz_v_rthz": {
+          "harness": 4.15009e-08,
+          "tool": 4.064392487057e-08,
+          "delta": -8.56975129429997e-10,
+          "rel_delta": -0.020649555297113965,
+          "tolerance": 8.30018e-13,
+          "unit": "V/rtHz",
+          "within": false
+        }
+      },
+      "row": {
+        "tool_status": "pass",
+        "tool_pass": true,
+        "harness_pass": true,
+        "agree": true,
+        "harness_within_tolerance_of_bound": false
+      }
+    }
+  ],
+  "status": "disagree",
+  "inputs": {
+    "envelope": {
+      "path": "sim/input-noise/klt/records/20261224-223520-47ee3d29.sim.json",
+      "sha256": "012f80e7cf80f25ccbd6b649aa2504b0c86fe921126c51d199810309539f6b20"
+    },
+    "harness_csv": {
+      "path": "sim/input-noise/records/20260918-203850-90844d2.csv",
+      "sha256": "1841f63b519713c4c108f0197606bbf7fbba39148dfdc3d88ab8c6bea7eea249"
+    }
+  },
+  "provenance": {
+    "record_id": "20261224-223520-47ee3d29",
+    "repo_git_sha": "47ee3d29",
+    "klt_client_version": "klt 0.10.12.dev16+g9ff9a5764e1a",
+    "host_ngspice": "n/a (simulated on the batch fleet)",
+    "backend_override": "none (request field: batch)",
+    "pdk": "ihp-sg13g2 0.3.0"
+  }
+}

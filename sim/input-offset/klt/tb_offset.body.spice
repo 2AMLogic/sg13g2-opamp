@@ -10,7 +10,7 @@
 * `.temp`, `alter vdd=<V>` and `alter vinp=<V/2>` (swept together by index,
 * so Vcm = VDD/2 exactly as the harness's `vcm = vdd/2`), `pre_osdi` for the
 * four OSDI libraries, and the one analysis the request declares
-* (`dc Vid 0.004 0.034 4u`).
+* (`dc Vid -0.034 0.034 4u`).
 *
 * Element-for-element the template's circuit: flat DUT include (no X
 * instance), one common-mode source (named Vinp so klt's per-corner `vinp`
@@ -29,11 +29,14 @@
 * Sweep window: the harness runs a wide coarse locate pass (+-100 mV at
 * 500 uV) and a +-0.5 mV fine pass at 4 uV around the coarse crossing. A
 * request cannot adapt a window to a result, so this is ONE pass at the fine
-* pass's 4 uV step over 4..34 mV (7501 points), a window that brackets the
-* whole committed envelope (+11.4..+21.9 mV) with >= 6 mV of margin each
-* side. A corner whose null fell outside it would show orel with no sign
-* change: the crossing-count measurement then reports 0, which the request
-* grades as a failure (never a silent extrapolation).
+* pass's 4 uV step over -34..+34 mV (17001 points). Through the lumped
+* netlist the window was Vid 0.004 0.034 4u, which bracketed that circuit's
+* envelope (+11.4..+21.9 mV) with >= 6 mV of margin each side; on the drawn
+* fingering (DR 0008, issue #237) the null sits within about 3 mV of zero, so
+* the window is now symmetric about zero. A corner whose null fell outside it
+* would show orel with no sign change: the crossing-count measurement then
+* reports 0, which the request grades as a failure (never a silent
+* extrapolation).
 *
 * Per-point sanity nodes (the harness's op_pass rule: Vd1, Vd2, Vtail within
 * [0.02, 0.98]*VDD at the null, local gain >= 10 V/V): f* are fractions of

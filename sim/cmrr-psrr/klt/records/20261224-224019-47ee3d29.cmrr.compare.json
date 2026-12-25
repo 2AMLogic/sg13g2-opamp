@@ -1,0 +1,610 @@
+{
+  "points_compared": 45,
+  "tolerances": {
+    "av0_vs_psrr_deck_abs_db": 0.0001,
+    "consistency_abs_db": 1e-06
+  },
+  "out_of_tolerance": [],
+  "bound_verdict_disagreements": [],
+  "plateau_guard_failures": [],
+  "conditions": {
+    "engine": "ngspice",
+    "engine_version": "47",
+    "dut_netlist_sha256": "6f2107107ee9903a465d4e06ffe9333c97d0635bb01d33f74fcf568cc9d588cc",
+    "models_lib_sha256": "03d505847c880d233b341be115a1e5460edf4d8e9b3e8a7df791a52fa4455d67"
+  },
+  "row": {
+    "context_bound": {
+      "min": 30.75,
+      "unit": "dB",
+      "note": "superseded DR-2 systematic floor, context only"
+    },
+    "worst": {
+      "point": "mos_ss_-40C_1.08V",
+      "value": 27.5859129631,
+      "verdict": "fail"
+    },
+    "points_below_floor": [
+      "mos_ss_-40C_1.08V",
+      "mos_ss_27C_1.08V",
+      "mos_ss_125C_1.08V",
+      "mos_sf_-40C_1.08V"
+    ]
+  },
+  "points": [
+    {
+      "point_id": "mos_tt_-40C_1.08V",
+      "process": "mos_tt",
+      "temperature_c": -40,
+      "vdd_v": 1.08,
+      "av0_db": 47.44518727338,
+      "acm0_db": 15.5586178909,
+      "cmrr_db": 31.88656938248,
+      "cmrr_plateau_delta_db": 1.06581410364e-14,
+      "av0_vs_psrr_deck_delta_db": 3.079996702126664e-09,
+      "meets_systematic_floor": true
+    },
+    {
+      "point_id": "mos_tt_-40C_1.20V",
+      "process": "mos_tt",
+      "temperature_c": -40,
+      "vdd_v": 1.2,
+      "av0_db": 48.54253537814,
+      "acm0_db": 6.364729804559,
+      "cmrr_db": 42.17780557358,
+      "cmrr_plateau_delta_db": 4.263256414561e-13,
+      "av0_vs_psrr_deck_delta_db": 2.720000225053809e-09,
+      "meets_systematic_floor": true
+    },
+    {
+      "point_id": "mos_tt_-40C_1.32V",
+      "process": "mos_tt",
+      "temperature_c": -40,
+      "vdd_v": 1.32,
+      "av0_db": 49.613312412,
+      "acm0_db": 3.703734581809,
+      "cmrr_db": 45.90957783019,
+      "cmrr_plateau_delta_db": 5.258016244625e-13,
+      "av0_vs_psrr_deck_delta_db": 8.279997132376593e-09,
+      "meets_systematic_floor": true
+    },
+    {
+      "point_id": "mos_tt_27C_1.08V",
+      "process": "mos_tt",
+      "temperature_c": 27,
+      "vdd_v": 1.08,
+      "av0_db": 45.55281996996,
+      "acm0_db": 11.57808924492,
+      "cmrr_db": 33.97473072505,
+      "cmrr_plateau_delta_db": 4.263256414561e-14,
+      "av0_vs_psrr_deck_delta_db": -1.0999912092302111e-10,
+      "meets_systematic_floor": true
+    },
+    {
+      "point_id": "mos_tt_27C_1.20V",
+      "process": "mos_tt",
+      "temperature_c": 27,
+      "vdd_v": 1.2,
+      "av0_db": 46.72047776381,
+      "acm0_db": 5.428827264928,
+      "cmrr_db": 41.29165049888,
+      "cmrr_plateau_delta_db": 4.263256414561e-14,
+      "av0_vs_psrr_deck_delta_db": -1.1999645721516572e-10,
+      "meets_systematic_floor": true
+    },
+    {
+      "point_id": "mos_tt_27C_1.32V",
+      "process": "mos_tt",
+      "temperature_c": 27,
+      "vdd_v": 1.32,
+      "av0_db": 47.84775433726,
+      "acm0_db": 4.111417384172,
+      "cmrr_db": 43.73633695309,
+      "cmrr_plateau_delta_db": 6.821210263297e-13,
+      "av0_vs_psrr_deck_delta_db": 9.699974157229008e-10,
+      "meets_systematic_floor": true
+    },
+    {
+      "point_id": "mos_tt_125C_1.08V",
+      "process": "mos_tt",
+      "temperature_c": 125,
+      "vdd_v": 1.08,
+      "av0_db": 43.33132964428,
+      "acm0_db": 8.203841676173,
+      "cmrr_db": 35.1274879681,
+      "cmrr_plateau_delta_db": 1.7763568394e-13,
+      "av0_vs_psrr_deck_delta_db": -1.5000267694631475e-10,
+      "meets_systematic_floor": true
+    },
+    {
+      "point_id": "mos_tt_125C_1.20V",
+      "process": "mos_tt",
+      "temperature_c": 125,
+      "vdd_v": 1.2,
+      "av0_db": 44.55632876343,
+      "acm0_db": 5.505765656454,
+      "cmrr_db": 39.05056310698,
+      "cmrr_plateau_delta_db": 3.979039320257e-13,
+      "av0_vs_psrr_deck_delta_db": 1.8600019302539295e-09,
+      "meets_systematic_floor": true
+    },
+    {
+      "point_id": "mos_tt_125C_1.32V",
+      "process": "mos_tt",
+      "temperature_c": 125,
+      "vdd_v": 1.32,
+      "av0_db": 45.72694757368,
+      "acm0_db": 5.02819231189,
+      "cmrr_db": 40.69875526179,
+      "cmrr_plateau_delta_db": 6.323830348265e-13,
+      "av0_vs_psrr_deck_delta_db": -5.000089231543825e-11,
+      "meets_systematic_floor": true
+    },
+    {
+      "point_id": "mos_ss_-40C_1.08V",
+      "process": "mos_ss",
+      "temperature_c": -40,
+      "vdd_v": 1.08,
+      "av0_db": 48.57115844017,
+      "acm0_db": 20.98524547707,
+      "cmrr_db": 27.5859129631,
+      "cmrr_plateau_delta_db": 1.314504061156e-13,
+      "av0_vs_psrr_deck_delta_db": 4.980002188403887e-09,
+      "meets_systematic_floor": false
+    },
+    {
+      "point_id": "mos_ss_-40C_1.20V",
+      "process": "mos_ss",
+      "temperature_c": -40,
+      "vdd_v": 1.2,
+      "av0_db": 49.58466598035,
+      "acm0_db": 15.12718104251,
+      "cmrr_db": 34.45748493784,
+      "cmrr_plateau_delta_db": 2.273736754432e-13,
+      "av0_vs_psrr_deck_delta_db": -3.6999381336499937e-10,
+      "meets_systematic_floor": true
+    },
+    {
+      "point_id": "mos_ss_-40C_1.32V",
+      "process": "mos_ss",
+      "temperature_c": -40,
+      "vdd_v": 1.32,
+      "av0_db": 50.59307222226,
+      "acm0_db": 5.759435798175,
+      "cmrr_db": 44.83363642408,
+      "cmrr_plateau_delta_db": 1.705302565824e-13,
+      "av0_vs_psrr_deck_delta_db": -1.2590000153522851e-08,
+      "meets_systematic_floor": true
+    },
+    {
+      "point_id": "mos_ss_27C_1.08V",
+      "process": "mos_ss",
+      "temperature_c": 27,
+      "vdd_v": 1.08,
+      "av0_db": 46.37330097911,
+      "acm0_db": 18.06407580604,
+      "cmrr_db": 28.30922517307,
+      "cmrr_plateau_delta_db": 1.492139745096e-13,
+      "av0_vs_psrr_deck_delta_db": -3.949999438646046e-09,
+      "meets_systematic_floor": false
+    },
+    {
+      "point_id": "mos_ss_27C_1.20V",
+      "process": "mos_ss",
+      "temperature_c": 27,
+      "vdd_v": 1.2,
+      "av0_db": 47.5162293996,
+      "acm0_db": 11.44344685067,
+      "cmrr_db": 36.07278254893,
+      "cmrr_plateau_delta_db": 3.623767952377e-13,
+      "av0_vs_psrr_deck_delta_db": -1.0499974223421304e-09,
+      "meets_systematic_floor": true
+    },
+    {
+      "point_id": "mos_ss_27C_1.32V",
+      "process": "mos_ss",
+      "temperature_c": 27,
+      "vdd_v": 1.32,
+      "av0_db": 48.61035658704,
+      "acm0_db": 5.315382237932,
+      "cmrr_db": 43.29497434911,
+      "cmrr_plateau_delta_db": 4.760636329593e-13,
+      "av0_vs_psrr_deck_delta_db": 7.819998870672862e-09,
+      "meets_systematic_floor": true
+    },
+    {
+      "point_id": "mos_ss_125C_1.08V",
+      "process": "mos_ss",
+      "temperature_c": 125,
+      "vdd_v": 1.08,
+      "av0_db": 43.8987192379,
+      "acm0_db": 13.49676374049,
+      "cmrr_db": 30.40195549741,
+      "cmrr_plateau_delta_db": 9.592326932761e-14,
+      "av0_vs_psrr_deck_delta_db": 3.180005592184898e-09,
+      "meets_systematic_floor": false
+    },
+    {
+      "point_id": "mos_ss_125C_1.20V",
+      "process": "mos_ss",
+      "temperature_c": 125,
+      "vdd_v": 1.2,
+      "av0_db": 45.11805448911,
+      "acm0_db": 8.381890301864,
+      "cmrr_db": 36.73616418725,
+      "cmrr_plateau_delta_db": 1.918465386552e-13,
+      "av0_vs_psrr_deck_delta_db": -1.8499974885344272e-09,
+      "meets_systematic_floor": true
+    },
+    {
+      "point_id": "mos_ss_125C_1.32V",
+      "process": "mos_ss",
+      "temperature_c": 125,
+      "vdd_v": 1.32,
+      "av0_db": 46.27415642161,
+      "acm0_db": 5.621019785983,
+      "cmrr_db": 40.65313663562,
+      "cmrr_plateau_delta_db": 1.989519660128e-13,
+      "av0_vs_psrr_deck_delta_db": 7.220002373742318e-09,
+      "meets_systematic_floor": true
+    },
+    {
+      "point_id": "mos_ff_-40C_1.08V",
+      "process": "mos_ff",
+      "temperature_c": -40,
+      "vdd_v": 1.08,
+      "av0_db": 47.29373566473,
+      "acm0_db": 6.85870682549,
+      "cmrr_db": 40.43502883924,
+      "cmrr_plateau_delta_db": 6.394884621841e-14,
+      "av0_vs_psrr_deck_delta_db": -1.5000267694631475e-10,
+      "meets_systematic_floor": true
+    },
+    {
+      "point_id": "mos_ff_-40C_1.20V",
+      "process": "mos_ff",
+      "temperature_c": -40,
+      "vdd_v": 1.2,
+      "av0_db": 48.39766153774,
+      "acm0_db": 3.431522786637,
+      "cmrr_db": 44.9661387511,
+      "cmrr_plateau_delta_db": 6.608047442569e-13,
+      "av0_vs_psrr_deck_delta_db": -2.2300028490462864e-09,
+      "meets_systematic_floor": true
+    },
+    {
+      "point_id": "mos_ff_-40C_1.32V",
+      "process": "mos_ff",
+      "temperature_c": -40,
+      "vdd_v": 1.32,
+      "av0_db": 49.46394197682,
+      "acm0_db": 3.46839092079,
+      "cmrr_db": 45.99555105603,
+      "cmrr_plateau_delta_db": 9.876544027065e-13,
+      "av0_vs_psrr_deck_delta_db": -8.119997119138134e-09,
+      "meets_systematic_floor": true
+    },
+    {
+      "point_id": "mos_ff_27C_1.08V",
+      "process": "mos_ff",
+      "temperature_c": 27,
+      "vdd_v": 1.08,
+      "av0_db": 45.54357752487,
+      "acm0_db": 5.455894831516,
+      "cmrr_db": 40.08768269335,
+      "cmrr_plateau_delta_db": 6.181721801113e-13,
+      "av0_vs_psrr_deck_delta_db": -8.000000661922968e-10,
+      "meets_systematic_floor": true
+    },
+    {
+      "point_id": "mos_ff_27C_1.20V",
+      "process": "mos_ff",
+      "temperature_c": 27,
+      "vdd_v": 1.2,
+      "av0_db": 46.70161558225,
+      "acm0_db": 3.761571322115,
+      "cmrr_db": 42.94004426013,
+      "cmrr_plateau_delta_db": 6.963318810449e-13,
+      "av0_vs_psrr_deck_delta_db": 6.2300031800077704e-09,
+      "meets_systematic_floor": true
+    },
+    {
+      "point_id": "mos_ff_27C_1.32V",
+      "process": "mos_ff",
+      "temperature_c": 27,
+      "vdd_v": 1.32,
+      "av0_db": 47.81919745899,
+      "acm0_db": 3.85476240739,
+      "cmrr_db": 43.9644350516,
+      "cmrr_plateau_delta_db": 3.552713678801e-13,
+      "av0_vs_psrr_deck_delta_db": 2.999911430379143e-11,
+      "meets_systematic_floor": true
+    },
+    {
+      "point_id": "mos_ff_125C_1.08V",
+      "process": "mos_ff",
+      "temperature_c": 125,
+      "vdd_v": 1.08,
+      "av0_db": 43.43101915368,
+      "acm0_db": 5.184988090476,
+      "cmrr_db": 38.24603106321,
+      "cmrr_plateau_delta_db": 4.760636329593e-13,
+      "av0_vs_psrr_deck_delta_db": -7.900027299001522e-10,
+      "meets_systematic_floor": true
+    },
+    {
+      "point_id": "mos_ff_125C_1.20V",
+      "process": "mos_ff",
+      "temperature_c": 125,
+      "vdd_v": 1.2,
+      "av0_db": 44.64118716663,
+      "acm0_db": 4.591515318539,
+      "cmrr_db": 40.04967184809,
+      "cmrr_plateau_delta_db": 3.836930773105e-13,
+      "av0_vs_psrr_deck_delta_db": -5.099991540191695e-10,
+      "meets_systematic_floor": true
+    },
+    {
+      "point_id": "mos_ff_125C_1.32V",
+      "process": "mos_ff",
+      "temperature_c": 125,
+      "vdd_v": 1.32,
+      "av0_db": 45.79713843503,
+      "acm0_db": 4.732580642667,
+      "cmrr_db": 41.06455779236,
+      "cmrr_plateau_delta_db": 3.481659405224e-13,
+      "av0_vs_psrr_deck_delta_db": 3.7000091879235697e-10,
+      "meets_systematic_floor": true
+    },
+    {
+      "point_id": "mos_sf_-40C_1.08V",
+      "process": "mos_sf",
+      "temperature_c": -40,
+      "vdd_v": 1.08,
+      "av0_db": 48.53586002701,
+      "acm0_db": 18.54816442715,
+      "cmrr_db": 29.98769559985,
+      "cmrr_plateau_delta_db": 1.7763568394e-14,
+      "av0_vs_psrr_deck_delta_db": -2.999911430379143e-11,
+      "meets_systematic_floor": false
+    },
+    {
+      "point_id": "mos_sf_-40C_1.20V",
+      "process": "mos_sf",
+      "temperature_c": -40,
+      "vdd_v": 1.2,
+      "av0_db": 49.55583069285,
+      "acm0_db": 9.710504220397,
+      "cmrr_db": 39.84532647245,
+      "cmrr_plateau_delta_db": 6.039613253961e-13,
+      "av0_vs_psrr_deck_delta_db": 7.600036155963608e-10,
+      "meets_systematic_floor": true
+    },
+    {
+      "point_id": "mos_sf_-40C_1.32V",
+      "process": "mos_sf",
+      "temperature_c": -40,
+      "vdd_v": 1.32,
+      "av0_db": 50.58308515704,
+      "acm0_db": 3.536738471389,
+      "cmrr_db": 47.04634668565,
+      "cmrr_plateau_delta_db": 5.826450433233e-13,
+      "av0_vs_psrr_deck_delta_db": -1.8799966028382187e-09,
+      "meets_systematic_floor": true
+    },
+    {
+      "point_id": "mos_sf_27C_1.08V",
+      "process": "mos_sf",
+      "temperature_c": 27,
+      "vdd_v": 1.08,
+      "av0_db": 46.58645270566,
+      "acm0_db": 14.73338293787,
+      "cmrr_db": 31.8530697678,
+      "cmrr_plateau_delta_db": 1.06581410364e-13,
+      "av0_vs_psrr_deck_delta_db": 8.000000661922968e-11,
+      "meets_systematic_floor": true
+    },
+    {
+      "point_id": "mos_sf_27C_1.20V",
+      "process": "mos_sf",
+      "temperature_c": 27,
+      "vdd_v": 1.2,
+      "av0_db": 47.71636563957,
+      "acm0_db": 7.099786682499,
+      "cmrr_db": 40.61657895707,
+      "cmrr_plateau_delta_db": 2.84217094304e-13,
+      "av0_vs_psrr_deck_delta_db": -1.1700009849846538e-09,
+      "meets_systematic_floor": true
+    },
+    {
+      "point_id": "mos_sf_27C_1.32V",
+      "process": "mos_sf",
+      "temperature_c": 27,
+      "vdd_v": 1.32,
+      "av0_db": 48.81057463775,
+      "acm0_db": 3.737981165097,
+      "cmrr_db": 45.07259347265,
+      "cmrr_plateau_delta_db": 4.334310688137e-13,
+      "av0_vs_psrr_deck_delta_db": -9.49995637711254e-10,
+      "meets_systematic_floor": true
+    },
+    {
+      "point_id": "mos_sf_125C_1.08V",
+      "process": "mos_sf",
+      "temperature_c": 125,
+      "vdd_v": 1.08,
+      "av0_db": 44.31594714194,
+      "acm0_db": 10.15046777771,
+      "cmrr_db": 34.16547936423,
+      "cmrr_plateau_delta_db": 3.552713678801e-14,
+      "av0_vs_psrr_deck_delta_db": -4.000000330961484e-09,
+      "meets_systematic_floor": true
+    },
+    {
+      "point_id": "mos_sf_125C_1.20V",
+      "process": "mos_sf",
+      "temperature_c": 125,
+      "vdd_v": 1.2,
+      "av0_db": 45.51502003489,
+      "acm0_db": 5.869611024824,
+      "cmrr_db": 39.64540901007,
+      "cmrr_plateau_delta_db": 9.947598300641e-14,
+      "av0_vs_psrr_deck_delta_db": 1.3600001125269046e-09,
+      "meets_systematic_floor": true
+    },
+    {
+      "point_id": "mos_sf_125C_1.32V",
+      "process": "mos_sf",
+      "temperature_c": 125,
+      "vdd_v": 1.32,
+      "av0_db": 46.65642847557,
+      "acm0_db": 4.512999755661,
+      "cmrr_db": 42.14342871991,
+      "cmrr_plateau_delta_db": 2.771116669464e-13,
+      "av0_vs_psrr_deck_delta_db": 8.700027365193819e-10,
+      "meets_systematic_floor": true
+    },
+    {
+      "point_id": "mos_fs_-40C_1.08V",
+      "process": "mos_fs",
+      "temperature_c": -40,
+      "vdd_v": 1.08,
+      "av0_db": 46.83388343161,
+      "acm0_db": 11.86811550167,
+      "cmrr_db": 34.96576792995,
+      "cmrr_plateau_delta_db": 2.13162820728e-14,
+      "av0_vs_psrr_deck_delta_db": 0.0,
+      "meets_systematic_floor": true
+    },
+    {
+      "point_id": "mos_fs_-40C_1.20V",
+      "process": "mos_fs",
+      "temperature_c": -40,
+      "vdd_v": 1.2,
+      "av0_db": 47.94507320551,
+      "acm0_db": 4.835752946702,
+      "cmrr_db": 43.1093202588,
+      "cmrr_plateau_delta_db": 8.526512829121e-14,
+      "av0_vs_psrr_deck_delta_db": -2.6400002184345794e-09,
+      "meets_systematic_floor": true
+    },
+    {
+      "point_id": "mos_fs_-40C_1.32V",
+      "process": "mos_fs",
+      "temperature_c": -40,
+      "vdd_v": 1.32,
+      "av0_db": 49.02418128543,
+      "acm0_db": 4.090221720049,
+      "cmrr_db": 44.93395956538,
+      "cmrr_plateau_delta_db": 4.547473508865e-13,
+      "av0_vs_psrr_deck_delta_db": 9.69999547351108e-09,
+      "meets_systematic_floor": true
+    },
+    {
+      "point_id": "mos_fs_27C_1.08V",
+      "process": "mos_fs",
+      "temperature_c": 27,
+      "vdd_v": 1.08,
+      "av0_db": 44.92296497929,
+      "acm0_db": 8.774059478223,
+      "cmrr_db": 36.14890550107,
+      "cmrr_plateau_delta_db": 2.84217094304e-13,
+      "av0_vs_psrr_deck_delta_db": 2.3000268356554443e-10,
+      "meets_systematic_floor": true
+    },
+    {
+      "point_id": "mos_fs_27C_1.20V",
+      "process": "mos_fs",
+      "temperature_c": 27,
+      "vdd_v": 1.2,
+      "av0_db": 46.08961557732,
+      "acm0_db": 4.889368022148,
+      "cmrr_db": 41.20024755518,
+      "cmrr_plateau_delta_db": 2.771116669464e-13,
+      "av0_vs_psrr_deck_delta_db": 6.299998744907498e-09,
+      "meets_systematic_floor": true
+    },
+    {
+      "point_id": "mos_fs_27C_1.32V",
+      "process": "mos_fs",
+      "temperature_c": 27,
+      "vdd_v": 1.32,
+      "av0_db": 47.22339831373,
+      "acm0_db": 4.563302686709,
+      "cmrr_db": 42.66009562702,
+      "cmrr_plateau_delta_db": 1.705302565824e-13,
+      "av0_vs_psrr_deck_delta_db": -3.5999647707285476e-10,
+      "meets_systematic_floor": true
+    },
+    {
+      "point_id": "mos_fs_125C_1.08V",
+      "process": "mos_fs",
+      "temperature_c": 125,
+      "vdd_v": 1.08,
+      "av0_db": 42.67550426448,
+      "acm0_db": 7.021224177082,
+      "cmrr_db": 35.6542800874,
+      "cmrr_plateau_delta_db": 3.552713678801e-13,
+      "av0_vs_psrr_deck_delta_db": 4.049994117849565e-09,
+      "meets_systematic_floor": true
+    },
+    {
+      "point_id": "mos_fs_125C_1.20V",
+      "process": "mos_fs",
+      "temperature_c": 125,
+      "vdd_v": 1.2,
+      "av0_db": 43.90487343264,
+      "acm0_db": 5.543416198959,
+      "cmrr_db": 38.36145723368,
+      "cmrr_plateau_delta_db": 3.126388037344e-13,
+      "av0_vs_psrr_deck_delta_db": -3.200000264769187e-10,
+      "meets_systematic_floor": true
+    },
+    {
+      "point_id": "mos_fs_125C_1.32V",
+      "process": "mos_fs",
+      "temperature_c": 125,
+      "vdd_v": 1.32,
+      "av0_db": 45.08489290705,
+      "acm0_db": 5.509703714584,
+      "cmrr_db": 39.57518919246,
+      "cmrr_plateau_delta_db": 2.771116669464e-13,
+      "av0_vs_psrr_deck_delta_db": 2.1999824184604222e-10,
+      "meets_systematic_floor": true
+    }
+  ],
+  "not_compared": [
+    {
+      "check": "acm0_db, and the Av0 and CMRR shift figures, against the harness record",
+      "baseline": "sim/cmrr-psrr/records/20260921-151815-707b34c.csv",
+      "baseline_circuit": "sim/cmrr-psrr/netlist-snapshots/20260921-151815-707b34c/opamp_core.spice",
+      "simulated_circuit": "design/netlist/opamp_core.spice",
+      "tolerance_db": 0.001,
+      "reason": "the baseline simulated another circuit, so its acm0_db is not this DUT's",
+      "lost_coverage": "a wrong common-mode stimulus is not detected through Acm0; stimulus coverage is check_stimulus and the bench-body hash"
+    }
+  ],
+  "status": "not_compared",
+  "inputs": {
+    "envelope": {
+      "path": "sim/cmrr-psrr/klt/records/20261224-224019-47ee3d29.cmrr.sim.json",
+      "sha256": "d061100b07cc3ce82f2b98439bed12ee25ee4baee552e7266d3eab0758eb31eb"
+    },
+    "psrr_envelope": {
+      "path": "/home/ubuntu/GitHub/sg13g2-opamp/.loom/worktrees/issue-237/sim/cmrr-psrr/klt/records/20261224-223555-47ee3d29.direct.sim.json",
+      "sha256": "c4abfbf6032f86de6e107164b6fe494126cfc22e0136b3776a89723f6effd2d5"
+    },
+    "harness_csv": {
+      "path": "sim/cmrr-psrr/records/20260921-151815-707b34c.csv",
+      "sha256": "ede23361c795e73e0476da9ea4f3f05140af1a6927fb6878fca2ee2c4f728c6a"
+    }
+  },
+  "provenance": {
+    "record_id": "20261224-224019-47ee3d29",
+    "repo_git_sha": "47ee3d29",
+    "klt_client_version": "klt 0.10.12.dev16+g9ff9a5764e1a",
+    "host_ngspice": "n/a (simulated on the batch fleet)",
+    "submit_mode": "single",
+    "pdk": "ihp-sg13g2 0.3.0"
+  }
+}

@@ -24,7 +24,8 @@ CMRR = HERE / "records/20261125-011804-02d78dd.cmrr.sim.json"
 PSRR = HERE / "records/20261125-011604-02d78dd.direct.sim.json"
 SNAPSHOT_ID = "20260921-151815-707b34c"
 SNAPSHOT_REL = f"sim/cmrr-psrr/netlist-snapshots/{SNAPSHOT_ID}/opamp_core.spice"
-NETLIST = REPO / "design/netlist/opamp_core.spice"
+# the lumped netlist these envelopes simulated (issue #237 moved the design one)
+NETLIST = REPO / "sim/cmrr-psrr/netlist-snapshots/20260921-151815-707b34c/opamp_core.spice"
 RESIZED = NETLIST.read_text().replace("w=3.2u l=0.13u", "w=3.3u l=0.13u", 1)
 RECOMMENTED = NETLIST.read_text().replace("XM1 d1", "* reviewed by hand\n\nXM1 d1", 1)
 JOIN = HERE / "records/20261016-171154-ff5ee9a.compare.json"
