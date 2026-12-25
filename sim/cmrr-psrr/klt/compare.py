@@ -24,8 +24,9 @@ envelope-joined vs CSV-joined PSRR is reported in `av0_join`. The PSRR verdict
 is this script's, not `klt sim`'s: the only limit the tool grades is the
 harness's flat-shelf plateau guard.
 
-`validate` is the gate sim/cmrr-psrr/klt/run.sh applies before an envelope may
-enter records/: exactly the 45-point ratified grid, one corner per (process,
+`validate` is the gate a supply-gain envelope must pass before it may enter
+records/ (applied by hand: the two-envelope runner that applied it, run.sh, is
+retired, #727): exactly the 45-point ratified grid, one corner per (process,
 temperature, VDD), Vcm = VDD/2 at every corner, every declared measurement
 present and finite once, no corner `error` / `inconclusive`, and
 `coverage.nothing_checked` false with nothing skipped. A bound miss is NOT a

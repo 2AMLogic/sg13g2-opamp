@@ -32,7 +32,7 @@ refuses (exit 2) a missing, duplicate or unexpected shard, a shard whose
 request digest differs from the manifest's, a shard whose corners are not
 exactly its nine expected (process, temperature, VDD) points, and any point
 duplicated across shards. No corner or measurement value is edited. The merged
-file must still pass `compare.py validate` before run.sh writes it.
+file must still pass `compare.py validate` before it is written to records/.
 """
 
 from __future__ import annotations

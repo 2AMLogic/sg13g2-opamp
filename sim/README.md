@@ -111,7 +111,7 @@ fleet runner's reported digests for a batch run (schema
 paths mint a schema-1 sidecar: `open-loop-ac/run_pvt_sweep.sh`, the native
 `input-noise/run_noise_sweep.sh` (issue #214) and the local branch of the
 shared `klt sim` wrapper lifecycle (`tools/klt_run_common.sh`, used by the
-`output-swing`, `input-noise`, `cmrr-psrr` and `slew-rate` `klt/run.sh`); the
+`output-swing`, `input-noise` and `slew-rate` `klt/run.sh`); the
 `input-cmr` `klt/run.sh` uses the lifecycle's batch branch for its grid.
 
 **Guarantee (issue #209).** The identity is captured into private scratch

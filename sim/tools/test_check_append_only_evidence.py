@@ -31,7 +31,7 @@ KCMP = "sim/cmrr-psrr/klt/records/20261010-094256-469573d.compare.json"
 KSHARD = "sim/cmrr-psrr/klt/records/20261010-094256-469573d.shards/mos_tt/report.json"
 KPROTO = "sim/input-noise/klt/prototype/20261010-053635-c0c112a.tt27-1v20.sim.json"
 KMUT = ("sim/cmrr-psrr/klt/psrr.request.json", "sim/cmrr-psrr/klt/compare.py",
-        "sim/cmrr-psrr/klt/run.sh", "sim/cmrr-psrr/klt/shard.py",
+        "sim/cmrr-psrr/klt/run_direct.sh", "sim/cmrr-psrr/klt/shard.py",
         "sim/cmrr-psrr/klt/tb_psrr.body.spice")
 KLT = (KENV, KCMP, KSHARD, KPROTO)
 ALL = (REC, OLD, SNAP, CORN, SREP, CREP) + KLT

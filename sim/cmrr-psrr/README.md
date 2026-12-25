@@ -338,13 +338,20 @@ ratified bound is applied by `compare.py`, not graded by the tool. The CMRR benc
 
 | File | Role |
 |---|---|
-| `klt/psrr.request.json` | 45-point grid (`mos_tt/ss/ff/sf/fs` × −40/27/125 °C × 1.08/1.20/1.32 V; each process corner a bundle with `cornerCAP.lib cap_typ` + `cornerRES.lib res_typ` (DR-0012); `vinp` swept with `vdd` so Vcm = VDD/2), `ac dec 20 10m 1g`, OSDI preload + `stage_model_inputs` (the single-request form `run.sh` submits; the historical sharded form below replaced both), default solver tolerance (DR-0005) |
+| `klt/psrr.request.json` | 45-point grid (`mos_tt/ss/ff/sf/fs` × −40/27/125 °C × 1.08/1.20/1.32 V; each process corner a bundle with `cornerCAP.lib cap_typ` + `cornerRES.lib res_typ` (DR-0012); `vinp` swept with `vdd` so Vcm = VDD/2), `ac dec 20 10m 1g`, OSDI preload + `stage_model_inputs` (the single-request form, which no committed runner submits since `run.sh` was retired, #727; the historical sharded form below replaced both), default solver tolerance (DR-0005) |
 | `klt/tb_psrr.body.spice` | the template's circuit as a body: exactly one DUT `.include`, no `.control`; `Vdd` carries `ac 1`, `Vinp` carries none |
-| `klt/run.sh` | sources `sim/preflight.sh` (which sources `sim/env.sh`); submits `psrr.request.json` to the batch backend as ONE `klt sim` call (`submit_mode=single`; the five-job shard bridge was retired 2026-11-23, operator ruling #444); writes the envelope **unmodified** to `klt/records/<UTC>-<sha>.sim.json` only after `compare.py validate` passes (45 unique points, no errored/inconclusive corner, `coverage.nothing_checked` false, nothing skipped) |
 | `klt/shard.py`, `klt/test_shard.py` | the retired per-process shard bridge and its validation-gated merge, kept only to replay/verify the historical `klt/records/20261010-094256-469573d` record (below); tests with negative controls (below) |
 | `klt/psrr_direct.request.json`, `klt/tb_psrr_direct.body.spice`, `klt/run_direct.sh` | the direct single-measurement PSRR request, its two-copy body and runner (below) |
 | `klt/compare_direct.py`, `klt/test_compare_direct.py` | cross-check of the direct envelope against the join record; tests with negative controls |
 | `klt/compare.py`, `klt/test_compare.py` | grid join and tolerance report; offline stdlib-only; tests with negative controls |
+
+The two-envelope runner `klt/run.sh` that used to submit `psrr.request.json`
+is retired (#727, operator ruling reversing #444): nothing in the pipeline
+called it, its hardcoded baseline is the superseded floating-`inn` harness
+record, and a join it wrote for a changed circuit is not a usable control
+(#716). The PSRR row is minted by `klt/run_direct.sh` (below, through
+`run_klt_record.sh`). `compare.py` stays for a by-hand join of a committed
+envelope, and every record the retired runner minted stays unchanged.
 
 ### Which encoding: Avs in the tool, Av0 joined offline
 
@@ -357,7 +364,8 @@ temperature, VDD), computes `PSRR = Av0 − Avs0`, and applies the ratified
 bound (≥ 1.87 dB, DC shelf) **offline**. Consequences, stated plainly:
 
 - Av0 is the open-loop `klt sim` AC envelope's `av0_db`
-  (`--openloop-envelope`; default `sim/open-loop-ac/klt/records/20261016-161057-8caa272.ac.sim.json`),
+  (`--openloop-envelope`; the committed join used
+  `sim/open-loop-ac/klt/records/20261016-161057-8caa272.ac.sim.json`),
   gated like any envelope (45 unique points, `av0_db` finite, no
   errored/inconclusive corner, `nothing_checked` false) and failing closed
   (exit 2) otherwise. The open-loop harness CSV (`--openloop-csv`) is the
@@ -438,8 +446,9 @@ all 45 points (max |ΔAv0| vs the open-loop envelope cross-check 4.95e-5 dB),
 tool values identical to `20261015-103521-0f41068`'s at every point; the
 top-level `disagree` against the superseded harness CSV is the expected
 re-derivation result, as in that record. No envelope bytes from the
-confirmation run were committed (`manifests/README.md`); `run.sh` now
-submits this single request unconditionally.
+confirmation run were committed (`manifests/README.md`). `run.sh` then
+submitted this single request unconditionally until it was retired (#727); no
+committed runner submits `psrr.request.json` now.
 
 ### Direct PSRR: one measurement, two DUT copies (issue #307)
 
@@ -629,22 +638,14 @@ the body-level `pre_osdi`/`.lib` and the inlined DUT change no number.
 
 ### Running it
 
-`klt/run.sh` submits the whole grid to the batch fleet as ONE request;
-**never** run the grid locally on a shared dispatch host
-(`PSRR_KLT_BACKEND=local` is for a machine where running the grid locally is
-appropriate, and is passed to klt as `--backend`). This wrapper sources
-`sim/preflight.sh` unconditionally and never selects a backend before it, so
-it stays on the preflight's **local** path whatever the backend: before
-submitting, `sim/tools/build-osdi.sh --check` must pass on the submitting
-host, and the record's `.env.json` sidecar is the schema-1 build-manifest
-identity of that host -- even though the runner loads its own binaries. Mint
-these records from a host with a fresh manifest. A host without one (a
-provisioned dispatch worker) must use the runner-identity path instead
-(issue #428: `klt_select_backend` before the preflight, as
-`sim/input-cmr/klt/run.sh` does; see `sim/README.md` "Run-time PDK/model
-identity"); adopting it here is a separate change. The client's `klt
---version` must match the runner's major.minor (single-request support
-confirmed 2026-11-23 with client `0.9.3.dev` on runner `0.9.0`, #444). Tests:
+The PSRR row is minted by `run_klt_record.sh`, which submits the direct deck
+through `klt/run_direct.sh` ("Cold-start invocation" above). **Never** run a
+45-point grid locally on a shared dispatch host. No committed runner submits
+`psrr.request.json`: `klt/run.sh`, which submitted the whole grid to the
+batch fleet as ONE request, is retired (#727, operator ruling reversing #444).
+A two-envelope join of a committed envelope can still be made by hand with
+`compare.py` (usage in its docstring; `compare.py validate` gates the
+envelope first). Tests:
 
     python3 -m unittest discover -s sim/cmrr-psrr/klt -p 'test_*.py'
 
