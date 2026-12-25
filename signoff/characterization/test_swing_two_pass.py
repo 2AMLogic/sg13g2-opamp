@@ -186,7 +186,9 @@ class SwingTwoPassAdmission(unittest.TestCase):
 
 class SwingTwoPassSelectionShape(unittest.TestCase):
     def setUp(self):
-        self.selected = json.loads((HERE / "selection.json").read_text(encoding="utf-8"))
+        # The archived lumped-netlist selection (issue #237): the last one
+        # whose output-swing record pins the harness `swing_raw` curves.
+        self.selected = json.loads((HERE / "selections/lumped-harness/selection.json").read_text(encoding="utf-8"))
         self.swing = self.selected["records"]["output-swing"]
         pin = {"path": "a", "sha256": "sha256:x"}
         self.files = {PID: {"coarse": pin, "fine": pin}}

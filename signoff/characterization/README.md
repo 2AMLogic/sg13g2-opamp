@@ -169,9 +169,10 @@ netlist cannot follow it. DR-0015
 the operator ruling on #326) keeps the two Monte Carlo records
 (`input-offset-mc`, `cmrr-mismatch`) selected, pinned and byte-identical as
 **superseded** evidence until #105 produces drawn-netlist `klt yield`
-evidence. The generator expresses that with two declarations. The committed
-selection names no historical record, so nothing here changes a committed
-report.
+evidence. The generator expresses that with two declarations. Since #237 the
+committed selection names four historical records (the three below and the
+CMRR/PSRR harness control), and report `20261224-230059-47ee3d2` carries them;
+through `c09e5104` it named none.
 
 **Record declaration**, on a `records` entry:
 
@@ -242,13 +243,15 @@ declared record plus a `historical_rule`. All of that exists only when a
 historical record is selected, which is why the committed reports keep
 reproducing byte-for-byte.
 
-**The selection edit #237 makes, in one change with the netlist.** Declare
+**The selection edit #237 made, in one change with the netlist.** It declared
 `input-offset-mc`, `cmrr-mismatch` and `open-loop-ac-floating-inn` historical
 (all three snapshots hash to
 `sha256:c71347288feb7061b593eadf24a45c9c6dcc855c2b377c89e1e70da884029bd3`, the
-lumped netlist), give the rows `cmrr_mismatch`, `offset_mc_3sigma` and
-`offset_mc_total` the matching declaration, then mint (DR-0008: the netlist
-cannot move ahead of the re-runs). Two things belong to the same edit:
+lumped netlist), gave the rows `cmrr_mismatch`, `offset_mc_3sigma` and
+`offset_mc_total` the matching declaration, re-selected the seven deterministic
+records from batch evidence of the drawn netlist (DR-0008: the netlist cannot
+move ahead of the re-runs) and minted `20261224-230059-47ee3d2`. Two things
+belonged to the same edit:
 
 - `open-loop-ac`'s `klt_raw.dc_continuity` names `open-loop-ac-floating-inn`.
   Once that record is historical and the open-loop record is on the drawn
@@ -258,10 +261,15 @@ cannot move ahead of the re-runs). Two things belong to the same edit:
   committed netlist and selected deliberately. The lumped draws and samples
   cannot release a drawn-netlist row (#105).
 
-[`selection.json`](selection.json) itself stays byte-identical until that
-edit: its whole-file sha256 is part of every minted report
-(`content.selection.sha256`), so the declarations land there together with
-the re-mint that cites them.
+A fourth record is declared the same way: `cmrr-psrr-harness`, the CMRR/PSRR
+control, which simulated the lumped netlist and is admitted as a control of
+another circuit (issue #497). The selection as committed through `c09e5104` is
+archived, unminted, as [`selections/lumped-harness/selection.json`](selections/lumped-harness/selection.json)
+with the inventory of the same commit beside it: it is the regression fixture of
+the reader in `test_generate.py` (`Fixture`), since it is the one selection that
+still pins the harness raw populations, the legacy noise logs and the
+`dc_continuity` join. Its whole-file sha256 is part of every minted report
+(`content.selection.sha256`).
 
 ## Input-noise raw-evidence audit (issue #213)
 
@@ -473,6 +481,12 @@ byte-for-byte). Column mapping:
 | `vout_cl_err_v`, `vos_closed_loop_v`, `vos_method_delta_v` | the referral `-(vout_cl - Vcm)*(1 + Av0)/Av0` |
 | `op_pass` | re-derived: `sim/tools/op_sanity.py` rail window over Vd1/Vd2/Vtail/Vout-at-the-null, gain >= 10 V/V, exactly one crossing |
 | `xcheck_pass` | re-derived: two-method agreement within `max(200 uV, 5% |Vos|)` |
+
+The pinned null request's analysis is held to one of two windows, each with its
+own literal crossing-count and local-gain expressions: `dc Vid -0.034 0.034 4u`
+(the symmetric window of the drawn netlist, issue #237) and `dc Vid 0.004 0.034 4u`
+(the window written for the lumped circuit, which batch record
+`20261124-235819-4314768` ran). Anything else is refused.
 
 Every cell is compared at the bench writer's printf %.9g serialization by the
 SAME module the bench mints the record with

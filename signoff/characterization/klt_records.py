@@ -1216,10 +1216,14 @@ def _load_icmr_klt_population(repo: Path, key: str, ik: dict, expected: list, sn
     }
 
 
+# The null-sweep windows the audit pins: the symmetric one (DR 0008, the drawn
+# netlist's null sits within about 3 mV of zero) and the one written for the
+# lumped netlist, which the batch records through #237's re-run ran.
+OFFSET_NULL_ANALYSES = ("Vid -0.034 0.034 4u", "Vid 0.004 0.034 4u")
 OFFSET_NULL_MEASUREMENTS = {
     "vos_null_v": (".meas dc vos_null_v when v(orel)=0 rise=1", {"min": -0.0219, "max": 0.0219}),
-    "vos_crossings_n": ("mean((v(orel)[1,7500]*v(orel)[0,7499]) lt 0)*7500", {"min": 0.5, "max": 1.5}),
-    "gain_local_vv": ("vecmax(((v(orel)[1,7500]*v(orel)[0,7499]) lt 0)*((v(out)[1,7500]-v(out)[0,7499])/4e-6))", {"min": 10.0}),
+    "vos_crossings_n": ("mean((v(orel)[1,17000]*v(orel)[0,16999]) lt 0)*17000", {"min": 0.5, "max": 1.5}),
+    "gain_local_vv": ("vecmax(((v(orel)[1,17000]*v(orel)[0,16999]) lt 0)*((v(out)[1,17000]-v(out)[0,16999])/4e-6))", {"min": 10.0}),
     "vd1_dc_v": (".meas dc vd1_dc_v find v(d1) when v(orel)=0 rise=1", None),
     "vd2_dc_v": (".meas dc vd2_dc_v find v(d2) when v(orel)=0 rise=1", None),
     "vtail_dc_v": (".meas dc vtail_dc_v find v(tail) when v(orel)=0 rise=1", None),
@@ -1229,6 +1233,10 @@ OFFSET_NULL_MEASUREMENTS = {
     "op_vd2_rail_frac": (".meas dc op_vd2_rail_frac find v(fd2) when v(orel)=0 rise=1", {"min": 0.02, "max": 0.98}),
     "op_vtail_rail_frac": (".meas dc op_vtail_rail_frac find v(ftail) when v(orel)=0 rise=1", {"min": 0.02, "max": 0.98}),
 }
+OFFSET_NULL_MEASUREMENTS_LUMPED = dict(OFFSET_NULL_MEASUREMENTS, **{
+    "vos_crossings_n": ("mean((v(orel)[1,7500]*v(orel)[0,7499]) lt 0)*7500", {"min": 0.5, "max": 1.5}),
+    "gain_local_vv": ("vecmax(((v(orel)[1,7500]*v(orel)[0,7499]) lt 0)*((v(out)[1,7500]-v(out)[0,7499])/4e-6))", {"min": 10.0}),
+})
 OFFSET_CL_MEASUREMENTS = {"vout_cl_v": ("v(out)", None)}
 OFFSET_BENCH_ELEMENTS = {
     "null:Vid": r"Vid\s+id\s+0\s+dc\s+\S+",
@@ -1284,11 +1292,13 @@ def _load_offset_klt_population(repo: Path, key: str, kr: dict, expected: list, 
 
     # requests: the measurement definitions and analyses the audit relies on
     null_req, cl_req = docs["null_request"], docs["cl_request"]
-    if (null_req.get("analysis") or {}).get("kind") != "dc" or (null_req.get("analysis") or {}).get("args") != "Vid 0.004 0.034 4u":
-        problems.append("null request: analysis is not `dc Vid 0.004 0.034 4u` (the 4 uV fine-step window)")
+    null_args = (null_req.get("analysis") or {}).get("args")
+    if (null_req.get("analysis") or {}).get("kind") != "dc" or null_args not in OFFSET_NULL_ANALYSES:
+        problems.append("null request: analysis is not one of `dc Vid -0.034 0.034 4u` / `dc Vid 0.004 0.034 4u` (the 4 uV fine-step windows)")
     if (cl_req.get("analysis") or {}).get("kind") != "op":
         problems.append("cl request: analysis is not `op`")
-    for kind, req, defs in (("null", null_req, OFFSET_NULL_MEASUREMENTS), ("cl", cl_req, OFFSET_CL_MEASUREMENTS)):
+    null_defs = OFFSET_NULL_MEASUREMENTS_LUMPED if null_args == "Vid 0.004 0.034 4u" else OFFSET_NULL_MEASUREMENTS
+    for kind, req, defs in (("null", null_req, null_defs), ("cl", cl_req, OFFSET_CL_MEASUREMENTS)):
         got = {m.get("name"): (m.get("spice") or m.get("expr"), m.get("limits")) for m in req.get("measurements") or []}
         if set(got) != set(defs):
             problems.append(f"{kind} request: measurements {sorted(got)} are not exactly {sorted(defs)}")

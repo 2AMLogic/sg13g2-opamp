@@ -305,9 +305,13 @@ def _referenced_snapshot_issue(repo: Path, ref: dict, snap_norm, *, missing, mis
     if ref_snap is None or not ref_snap.is_file():
         return missing(ref_snap_rel)
     expected = snap_norm()
-    if expected is not None and normalized_netlist_hash(ref_snap) != expected:
-        return mismatch(ref_snap_rel)
-    return None
+    if expected is None:
+        return None
+    try:
+        actual = normalized_netlist_hash(ref_snap)
+    except UnicodeDecodeError:
+        return f"{ref_snap_rel} is not UTF-8 text, so it is not a readable netlist snapshot"
+    return None if actual == expected else mismatch(ref_snap_rel)
 
 
 def _no_duplicate_keys(pairs):
