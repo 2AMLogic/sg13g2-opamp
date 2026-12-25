@@ -59,7 +59,14 @@ source sim/env.sh >&2   # PDK / PDK_ROOT resolution only
 REPORT="layout/opamp_core/pex_report.json"
 NETLIST="layout/opamp_core/opamp_core_pex.spice"
 OUTDIR="$(mktemp -d)"
-trap 'rm -rf "${OUTDIR}"' EXIT
+# klt pex writes -o before it measures, so a failed run would leave a new
+# netlist beside the old report: put the previous one back unless a report lands.
+[ -f "${NETLIST}" ] && cp "${NETLIST}" "${OUTDIR}/netlist.previous"
+cleanup() {
+  if [ -f "${OUTDIR}/netlist.previous" ]; then cp "${OUTDIR}/netlist.previous" "${NETLIST}"; fi
+  rm -rf "${OUTDIR}"
+}
+trap cleanup EXIT
 
 cmd=(klt pex layout/opamp_core/opamp_core.gds
   --deck sg13g2 --pdk "${PDK}" --pdk-root "${PDK_ROOT}"
@@ -87,6 +94,7 @@ if [ "${rc}" -eq 1 ] || [ ! -s "${REPORT}.tmp" ]; then
   exit 1
 fi
 mv "${REPORT}.tmp" "${REPORT}"
+rm -f "${OUTDIR}/netlist.previous"   # report and netlist now belong together
 rm -f "${HERE}/.pex_stderr.tmp"
 
 # Keep the simulation evidence: the pex report itself carries no job id.
