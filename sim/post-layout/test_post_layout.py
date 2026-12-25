@@ -83,6 +83,15 @@ class KltMeasure(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d, self.assertRaises(SystemExit):
             convert([(a, o)], d)
 
+    def test_duplicate_measurement_or_corner_is_loud(self):
+        a, o = corner("mos_tt", 1.2, 27)
+        a["measurements"].append({"name": "av0_db", "value": -100.0})
+        with tempfile.TemporaryDirectory() as d, self.assertRaises(SystemExit):
+            convert([(a, o)], d)
+        pair = corner("mos_tt", 1.2, 27)
+        with tempfile.TemporaryDirectory() as d, self.assertRaises(SystemExit):
+            convert([pair, pair], d)
+
     def test_count_mismatch_is_loud(self):
         with tempfile.TemporaryDirectory() as d:
             ac, op = os.path.join(d, "a.json"), os.path.join(d, "o.json")
@@ -368,6 +377,70 @@ class MeasureScript(unittest.TestCase):
         self.assertEqual(r.stdout, "")
         self.assertEqual(requests(calls), ["openloop_ac.request.json", "openloop_op.request.json"])
         self.assertIn("  error: batch_no_capacity: BATCH_MAX_VCPU exhausted", r.stderr)
+
+
+# Writes the netlist and the report like `klt pex`, keeps envelopes only for the
+# sides named in STUB_SIDES, and exits STUB_RC.
+STUB_PEX = """#!/usr/bin/env python3
+import os, sys
+arg = lambda flag: sys.argv[sys.argv.index(flag) + 1]
+open(arg("-o"), "w").write("new netlist\\n")
+for side in os.environ["STUB_SIDES"].split():
+    d = os.path.join(arg("--outdir"), "measure", side)
+    os.makedirs(d)
+    for kind in ("ac", "op"):
+        open(os.path.join(d, kind + ".envelope.json"), "w").write(side + " " + kind)
+print('{"status": "error", "delta": []}')
+sys.exit(int(os.environ["STUB_RC"]))
+"""
+
+
+class RunPex(unittest.TestCase):
+    """run_pex.sh in a scratch tree with a stub klt: keeping evidence never
+    changes the exit code of a run that wrote a report."""
+
+    def run_pex(self, sides, rc):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d)
+        for rel in ("layout/opamp_core/run_pex.sh", "sim/env.sh"):
+            os.makedirs(os.path.dirname(os.path.join(d, rel)), exist_ok=True)
+            shutil.copy(os.path.join(REPO_ROOT, rel), os.path.join(d, rel))
+        stub = os.path.join(d, "bin", "klt")
+        os.makedirs(os.path.dirname(stub))
+        with open(stub, "w") as f:
+            f.write(STUB_PEX)
+        os.chmod(stub, 0o755)
+        env = dict(os.environ, PATH=os.path.dirname(stub) + os.pathsep + os.environ["PATH"],
+                   PDK_ROOT=d, STUB_SIDES=sides, STUB_RC=str(rc))
+        r = subprocess.run(["bash", os.path.join(d, "layout/opamp_core/run_pex.sh")], env=env,
+                           capture_output=True, text=True, check=False, timeout=120)
+        records = os.path.join(d, "sim/post-layout/records")
+        kept = sorted(os.path.relpath(os.path.join(root, n), records).split(os.sep, 1)[1]
+                      for root, _, names in os.walk(records) for n in names)
+        return d, r, kept
+
+    def assert_report_landed(self, d, r, rc):
+        self.assertEqual(r.returncode, rc, r.stderr)
+        self.assertIn("status/delta_rows=error 0", r.stdout)
+        for name in ("pex_report.json", "opamp_core_pex.spice"):
+            self.assertTrue(os.path.exists(os.path.join(d, "layout/opamp_core", name)), name)
+
+    def test_both_legs_are_kept(self):
+        d, r, kept = self.run_pex("schematic extracted", 0)
+        self.assert_report_landed(d, r, 0)
+        self.assertEqual(kept, [f"{s}/{k}.sim.json" for s in ("extracted", "schematic")
+                                for k in ("ac", "op")])
+
+    def test_skipped_extracted_leg_keeps_the_exit_code(self):
+        d, r, kept = self.run_pex("schematic", 4)
+        self.assert_report_landed(d, r, 4)
+        self.assertEqual(kept, ["schematic/ac.sim.json", "schematic/op.sim.json"])
+        self.assertIn("no extracted/ac envelope", r.stderr)
+
+    def test_no_envelope_leaves_no_record(self):
+        d, r, kept = self.run_pex("", 4)
+        self.assert_report_landed(d, r, 4)
+        self.assertFalse(os.path.exists(os.path.join(d, "sim/post-layout/records")))
 
 
 if __name__ == "__main__":
