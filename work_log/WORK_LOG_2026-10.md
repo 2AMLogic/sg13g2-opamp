@@ -2,6 +2,10 @@
 
 Sections moved byte-for-byte from [WORK_LOG.md](../WORK_LOG.md) by `loom-daemon work-docs archive`.
 
+### 2026-10-25
+
+- **PR #301**: docs: request EE and market key review of DR-0011
+
 ### 2026-10-24
 
 - **PR #223**: feat: manifest-forward artifact store writer and CI check for new sim evidence
