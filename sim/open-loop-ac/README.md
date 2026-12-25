@@ -390,3 +390,37 @@ What was verified without the real run, and still holds:
 - `run.sh` failure paths: missing klt exits 3. A klt error, an errored corner or
   failed validation exits 4 and writes nothing to `records/`. Repeated runs
   mint distinct append-only records.
+
+## Re-run on the drawn netlist (DR 0008, issue #237)
+
+Since DR 0008 `design/netlist/opamp_core.spice` carries the drawn fingering, a
+different operating point from the lumped cards (Iq 81.5 uA, not 109.7 uA, at
+`mos_tt` / 27 C / 1.20 V). Both batch paths were re-run on it on 2026-12-24
+(client klt `0.10.12.dev16`, runner klt 0.10.0, ngspice-47, `c7i.4xlarge` Spot):
+
+- `run_klt_record.sh`, the record the report selects: `records/20261224-224038-47ee3d29.{csv,md}`,
+  `corners/20261224-224038-47ee3d29/` (AC job `klt-sim-e15f9ca50f24`, OP job
+  `klt-sim-3aeb2942647c`; 45 of 45 corners pass in each) and
+  `netlist-snapshots/20261224-224038-47ee3d29/opamp_core.spice`.
+- `klt/run.sh`: `klt/records/20261224-223422-47ee3d29.{ac,op}.sim.json` (jobs
+  `klt-sim-c966c5f876d6` and `klt-sim-2963c2149a5e`, 45 of 45 pass each). These
+  two envelopes are the manifest's item 5 citations for the four open-loop rows.
+
+| Row | Bound | Binding corner | Value |
+|---|---|---|---|
+| Open-loop DC gain | >= 37.8 dB | `mos_fs`/125 C/1.08 V | 42.6755 dB |
+| GBW | >= 4.74 MHz | `mos_ss`/-40 C/1.08 V | 8.2282 MHz |
+| Phase margin | >= 60 deg | `mos_ff`/125 C/1.32 V | 60.4569 deg |
+| Iq | <= 119.7 uA | `mos_ff`/125 C/1.32 V | 84.8524 uA |
+
+`op_pass` is 1 at all 45 points, derived from the record's own OP envelope (the
+internal nodes `vd1`, `vd2`, `vtail`, `vibias` travel with it), so the record no
+longer joins the floating-inn record for its DC-continuity evidence; that record
+stays selected as superseded evidence of the lumped netlist (DR-0015).
+
+`klt/records/20261224-223422-47ee3d29.compare.json` reports `disagree`: 180
+comparisons against `records/20261015-103057-895d555.csv` are out of tolerance,
+at every corner and in the same direction on each column (Iq about 25 % lower,
+Av0 3 to 4 dB higher, `vd2_dc_v` up to 0.19 V higher at 125 C). The baseline is
+the lumped netlist, so the deltas are the device representation (DR-0008's probe,
+step "lumped -> drawn"), not a bench defect; no bound verdict disagrees.

@@ -540,3 +540,38 @@ chain algebra rearranged onto measured nodes.
 - **DC loads only in spirit.** No resistive load is attached (fleet
   convention; a loaded-ICMR decision is separate), and `CL` is present
   purely for environment parity — it has no effect on a DC analysis.
+
+## Re-run on the drawn netlist (DR 0008, issue #237)
+
+The replica cards follow the drawn DUT (`XMbiasr`, `XM5r` as `w=1.1u l=0.52u ng=1 m=2`,
+`XMpairr` as `w=1.6u l=0.13u ng=1 m=2`), checked by `replica_geometry.py` before
+anything is submitted.
+
+**The first-point `.nodeset` now also names the tail and the output.** With the
+servo value alone, the first sweep point (Vcm = 0) on the drawn netlist needed
+source stepping at `mos_ss` / 27 C / 1.08 V: dynamic and true gmin stepping both
+failed first, which klt classes as `nonconvergence`, and the request fails on that
+diagnostic. Job `klt-sim-d837e27be1d2` (and its repeat `klt-sim-76822acc62fb`)
+came back inconclusive at that one corner, 44 passing; nothing was published.
+`.nodeset v(vthp)=0.45 v(tail)=0 v(out)=0` starts the solver where that point
+physically sits, the pair off and the output at vss. It is a first-iteration
+hint: against the source-stepped sweep, the upper bound moves by at most 12 nV
+and the lower by at most 0.31 mV over the grid (8 nV and 12 nV at the corner
+that needed it). DR-0006's definition is unchanged.
+
+`run.sh grid` then passed 45 of 45 twice: `klt/records/20261224-224519-47ee3d29.*`
+(job `klt-sim-62b9356e8122`, kept unselected) and
+`klt/records/20261224-225039-47ee3d29.*` (job `klt-sim-87b61b2e51fa`, the final
+body; selected). `record.py write-record` derived `records/20261224-225039-47ee3d29.{csv,md}`,
+`netlist-snapshots/20261224-225039-47ee3d29/` and the selection entry
+`klt/records/20261224-225039-47ee3d29.record.json` (`icmr_klt_audit`; the
+regression reference stays PR #680's same-DUT comparison). Nine -40 C corners
+carry an info-level `dc_homotopy_recovery`, as the first grid did.
+
+Span 0.2642 .. 0.6924 V, the smallest at `mos_ss` / 125 C / 1.08 V; lower bound
+0.4762 .. 0.6493 V; upper bound 0.8145 .. 1.2740 V. Both bounds sit above the
+lumped record's at every corner (lower by 5.4 to 9.2 mV, upper by 16.4 to
+25.7 mV), and the range excludes VDD/2 at 15 of 45 points (`contains_vcm`), the
+same count as the lumped record. `klt/records/20261224-225039-47ee3d29.compare.json` reports `disagree`
+against the harness record `20260921-174405-65f5fb4` (535 comparisons out of
+tolerance): that record simulated the lumped netlist.

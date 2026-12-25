@@ -570,3 +570,39 @@ Representative draw-0 netlists + logs and the frozen DUT snapshot:
 - **Not proof the devices are in saturation at the null** at a
   device-by-device level — see "Per-point sanity checks" above for the
   honest scope of what is actually checked.
+
+## Re-run on the drawn netlist (DR 0008, issue #237)
+
+**The null-sweep window is now `dc Vid -0.034 0.034 4u`** (17001 points at the
+harness fine pass's 4 uV step), symmetric about zero. The first re-run on the
+drawn netlist, with the window `Vid 0.004 0.034 4u` written for the lumped
+circuit, located no crossing at any of the 45 corners (job `klt-sim-fc61ae2da510`,
+exit 4): on the drawn fingering the systematic offset sits within about 3 mV of
+zero, below the old window's lower edge. The step, the first-rising-crossing
+rule, the unique-crossing and local-gain guards and the +/-21.9 mV limit are
+unchanged; `offset.request.json`, the body's comment and `offset_post.py`
+moved together, and the audit in `signoff/characterization/klt_records.py`
+pins both windows literally (the symmetric one, and the 4..34 mV one the
+lumped-netlist batch record `20261124-235819-4314768` ran, whose request and
+body are archived under
+`signoff/characterization/selections/lumped-harness/`). Nothing was published
+from the failed run.
+
+`klt/run.sh` then wrote `records/20261224-225009-47ee3d29.{csv,md}`,
+`netlist-snapshots/20261224-225009-47ee3d29/`,
+`klt/records/20261224-225009-47ee3d29.sim.json` (null sweep, job
+`klt-sim-7c56357919bd`) and `klt/records/20261224-225009-47ee3d29.cl.sim.json`
+(closed loop, job `klt-sim-ec75d16c5633`), 45 of 45 pass each, runner klt 0.10.0,
+ngspice-47, joined per corner with the Av0 of `sim/open-loop-ac/records/20261224-224038-47ee3d29.csv`.
+The report selects this batch record (`offset_klt_raw`, `av0_join: open-loop-ac`).
+
+|Vos| is at most 2.811 mV (`mos_ss` / -40 C / 1.08 V) and at least 0.029 mV over
+the grid; the two methods agree within 60.6 uV everywhere. `klt/records/20261224-225009-47ee3d29.compare.json`
+reports `disagree` against the harness record `20260918-203858-90844d2` (380
+comparisons out of tolerance; one bound-verdict disagreement at `mos_fs` / 125 C /
+1.08 V: harness +21.927 mV, a literal miss; this run -2.019 mV). The baseline
+simulated the lumped netlist.
+
+The Monte Carlo campaign below (`input-offset-mc`) was not re-run: it stays
+selected as superseded evidence of the lumped netlist, and its rows read
+`UNVERIFIED` on the drawn one (DR-0015, #105).
