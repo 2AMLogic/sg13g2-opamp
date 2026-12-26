@@ -5179,7 +5179,9 @@ class PinnedPopulationNeedsItsAudit(unittest.TestCase):
     """population => check (issue #533): a record that pins a raw population
     must run the definition check that audits it, for every population in
     `selection.POPULATION_PINS`, not only the klt ones. The harness populations
-    are read from the archived lumped-netlist selection (issue #237)."""
+    are read from the archived lumped-netlist selection (issue #237). Issue
+    #763 reads the reverse direction -- a named check needs one of its
+    registered populations -- from the same registry."""
 
     # (record, population, audit) for each population the committed selection pins.
     CASES = (
@@ -5238,6 +5240,116 @@ class PinnedPopulationNeedsItsAudit(unittest.TestCase):
                     f"`{extra}` is named, so the definition check 'noise_raw_audit' must run",
                 ):
                     generate.load_selection(path)
+
+    def test_every_population_loader_tag_has_a_registered_pin(self):
+        """Issue #763: `load_selection` takes a named audit's required pins
+        from `POPULATION_PINS`, so every definition check carrying a
+        population loader tag (the `need` tag `load_record` dispatches on)
+        must be the audit of a registered pin -- a tagged check with no
+        registered pin could be named on a record holding nothing for it to
+        verify."""
+        import selection
+        audits = {pin.audit for pin in selection.POPULATION_PINS.values()}
+        tagged = [name for name, (_check, need) in selection.DEFINITION_CHECKS.items() if need]
+        self.assertTrue(tagged)
+        for name in tagged:
+            self.assertIn(name, audits)
+
+    def test_named_audit_without_a_registered_pin_is_refused(self):
+        """Issue #763: the reverse direction follows from the registrations
+        alone, with no audit-specific branch to keep in step (the ICMR
+        addition for issue #237 needed both). A synthetic audit carrying a
+        population loader tag, with two pins registered to it and named by a
+        record holding neither, is refused with one diagnostic naming the
+        record, the audit and both acceptable fields. Either pin satisfies it
+        on its own, a check with no pin requirement needs none, and an
+        unregistered name is still the unknown-check diagnostic."""
+        import selection
+        audit, first, second, plain = "extra_raw_audit", "extra_raw", "extra_two_pass", "extra_summary_check"
+        record = "open-loop-ac-floating-inn"  # pins no raw population
+        selected = json.loads(SELECTION.read_text(encoding="utf-8"))
+        rec = selected["records"][record]
+        rec["definition_checks"] = [audit]
+        pin = selection.PopulationPin(selection._validate_slew_klt_selection, audit)
+        checks = {audit: (lambda row, pop: None, "extra"), plain: (lambda row, pop: None, False)}
+        with mock.patch.dict(selection.DEFINITION_CHECKS, checks), \
+                mock.patch.dict(selection.POPULATION_PINS, {first: pin, second: pin}), \
+                tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "selection.json"
+
+            def load():
+                path.write_text(json.dumps(selected), encoding="utf-8")
+                return generate.load_selection(path)
+
+            with self.assertRaisesRegex(
+                generate.SelectionError,
+                rf"record {record}: definition check '{audit}' verifies raw evidence; "
+                rf"name hash-pinned `{first}` or `{second}` beside the summary",
+            ):
+                load()
+            rec[second] = selected["records"]["slew-rate"]["slew_klt"]
+            self.assertEqual(load(), selected)
+            del rec[second]
+            rec["definition_checks"] = [plain]
+            load()
+            rec["definition_checks"] = ["never_registered"]
+            with self.assertRaisesRegex(generate.SelectionError, "unknown definition check 'never_registered'"):
+                load()
+
+    def test_every_committed_pin_is_required_by_its_audit(self):
+        """Both committed selections, every registered pin removed in turn
+        with its audit kept: refused through the registrations, naming the
+        audit and the field -- harness pins and batch ones alike, each swing
+        format on the selection that uses it. Together the two selections
+        exercise every registered pin."""
+        import selection
+        covered = set()
+        for label, selection_path in (("current", SELECTION), ("lumped-harness", REPO / LEGACY_SELECTION)):
+            selected = json.loads(selection_path.read_text(encoding="utf-8"))
+            cases = [
+                (key, population)
+                for key, rec in selected["records"].items()
+                for population in selection.POPULATION_PINS
+                if population in rec
+            ]
+            covered.update(population for _, population in cases)
+            with tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / "selection.json"
+                for key, population in cases:
+                    with self.subTest(selection=label, record=key, population=population):
+                        rec = selected["records"][key]
+                        audit = selection.POPULATION_PINS[population].audit
+                        pin = rec.pop(population)
+                        # `draws_csv` is the one pin hashed by a sibling key: a
+                        # path removed without its hash is refused earlier.
+                        hash_key = population + "_sha256"
+                        companion = rec.pop(hash_key, None)
+                        path.write_text(json.dumps(selected), encoding="utf-8")
+                        try:
+                            with self.assertRaisesRegex(
+                                generate.SelectionError,
+                                rf"record {key}: definition check {audit!r} verifies raw evidence.*`{population}`",
+                            ):
+                                generate.load_selection(path)
+                        finally:
+                            rec[population] = pin
+                            if companion is not None:
+                                rec[hash_key] = companion
+        self.assertEqual(covered, set(selection.POPULATION_PINS))
+
+    def test_both_swing_formats_are_refused_together(self):
+        """The two swing pins are alternatives, not a pair: each satisfies
+        `swing_raw_audit` on its own, and the shape check still refuses a
+        record naming both."""
+        selected = json.loads(SELECTION.read_text(encoding="utf-8"))
+        swing = selected["records"]["output-swing"]
+        legacy = json.loads((REPO / LEGACY_SELECTION).read_text(encoding="utf-8"))
+        swing["swing_raw"] = legacy["records"]["output-swing"]["swing_raw"]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "selection.json"
+            path.write_text(json.dumps(selected), encoding="utf-8")
+            with self.assertRaisesRegex(generate.SelectionError, "`swing_raw` and `swing_two_pass` are alternative"):
+                generate.load_selection(path)
 
     def test_population_without_its_audit_is_refused(self):
         for record, population, audit in self.CASES:

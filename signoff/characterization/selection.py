@@ -126,57 +126,12 @@ def load_selection(path: Path) -> dict:
         for name in rec.get("definition_checks", []):
             if name not in DEFINITION_CHECKS:
                 raise SelectionError(f"selection: record {key}: unknown definition check {name!r}")
-            need = DEFINITION_CHECKS[name][1]
-            if need == "slew" and rec.get("slew_raw") is None:
+            audited = _pins_audited_by(name)
+            if audited and all(rec.get(population) is None for population in audited):
+                fields = " or ".join(f"`{population}`" for population in audited)
                 raise SelectionError(
                     f"selection: record {key}: definition check {name!r} verifies raw "
-                    "transient waveforms; name hash-pinned `slew_raw` beside the summary"
-                )
-            if need == "slew_klt" and rec.get("slew_klt") is None:
-                raise SelectionError(
-                    f"selection: record {key}: definition check {name!r} verifies the batch "
-                    "`klt sim` slew envelope; name hash-pinned `slew_klt` beside the summary"
-                )
-            if need == "cmrr_psrr_klt" and rec.get("cmrr_psrr_klt") is None:
-                raise SelectionError(
-                    f"selection: record {key}: definition check {name!r} verifies the batch "
-                    "CMRR/PSRR `klt sim` envelopes; name hash-pinned `cmrr_psrr_klt` beside the summary"
-                )
-            if need == "draws" and rec.get("draws_csv") is None:
-                raise SelectionError(
-                    f"selection: record {key}: definition check {name!r} verifies a raw "
-                    "draws population; name a hash-pinned `draws_csv` beside the summary"
-                )
-            if need == "samples" and rec.get("mc_samples") is None:
-                raise SelectionError(
-                    f"selection: record {key}: definition check {name!r} verifies raw "
-                    "CMRR samples; name hash-pinned `mc_samples` beside the summary"
-                )
-            if need == "noise" and rec.get("noise_raw") is None:
-                raise SelectionError(
-                    f"selection: record {key}: definition check {name!r} verifies raw "
-                    "noise artifacts; name hash-pinned `noise_raw` beside the summary"
-                )
-            if need == "klt" and rec.get("klt_raw") is None:
-                raise SelectionError(
-                    f"selection: record {key}: definition check {name!r} verifies the raw "
-                    "`klt sim` envelopes; name hash-pinned `klt_raw` beside the summary"
-                )
-            if need == "offset_klt" and rec.get("offset_klt_raw") is None:
-                raise SelectionError(
-                    f"selection: record {key}: definition check {name!r} verifies the raw "
-                    "input-offset `klt sim` envelopes; name hash-pinned `offset_klt_raw` "
-                    "beside the summary"
-                )
-            if need == "icmr_klt" and rec.get("icmr_klt") is None:
-                raise SelectionError(
-                    f"selection: record {key}: definition check {name!r} verifies the batch "
-                    "input-cmr `klt sim` envelope; name hash-pinned `icmr_klt` beside the summary"
-                )
-            if need == "swing" and rec.get("swing_raw") is None and rec.get("swing_two_pass") is None:
-                raise SelectionError(
-                    f"selection: record {key}: definition check {name!r} verifies raw "
-                    "DC curves; name hash-pinned `swing_raw` (or batch `swing_two_pass`) beside the summary"
+                    f"evidence; name hash-pinned {fields} beside the summary"
                 )
     return selection
 
@@ -414,11 +369,15 @@ class PopulationPin(NamedTuple):
 
 
 # population key -> its pin. `load_selection` dispatches `validate` for every
-# population a record names (all shapes before any audit check) and then
-# requires `audit` in the record's definition checks, so raw evidence is never
-# pinned and then ignored; the two are registered together, and a pin cannot
-# be admitted without its audit. The reverse direction (a check that needs a
-# population) is the `need` tag in DEFINITION_CHECKS.
+# population a record names (all shapes before any audit check), then requires
+# `audit` in the record's definition checks, so raw evidence is never pinned
+# and then ignored, and finally refuses a named audit on a record carrying
+# none of the pins registered to it. Both directions are read from this one
+# registry (issue #699, #763): a pin cannot be admitted without its audit and
+# an audit cannot be named without a pin. Two keys may share one audit (the
+# two swing formats); either satisfies it. The `need` tag in
+# DEFINITION_CHECKS, which `load_record` dispatches on, names these same
+# relationships.
 POPULATION_PINS = {
     "draws_csv": PopulationPin(_validate_draws_csv_selection, "offset_mc_statistics"),
     "mc_samples": PopulationPin(_validate_mc_samples_selection, "cmrr_mc_statistics"),
@@ -432,3 +391,10 @@ POPULATION_PINS = {
     "cmrr_psrr_klt": PopulationPin(_validate_cmrr_psrr_klt_selection, "cmrr_psrr_klt_audit"),
     "icmr_klt": PopulationPin(_validate_icmr_klt_selection, "icmr_klt_audit"),
 }
+
+
+def _pins_audited_by(audit: str) -> list[str]:
+    """The population keys whose registered pin `audit` verifies, in
+    registration order: the raw evidence a record naming `audit` must carry
+    at least one of. Empty for a check that needs no population."""
+    return [population for population, pin in POPULATION_PINS.items() if pin.audit == audit]
