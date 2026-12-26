@@ -122,6 +122,14 @@ def pinned_envs(dut_sha256=PINNED_DUT_SHA256):
     return _identified("ac", rows, none, dut_sha256), _identified("op", rows, none, dut_sha256)
 
 
+class TestRowLimits(unittest.TestCase):
+    def test_row_limits_are_the_requests_limits(self):
+        requested = {kind: F.request_limits(path) for kind, path in (("ac", REQUEST_AC), ("op", REQUEST_OP))}
+        for row, (kind, name) in C.ROW_TOOL_MEASUREMENT.items():
+            with self.subTest(row):
+                self.assertEqual(requested[kind][name], C.ROW_LIMITS[row])
+
+
 def _body(rep):
     """A compare report without the paths and provenance of one invocation."""
     return {k: v for k, v in rep.items() if k not in ("inputs", "provenance")}

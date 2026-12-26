@@ -441,7 +441,7 @@ read is never taken for another circuit.
 |---|---|---|---|
 | The same | The join, as before: `agree` or `disagree` | 0, or 5 | "all points within tolerance" on 0 |
 | Another | `not_compared`: no point joined and no tolerance applied. It names both netlists (path and SHA-256), gives the reason, and carries the four rows as `klt sim` graded them in the envelopes. | 0 | "NOT compared with baseline `<id>`, a record of another design netlist" |
-| Either side unreadable: the baseline snapshot is missing, an envelope's closure does not hash the DUT, a batch worker's netlist digests differ from it, the AC and OP envelopes are of two DUTs, the baseline CSV cannot be read, or (another netlist) an envelope lacks a row's pass/fail grade | None; the envelopes are written | 5 | "compare.py could not join the records (exit 2)" |
+| Either side unreadable: the baseline snapshot is missing, an envelope's closure does not hash the DUT, a batch worker's include digest differs from the DUT hash the closure records by name, the AC and OP envelopes are of two DUTs, the baseline CSV cannot be read, or (another netlist) a row lacks a pass/fail grade against this bench's own limits or a readable worst case | None; the envelopes are written | 5 | "compare.py could not join the records (exit 2)" |
 
 This is the operator's chosen scope on #752 (`report-not-compared`), and it is
 the case today: the pinned baseline `records/20261015-103057-895d555.csv` is the

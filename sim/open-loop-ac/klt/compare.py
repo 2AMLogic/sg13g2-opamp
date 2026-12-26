@@ -38,7 +38,12 @@ hash the DUT, or a worker that disagrees with it -- is never reported as
 another circuit: it is an input error.
 
 Where an envelope carries batch workers' own netlist digests
-(`runner_netlist_closure`), every executing worker's must match the client's.
+(`runner_netlist_closure`), every executing worker's one include must be the
+hash the client closure records for the DUT by name.
+
+A `not_compared` report rests on klt sim's grading alone, so each of the four
+rows must carry a pass/fail grade against this bench's own limits
+(ROW_LIMITS) and a readable worst case.
 
 `note` prints the runner's exit-0 message from a completed report's status.
 
@@ -50,8 +55,9 @@ Exit status:
        disagrees without being explained by the tolerance (report still
        written -- an out-of-tolerance point is reported, never hidden)
     2  inputs unusable: missing/duplicate/extra points, missing or
-       non-finite measurements, malformed envelope, or a netlist identity
-       that cannot be established
+       non-finite measurements, malformed envelope, a netlist identity
+       that cannot be established, or (not compared) a row without a usable
+       grade
 
 Comparison tolerances never touch a pass/fail limit. The ratified bounds
 (BOUNDS) are graded by `klt sim` itself; this script only reports whether
@@ -117,6 +123,17 @@ ROW_TOOL_MEASUREMENT = {
     "gbw": ("ac", "gbw_hz"),
     "phase_margin": ("ac", "phase_at_ugf_rad"),
     "quiescent_current": ("op", "ivdd_total_a"),
+}
+
+# The `limits` klt sim must have graded each row's measurement against for that
+# grade to speak for the row's bound: the BOUNDS values, with phase margin in
+# the envelope's terms (radians of phase = PM - 180 deg; max 0 fails a wrapped
+# reading safe, see openloop_ac.request.json).
+ROW_LIMITS = {
+    "open_loop_dc_gain": {"min": BOUNDS["open_loop_dc_gain"][3]},
+    "gbw": {"min": BOUNDS["gbw"][3]},
+    "phase_margin": {"min": math.radians(BOUNDS["phase_margin"][3] - 180.0), "max": 0.0},
+    "quiescent_current": {"max": BOUNDS["quiescent_current"][3]},
 }
 
 # ------------------------------------------------------------- tolerances
@@ -255,7 +272,9 @@ def dut_sha256(env: dict, label: str) -> str:
     closure = E.netlist_closure(env, label)
     if DUT not in closure:
         raise InputError(f"{label}: simulated DUT {DUT} is not in the netlist closure")
-    check_worker_netlists(env, label, list(closure.values())[1:])
+    # The bench includes one netlist, the DUT: bind the workers' include digest
+    # to the hash recorded under that name, not to a position in the closure.
+    check_worker_netlists(env, label, [closure[DUT]])
     return closure[DUT]
 
 
@@ -317,10 +336,12 @@ def not_compared(control: dict, ac_env: dict, op_env: dict) -> dict:
     for row, (_hcol, _metric, kind, bound) in BOUNDS.items():
         env_kind, env_name = ROW_TOOL_MEASUREMENT[row]
         entry = {"bound": {kind: bound}}
+        label = f"{env_kind.upper()} envelope"
         tool = _tool_stanza(ac_env if env_kind == "ac" else op_env, env_name)
         if tool is None or tool["status"] not in ("pass", "fail"):
-            raise InputError(f"{env_kind.upper()} envelope: no pass/fail grade for {env_name}, "
+            raise InputError(f"{label}: no pass/fail grade for {env_name}, "
                              f"so row {row} has no verdict to report")
+        _check_row_grade(tool, row, label)
         entry["tool"] = tool
         rows[row] = entry
     return {
@@ -340,6 +361,24 @@ def not_compared(control: dict, ac_env: dict, op_env: dict) -> dict:
         "points": [],
         "status": "not_compared",
     }
+
+
+def _finite(value: object) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def _check_row_grade(tool: dict, row: str, label: str) -> None:
+    """Refuse a grade that does not stand for the bound reported beside it."""
+    limits, expected = tool["limits"], ROW_LIMITS[row]
+    if not (isinstance(limits, dict) and limits.keys() == expected.keys()
+            and all(_finite(limits[k]) and math.isclose(limits[k], v, rel_tol=1e-12)
+                    for k, v in expected.items())):
+        raise InputError(f"{label}: {tool['measurement']} was graded against limits {limits!r}, "
+                         f"not row {row}'s {expected}")
+    worst = tool["worst_case"]
+    if not (isinstance(worst, dict) and isinstance(worst.get("corner_id"), str)
+            and _finite(worst.get("value")) and _finite(worst.get("margin"))):
+        raise InputError(f"{label}: unusable worst_case for row {row} ({tool['measurement']}): {worst!r}")
 
 
 # ----------------------------------------------------------------- compare
@@ -456,6 +495,10 @@ def compare(ac: Dict[Key, Dict[str, float]], op: Dict[Key, Dict[str, float]],
         env = ac_env if env_kind == "ac" else op_env
         tool = _tool_stanza(env, env_name)
         if tool is not None:
+            # The text summary reads into worst_case after the report is written.
+            if not isinstance(tool["worst_case"], (dict, type(None))):
+                raise InputError(f"{env_kind.upper()} envelope: unusable worst_case for row {row} "
+                                 f"({env_name}): {tool['worst_case']!r}")
             entry["tool"] = tool
         summary_rows[row] = entry
 

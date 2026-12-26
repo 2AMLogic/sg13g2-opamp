@@ -299,8 +299,28 @@ class Pipeline(unittest.TestCase):
             fx.park(*T.floating_inn_envs(T.OTHER_DUT_SHA256))
             (fx.root / BENCH / "records" / f"{PINNED_ID}.csv").unlink()
 
+        def swapped_closure_paths(fx):
+            # The worker still names the pinned DUT; only the client's labels move.
+            envs = T.floating_inn_envs(T.PINNED_DUT_SHA256)
+            for env in envs:
+                bench, dut = env["environment"]["netlist_closure"]
+                bench["path"], dut["path"] = dut["path"], bench["path"]
+                env["environment"]["remote"] = _remote(T.PINNED_DUT_SHA256)
+            fx.park(*envs)
+
+        def edit_gain_rollup(**fields):
+            def arrange(fx):
+                ac, op = T.floating_inn_envs(T.OTHER_DUT_SHA256)
+                next(m for m in ac["measurements"] if m["name"] == "av0_db").update(fields)
+                fx.park(ac, op)
+            return arrange
+
         cases = {
             "worker simulated another DUT": (worker_disagrees, "runner_netlist_closure"),
+            "client closure labels swapped": (swapped_closure_paths, "runner_netlist_closure"),
+            "row graded without a limit": (edit_gain_rollup(limits=None, status="pass"), "graded against limits"),
+            "row graded against a looser limit": (edit_gain_rollup(limits={"min": 30.0}), "graded against limits"),
+            "worst case is a string": (edit_gain_rollup(worst_case="unknown"), "unusable worst_case"),
             "no measurement rollup": (no_rollup, "no pass/fail grade"),
             "environment is a string": (string_environment, "no environment block"),
             "baseline CSV is missing": (missing_csv, "unreadable harness CSV"),
