@@ -441,7 +441,7 @@ read is never taken for another circuit.
 |---|---|---|---|
 | The same | The join, as before: `agree` or `disagree` | 0, or 5 | "all points within tolerance" on 0 |
 | Another | `not_compared`: no point joined and no tolerance applied. It names both netlists (path and SHA-256), gives the reason, and carries the four rows as `klt sim` graded them in the envelopes. | 0 | "NOT compared with baseline `<id>`, a record of another design netlist" |
-| Either side unreadable: the baseline snapshot is missing, an envelope's closure does not hash the DUT, or the AC and OP envelopes are of two DUTs | None; the envelopes are written | 5 | "compare.py could not join the records (exit 2)" |
+| Either side unreadable: the baseline snapshot is missing, an envelope's closure does not hash the DUT, a batch worker's netlist digests differ from it, the AC and OP envelopes are of two DUTs, the baseline CSV cannot be read, or (another netlist) an envelope lacks a row's pass/fail grade | None; the envelopes are written | 5 | "compare.py could not join the records (exit 2)" |
 
 This is the operator's chosen scope on #752 (`report-not-compared`), and it is
 the case today: the pinned baseline `records/20261015-103057-895d555.csv` is the
@@ -466,7 +466,7 @@ Re-pinning the baseline is not part of this change: `BASELINE_ID` in
 exists, `records/20261224-224038-47ee3d29.csv` with its snapshot; pointing the
 join at it is a deliberate edit of `BASELINE_ID`, never automatic.
 
-Offline tests, 52 in `klt/` (`python3 -m unittest discover -s
-sim/open-loop-ac/klt -p 'test_*.py'`): 47 in `test_compare.py`, nine of them
-the identity controls; and five in `test_run.py`, which drives the real
-`run.sh` with a stub `klt` through each row of the table above.
+Offline tests in `klt/` (`python3 -m unittest discover -s
+sim/open-loop-ac/klt -p 'test_*.py'`): `test_compare.py` holds the identity
+controls, and `test_run.py` drives the real `run.sh` with a stub `klt`
+through each row of the table above.

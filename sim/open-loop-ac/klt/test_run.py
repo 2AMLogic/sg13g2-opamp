@@ -166,6 +166,12 @@ def _without_closure(env):
     return env
 
 
+def _remote(worker_dut_sha256):
+    """Batch job metadata as a runner that attests its netlists records it."""
+    return {"job_id": "klt-sim-test", "netlist_closure_verified_by": "worker",
+            "runner_netlist_closure": [{"sha256": "b" * 64}, {"sha256": worker_dut_sha256}]}
+
+
 class Pipeline(unittest.TestCase):
     """run.sh over the real shared helpers: one record pipeline per netlist identity."""
 
@@ -193,8 +199,8 @@ class Pipeline(unittest.TestCase):
         self.assertIn(f"run.sh: wrote records/{RECORD}.compare.json (NOT compared with baseline {PINNED_ID}, "
                       "a record of another design netlist", r.stdout)
         self.assertNotIn("within tolerance", r.stdout)
-        self.assertIn(f"not compared: the baseline {BENCH}/records/{PINNED_ID}.csv was measured on "
-                      f"{PINNED_SNAPSHOT}", r.stdout)
+        self.assertIn(f"NOT COMPARED: ", r.stdout)
+        self.assertIn(f"(baseline {PINNED_SNAPSHOT} sha256 {T.PINNED_DUT_SHA256}", r.stdout)
         rep = fx.report()
         self.assertEqual((rep["status"], rep["points_compared"]), ("not_compared", 0))
         self.assertEqual((rep["points"], rep["out_of_tolerance"], rep["bound_verdict_disagreements"]), ([], [], []))
@@ -219,7 +225,7 @@ class Pipeline(unittest.TestCase):
         self.assertEqual(fx.published(), list(ENVELOPES))
         self.assertIn("OUT OF TOLERANCE points listed above", r.stderr)
         self.assertNotIn("NOT compared", r.stdout)
-        self.assertNotIn("not compared:", r.stdout)
+        self.assertNotIn("NOT COMPARED:", r.stdout)
         rep = fx.report()
         self.assertEqual((rep["status"], rep["points_compared"]), ("disagree", 45))
         self.assertTrue(any(" av0_db:" in s for s in rep["out_of_tolerance"]))
@@ -232,7 +238,7 @@ class Pipeline(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(fx.published(), list(ENVELOPES))
         self.assertIn(f"run.sh: wrote records/{RECORD}.compare.json (all points within tolerance)", r.stdout)
-        self.assertNotIn("not compared:", r.stdout)
+        self.assertNotIn("NOT COMPARED:", r.stdout)
         rep = fx.report()
         self.assertEqual((rep["status"], rep["points_compared"], rep["out_of_tolerance"]), ("agree", 45, []))
 
@@ -264,9 +270,61 @@ class Pipeline(unittest.TestCase):
                 self.assertIn("run.sh: compare.py could not join the records (exit 2); the envelope is written, "
                               "the comparison is not.", r.stderr)
                 self.assertNotIn("NOT compared", r.stdout)
-                self.assertNotIn("not compared:", r.stdout)
+                self.assertNotIn("NOT COMPARED:", r.stdout)
                 self.assertNotIn("within tolerance", r.stdout)
                 self.assertEqual(fx.published(), [ENVELOPES[0], ENVELOPES[2]])
+
+    def test_unusable_inputs_exit_2_and_never_claim_a_comparison(self):
+        # Judge findings on #762: each is an input error of the comparison, on
+        # the different-netlist path as much as on the join.
+        def worker_disagrees(fx):
+            envs = T.floating_inn_envs(T.OTHER_DUT_SHA256)
+            for env in envs:
+                env["environment"]["remote"] = _remote(T.PINNED_DUT_SHA256)
+            fx.park(*envs)
+
+        def no_rollup(fx):
+            envs = T.floating_inn_envs(T.OTHER_DUT_SHA256)
+            for env in envs:
+                del env["measurements"]
+            fx.park(*envs)
+
+        def string_environment(fx):
+            envs = T.floating_inn_envs(T.OTHER_DUT_SHA256)
+            for env in envs:
+                env["environment"] = "batch"
+            fx.park(*envs)
+
+        def missing_csv(fx):
+            fx.park(*T.floating_inn_envs(T.OTHER_DUT_SHA256))
+            (fx.root / BENCH / "records" / f"{PINNED_ID}.csv").unlink()
+
+        cases = {
+            "worker simulated another DUT": (worker_disagrees, "runner_netlist_closure"),
+            "no measurement rollup": (no_rollup, "no pass/fail grade"),
+            "environment is a string": (string_environment, "no environment block"),
+            "baseline CSV is missing": (missing_csv, "unreadable harness CSV"),
+        }
+        for name, (arrange, message) in cases.items():
+            with self.subTest(name):
+                fx = self.fixture()
+                arrange(fx)
+                r = fx.invoke()
+                self.assertEqual(r.returncode, 5, r.stderr)
+                self.assertIn(message, r.stderr)
+                self.assertIn("could not join the records (exit 2)", r.stderr)
+                self.assertNotIn("Traceback", r.stderr)
+                self.assertEqual(fx.published(), [ENVELOPES[0], ENVELOPES[2]])
+
+    def test_agreeing_worker_digests_are_accepted(self):
+        fx = self.fixture()
+        envs = T.floating_inn_envs(T.OTHER_DUT_SHA256)
+        for env in envs:
+            env["environment"]["remote"] = _remote(T.OTHER_DUT_SHA256)
+        fx.park(*envs)
+        r = fx.invoke()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(fx.report()["status"], "not_compared")
 
     def test_local_backend_selects_the_same_behaviour(self):
         # OPENLOOP_KLT_BACKEND=local takes the preflight branch; the identity

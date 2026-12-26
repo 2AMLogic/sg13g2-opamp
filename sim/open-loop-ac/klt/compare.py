@@ -7,7 +7,7 @@ Usage:
     compare.py compare --ac <ac.sim.json> --op <op.sim.json> \
         --harness-csv <records/<id>.csv> --harness-ac-dir <corners/<id>/> \
         [--json-out <report.json>] [--provenance key=value ...]
-    compare.py applies --ac <ac.sim.json> --op <op.sim.json> --harness-csv <records/<id>.csv>
+    compare.py note <report.json>
 
 Offline and stdlib-only: it reads committed files and runs no simulator.
 
@@ -34,11 +34,13 @@ another netlist no point is joined: the report says so under `not_compared`
 with status `not_compared`, naming both netlist identities, and carries the
 four rows as klt sim graded them in the envelopes. A side whose identity
 cannot be read -- a missing snapshot, an envelope whose closure does not
-hash the DUT -- is never reported as another circuit: it is an input error.
+hash the DUT, or a worker that disagrees with it -- is never reported as
+another circuit: it is an input error.
 
-`applies` answers the same question for the runner's exit-0 note: 0 the
-baseline is a control for the envelopes' netlist, 1 it is not, 2 the inputs
-cannot tell.
+Where an envelope carries batch workers' own netlist digests
+(`runner_netlist_closure`), every executing worker's must match the client's.
+
+`note` prints the runner's exit-0 message from a completed report's status.
 
 Exit status:
 
@@ -61,6 +63,7 @@ from __future__ import annotations
 import argparse
 import csv
 import functools
+import json
 import math
 import os
 import sys
@@ -245,11 +248,34 @@ SNAPSHOT_NAME = "opamp_core.spice"
 
 
 def dut_sha256(env: dict, label: str) -> str:
-    """The raw DUT netlist hash an envelope's closure records."""
+    """The raw DUT netlist hash an envelope's closure records, held against
+    what each executing batch worker reports it simulated."""
+    if not isinstance(env, dict) or not isinstance(env.get("environment"), dict):
+        raise InputError(f"{label}: no environment block, so no netlist closure")
     closure = E.netlist_closure(env, label)
     if DUT not in closure:
         raise InputError(f"{label}: simulated DUT {DUT} is not in the netlist closure")
+    check_worker_netlists(env, label, list(closure.values())[1:])
     return closure[DUT]
+
+
+def check_worker_netlists(env: dict, label: str, includes: List[str]) -> None:
+    """Refuse a batch worker whose include digests are not the client's.
+
+    Envelopes from a local run, or from a runner that predates
+    `runner_netlist_closure`, carry no worker evidence and replay on the
+    client closure alone. Once any job supplies it, every executing job must.
+    """
+    remote = env["environment"].get("remote")
+    if remote is None:
+        return
+    if not isinstance(remote, dict):
+        raise InputError(f"{label}: malformed batch job metadata")
+    fleet = remote.get("fleet")
+    jobs = [remote, *fleet] if isinstance(fleet, list) else [remote]
+    if any(isinstance(j, dict) and ("runner_netlist_closure" in j
+                                    or j.get("netlist_closure_verified_by") == "worker") for j in jobs):
+        E.check_runner_netlist_includes(env, label, includes)
 
 
 def baseline_snapshot(harness_csv: str) -> Path:
@@ -292,8 +318,10 @@ def not_compared(control: dict, ac_env: dict, op_env: dict) -> dict:
         env_kind, env_name = ROW_TOOL_MEASUREMENT[row]
         entry = {"bound": {kind: bound}}
         tool = _tool_stanza(ac_env if env_kind == "ac" else op_env, env_name)
-        if tool is not None:
-            entry["tool"] = tool
+        if tool is None or tool["status"] not in ("pass", "fail"):
+            raise InputError(f"{env_kind.upper()} envelope: no pass/fail grade for {env_name}, "
+                             f"so row {row} has no verdict to report")
+        entry["tool"] = tool
         rows[row] = entry
     return {
         "schema": "sg13g2-opamp/open-loop-ac/klt-compare/1",
@@ -324,8 +352,9 @@ def _tool_stanza(env: Optional[dict], env_name: str) -> Optional[dict]:
     an envelope or without that measurement."""
     if env is None:
         return None
-    for m in env.get("measurements") or []:
-        if m.get("name") == env_name:
+    measurements = env.get("measurements")
+    for m in measurements if isinstance(measurements, list) else []:
+        if isinstance(m, dict) and m.get("name") == env_name:
             return {"measurement": env_name, "status": m.get("status"),
                     "limits": m.get("limits"), "worst_case": m.get("worst_case")}
     return None
@@ -467,44 +496,45 @@ def _text_summary(rep: dict) -> str:
 
 def _run(a, ac: Dict[Key, Dict[str, float]], ac_env: dict) -> dict:
     """compare's body: the AC envelope is already gated; the baseline must be
-    a control for the envelopes' netlist before anything is joined."""
+    a control for the envelopes' netlist before anything is joined. The record
+    itself must be usable either way: the report names and hashes it."""
     op_env, op = E.load_envelope(a.op, index_envelope, kind="op")
     control = baseline_control(ac_env, op_env, a.harness_csv)
+    harness = load_harness_csv(a.harness_csv)
     if not control["same_dut"]:
         return not_compared(control, ac_env, op_env)
-    harness = load_harness_csv(a.harness_csv)
     bias = None if not a.harness_ac_dir else {
         k: gbw_method_bias(os.path.join(a.harness_ac_dir, f"{key_str(k)}_ac.csv"))
         for k in expected_keys()}
     return compare(ac, op, harness, bias, ac_env, op_env)
 
 
-def applies(argv: List[str]) -> int:
-    """Tell a runner whether the baseline record is a control for the circuit
-    its envelopes simulated: 0 it is, 1 it is not, 2 the inputs cannot tell."""
-    ap = argparse.ArgumentParser(
-        description="say whether the baseline record is a control for the envelopes' netlist: "
-                    "0 it is, 1 it is not, 2 the inputs cannot tell")
-    ap.add_argument("--ac", required=True)
-    ap.add_argument("--op", required=True)
-    ap.add_argument("--harness-csv", required=True)
+def note(argv: List[str]) -> int:
+    """Print the runner's exit-0 note for a completed comparison, read off the
+    report's own status: 0 printed, 2 the report gives no exit-0 note."""
+    ap = argparse.ArgumentParser(description="print the runner's closing note for a compare report")
+    ap.add_argument("report")
     a = ap.parse_args(argv)
     try:
-        control = baseline_control(E.read_envelope(a.ac), E.read_envelope(a.op), a.harness_csv)
-    except InputError as exc:
-        print(f"compare.py: {exc}", file=sys.stderr)
+        with open(a.report) as f:
+            rep = json.load(f)
+        if rep["status"] == "agree":
+            print("all points within tolerance")
+        elif rep["status"] == "not_compared":
+            print(f"NOT compared with baseline {rep['provenance']['baseline_record']}, a record of another "
+                  "design netlist; the bounds stand on klt sim's grading of the envelopes")
+        else:
+            raise ValueError(f"status {rep['status']!r}")
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        print(f"compare.py: {a.report}: no closing note ({exc})", file=sys.stderr)
         return 2
-    b, s = control["baseline"], control["simulated"]
-    print(f"{'compared' if control['same_dut'] else 'not compared'}: the baseline {b['record']} was measured on "
-          f"{b['netlist']} (sha256 {b['sha256']}); the envelopes simulated {s['netlist']} "
-          f"(sha256 {s['sha256']})")
-    return 0 if control["same_dut"] else 1
+    return 0
 
 
 def main(argv: Optional[List[str]] = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
-    if argv and argv[0] == "applies":
-        return applies(argv[1:])
+    if argv and argv[0] == "note":
+        return note(argv[1:])
     return E.run_cli(
         argv, description=__doc__.split("\n\n")[0],
         compare_help="join both envelopes with the harness record",

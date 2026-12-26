@@ -661,22 +661,20 @@ class TestBaselineIdentity(Base):
                 self.assertIsNone(rep)
                 self.assertNotIn("NOT COMPARED", out)
 
-    def test_applies_answers_the_runner(self):
-        # 0 the baseline is a control, 1 it is not, 2 the inputs cannot tell:
-        # the runner picks its exit-0 note on this, from the same files.
-        pa, po, _ = self.stage(*floating_inn_envs(PINNED_DUT_SHA256))
-        base = ["applies", "--ac", pa, "--op", po, "--harness-csv", PINNED_CSV]
-        rc, out = self.cli(base)
-        self.assertEqual((rc, "not compared" in out), (0, False))
-        pa, po, _ = self.stage(*floating_inn_envs(OTHER_DUT_SHA256))
-        rc, out = self.cli(["applies", "--ac", pa, "--op", po, "--harness-csv", PINNED_CSV])
-        self.assertEqual(rc, 1)
-        self.assertIn("not compared", out)
-        self.assertIn(OTHER_DUT_SHA256, out)
-        csv_path = self.staged_baseline(snapshot=False)
-        rc, out = self.cli(["applies", "--ac", pa, "--op", po, "--harness-csv", csv_path])
-        self.assertEqual(rc, 2)
-        self.assertNotIn("not compared", out)
+    def test_note_follows_the_report_status(self):
+        # The runner's exit-0 note is read off the completed comparison; a
+        # report that is not an exit-0 one, or cannot be read, gives none.
+        path = os.path.join(tempfile.mkdtemp(), "compare.json")
+        self.addCleanup(shutil.rmtree, os.path.dirname(path))
+        for status, rc_want, text in (("agree", 0, "within tolerance"), ("not_compared", 0, "NOT compared"),
+                                      ("disagree", 2, "no closing note")):
+            with self.subTest(status):
+                _write(path, json.dumps({"status": status, "provenance": {"baseline_record": PINNED_ID}}))
+                rc, out = self.cli(["note", path])
+                self.assertEqual(rc, rc_want, out)
+                self.assertIn(text, out)
+        os.unlink(path)
+        self.assertEqual(self.cli(["note", path])[0], 2)
 
     def replay(self, record_id):
         klt = os.path.join(HERE, "records")

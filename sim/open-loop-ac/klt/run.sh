@@ -122,14 +122,6 @@ KLT_PROVENANCE_EXTRA=(
   "baseline_record=${BASELINE_ID}"
   "backend_override=${OPENLOOP_KLT_BACKEND:-none (request field: batch)}"
 )
-# The exit-0 note follows the comparison (issue #761): the baseline is a
-# control for its own netlist only. `applies` asks compare.py which case
-# this is, from the inputs the comparison reads; when it cannot tell (2)
-# the comparison refuses as well (exit 5) and no note is printed.
-if python3 "${SCRIPT_DIR}/compare.py" applies --ac "${SCRATCH}/ac.sim.json" \
-    --op "${SCRATCH}/op.sim.json" --harness-csv "${BASELINE_CSV}"; then
-  KLT_OK_NOTE="all points within tolerance"
-else
-  KLT_OK_NOTE="NOT compared with baseline ${BASELINE_ID}, a record of another design netlist; the bounds stand on klt sim's grading of the envelopes"
-fi
+# The exit-0 note follows the published comparison's own status (issue #761).
+klt_ok_note() { python3 "${SCRIPT_DIR}/compare.py" note "$1"; }
 klt_compare_and_finish --harness-csv "${BASELINE_CSV}"
