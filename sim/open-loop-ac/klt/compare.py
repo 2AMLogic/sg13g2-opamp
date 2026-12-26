@@ -7,6 +7,7 @@ Usage:
     compare.py compare --ac <ac.sim.json> --op <op.sim.json> \
         --harness-csv <records/<id>.csv> --harness-ac-dir <corners/<id>/> \
         [--json-out <report.json>] [--provenance key=value ...]
+    compare.py applies --ac <ac.sim.json> --op <op.sim.json> --harness-csv <records/<id>.csv>
 
 Offline and stdlib-only: it reads committed files and runs no simulator.
 
@@ -22,14 +23,33 @@ evidence.
 (sim/open-loop-ac/records/20260910-221601-22feaba.csv) on the full
 (process, temperature, VDD) key, refuses anything but the same 45 unique
 points on all three sides, and reports per corner and per metric the
-difference against a stated tolerance (TOLERANCES below). Exit status:
+difference against a stated tolerance (TOLERANCES below).
 
-    0  every comparison within tolerance and every bound verdict agrees
+The baseline record is a control for its own design netlist only (issue
+#761). The netlist each side simulated is identified by the SHA-256 of
+design/netlist/opamp_core.spice: as the envelopes' `netlist_closure` record
+it, and as the baseline's snapshot holds it
+(sim/open-loop-ac/netlist-snapshots/<record id>/opamp_core.spice). For
+another netlist no point is joined: the report says so under `not_compared`
+with status `not_compared`, naming both netlist identities, and carries the
+four rows as klt sim graded them in the envelopes. A side whose identity
+cannot be read -- a missing snapshot, an envelope whose closure does not
+hash the DUT -- is never reported as another circuit: it is an input error.
+
+`applies` answers the same question for the runner's exit-0 note: 0 the
+baseline is a control for the envelopes' netlist, 1 it is not, 2 the inputs
+cannot tell.
+
+Exit status:
+
+    0  every comparison within tolerance and every bound verdict agrees,
+       or the baseline is a record of another netlist (not compared)
     1  at least one comparison outside tolerance, or a bound verdict that
        disagrees without being explained by the tolerance (report still
        written -- an out-of-tolerance point is reported, never hidden)
     2  inputs unusable: missing/duplicate/extra points, missing or
-       non-finite measurements, malformed envelope
+       non-finite measurements, malformed envelope, or a netlist identity
+       that cannot be established
 
 Comparison tolerances never touch a pass/fail limit. The ratified bounds
 (BOUNDS) are graded by `klt sim` itself; this script only reports whether
@@ -38,11 +58,13 @@ the two measurement paths agree, and whether they agree about each bound.
 
 from __future__ import annotations
 
+import argparse
 import csv
 import functools
 import math
 import os
 import sys
+from pathlib import Path
 from typing import Dict, List, Optional
 
 # The grid, the key helpers, InputError and the envelope gate are shared by
@@ -214,9 +236,99 @@ def gbw_method_bias(ac_csv: str) -> float:
     raise InputError(f"{ac_csv}: no 0 dB crossing in the raw sweep")
 
 
+# ------------------------------------------------------- netlist identity
+# The design netlist as klt names it in an envelope's netlist closure, and
+# the flat snapshot a record under sim/open-loop-ac/records/ was measured
+# from (sim/record-paths.sh: <experiment>/netlist-snapshots/<record id>/).
+DUT = "design/netlist/opamp_core.spice"
+SNAPSHOT_NAME = "opamp_core.spice"
+
+
+def dut_sha256(env: dict, label: str) -> str:
+    """The raw DUT netlist hash an envelope's closure records."""
+    closure = E.netlist_closure(env, label)
+    if DUT not in closure:
+        raise InputError(f"{label}: simulated DUT {DUT} is not in the netlist closure")
+    return closure[DUT]
+
+
+def baseline_snapshot(harness_csv: str) -> Path:
+    """The DUT snapshot the baseline record was measured from."""
+    record = Path(harness_csv)
+    return record.parent.parent / "netlist-snapshots" / record.stem / SNAPSHOT_NAME
+
+
+def baseline_control(ac_env: dict, op_env: dict, harness_csv: str) -> dict:
+    """Whether the baseline record is a control for the circuit the two
+    envelopes simulated (issue #761): the DUT hash each side records.
+
+    One record, one DUT: the AC and OP envelopes must hash it alike. A side
+    whose identity cannot be read is refused, never taken for another circuit.
+    """
+    ac_hash = dut_sha256(ac_env, "AC envelope")
+    op_hash = dut_sha256(op_env, "OP envelope")
+    if ac_hash != op_hash:
+        raise InputError(f"AC and OP envelopes simulated different DUT netlists: "
+                         f"{DUT} hashes to {ac_hash} and {op_hash}")
+    snapshot = baseline_snapshot(harness_csv)
+    if not snapshot.is_file():
+        raise InputError(f"netlist snapshot {snapshot} is missing -- the netlist the baseline "
+                         f"{harness_csv} was measured on cannot be identified")
+    try:
+        baseline_hash = E.sha256_file(snapshot)
+    except OSError as e:
+        raise InputError(f"netlist snapshot {snapshot} is unreadable ({e})") from e
+    return {"baseline": {"record": harness_csv, "netlist": str(snapshot), "sha256": baseline_hash},
+            "simulated": {"netlist": DUT, "sha256": ac_hash},
+            "same_dut": ac_hash == baseline_hash}
+
+
+def not_compared(control: dict, ac_env: dict, op_env: dict) -> dict:
+    """The report for a run the baseline record's netlist does not cover: no
+    point is joined, and the four rows stand on klt sim's grading of the
+    envelopes."""
+    rows = {}
+    for row, (_hcol, _metric, kind, bound) in BOUNDS.items():
+        env_kind, env_name = ROW_TOOL_MEASUREMENT[row]
+        entry = {"bound": {kind: bound}}
+        tool = _tool_stanza(ac_env if env_kind == "ac" else op_env, env_name)
+        if tool is not None:
+            entry["tool"] = tool
+        rows[row] = entry
+    return {
+        "schema": "sg13g2-opamp/open-loop-ac/klt-compare/1",
+        "points_compared": 0,
+        "not_compared": [{
+            "check": "av0_db, gbw_hz, pm_deg, ivdd_total_a and the DC node voltages, point by point, against the baseline record",
+            "baseline": control["baseline"],
+            "simulated": control["simulated"],
+            "reason": "the baseline record was measured on another design netlist, so its numbers are not this DUT's",
+            "stands_on": "klt sim limits on the envelope measurements, graded in the envelopes",
+        }],
+        "out_of_tolerance": [],
+        "bound_verdict_disagreements": [],
+        "unexplained_bound_verdict_disagreements": 0,
+        "rows": rows,
+        "points": [],
+        "status": "not_compared",
+    }
+
+
 # ----------------------------------------------------------------- compare
 def _passes(value: float, kind: str, bound: float) -> bool:
     return value >= bound if kind == "min" else value <= bound
+
+
+def _tool_stanza(env: Optional[dict], env_name: str) -> Optional[dict]:
+    """The row.tool stanza an envelope's measurement carries; None without
+    an envelope or without that measurement."""
+    if env is None:
+        return None
+    for m in env.get("measurements") or []:
+        if m.get("name") == env_name:
+            return {"measurement": env_name, "status": m.get("status"),
+                    "limits": m.get("limits"), "worst_case": m.get("worst_case")}
+    return None
 
 
 def compare(ac: Dict[Key, Dict[str, float]], op: Dict[Key, Dict[str, float]],
@@ -313,11 +425,9 @@ def compare(ac: Dict[Key, Dict[str, float]], op: Dict[Key, Dict[str, float]],
         entry = {"bound": {kind: bound}, "harness_worst": {"point": key_str(hw[1]), "value": hw[0],
                                                            "verdict": "pass" if _passes(hw[0], kind, bound) else "fail"}}
         env = ac_env if env_kind == "ac" else op_env
-        if env is not None:
-            for m in env.get("measurements") or []:
-                if m.get("name") == env_name:
-                    entry["tool"] = {"measurement": env_name, "status": m.get("status"),
-                                     "limits": m.get("limits"), "worst_case": m.get("worst_case")}
+        tool = _tool_stanza(env, env_name)
+        if tool is not None:
+            entry["tool"] = tool
         summary_rows[row] = entry
 
     return {
@@ -335,20 +445,33 @@ def compare(ac: Dict[Key, Dict[str, float]], op: Dict[Key, Dict[str, float]],
 
 
 def _text_summary(rep: dict) -> str:
-    lines = [f"compare: {rep['points_compared']} points, status {rep['status']}"]
+    compared = rep["points_compared"] > 0
+    lines = [f"compare: {rep['points_compared']} points, status {rep['status']}" if compared
+             else f"compare: no point compared, status {rep['status']}"]
     for row, e in rep["rows"].items():
-        hw = e["harness_worst"]
         t = e.get("tool", {})
         wc = t.get("worst_case") or {}
-        lines.append(f"  {row:18s} bound {e['bound']}: tool {t.get('status')} "
-                     f"(worst {wc.get('corner_id')} = {wc.get('value')}, margin {wc.get('margin')}); "
-                     f"harness worst {hw['point']} = {hw['value']:.6g} ({hw['verdict']})")
+        line = (f"  {row:18s} bound {e['bound']}: tool {t.get('status')} "
+                f"(worst {wc.get('corner_id')} = {wc.get('value')}, margin {wc.get('margin')})")
+        if compared:
+            hw = e["harness_worst"]
+            line += f"; harness worst {hw['point']} = {hw['value']:.6g} ({hw['verdict']})"
+        lines.append(line)
+    for n in rep.get("not_compared", ()):
+        lines.append(f"  NOT COMPARED: {n['check']}: {n['reason']} (baseline {n['baseline']['netlist']} "
+                     f"sha256 {n['baseline']['sha256']}; simulated {n['simulated']['netlist']} "
+                     f"sha256 {n['simulated']['sha256']}; no tolerance applied -- the bounds stand on "
+                     f"klt sim's grading of the envelopes)")
     return "\n".join(E.summary_tail(lines, rep))
 
 
 def _run(a, ac: Dict[Key, Dict[str, float]], ac_env: dict) -> dict:
-    """compare's body: the AC envelope is already gated, load the rest and join."""
+    """compare's body: the AC envelope is already gated; the baseline must be
+    a control for the envelopes' netlist before anything is joined."""
     op_env, op = E.load_envelope(a.op, index_envelope, kind="op")
+    control = baseline_control(ac_env, op_env, a.harness_csv)
+    if not control["same_dut"]:
+        return not_compared(control, ac_env, op_env)
     harness = load_harness_csv(a.harness_csv)
     bias = None if not a.harness_ac_dir else {
         k: gbw_method_bias(os.path.join(a.harness_ac_dir, f"{key_str(k)}_ac.csv"))
@@ -356,7 +479,32 @@ def _run(a, ac: Dict[Key, Dict[str, float]], ac_env: dict) -> dict:
     return compare(ac, op, harness, bias, ac_env, op_env)
 
 
+def applies(argv: List[str]) -> int:
+    """Tell a runner whether the baseline record is a control for the circuit
+    its envelopes simulated: 0 it is, 1 it is not, 2 the inputs cannot tell."""
+    ap = argparse.ArgumentParser(
+        description="say whether the baseline record is a control for the envelopes' netlist: "
+                    "0 it is, 1 it is not, 2 the inputs cannot tell")
+    ap.add_argument("--ac", required=True)
+    ap.add_argument("--op", required=True)
+    ap.add_argument("--harness-csv", required=True)
+    a = ap.parse_args(argv)
+    try:
+        control = baseline_control(E.read_envelope(a.ac), E.read_envelope(a.op), a.harness_csv)
+    except InputError as exc:
+        print(f"compare.py: {exc}", file=sys.stderr)
+        return 2
+    b, s = control["baseline"], control["simulated"]
+    print(f"{'compared' if control['same_dut'] else 'not compared'}: the baseline {b['record']} was measured on "
+          f"{b['netlist']} (sha256 {b['sha256']}); the envelopes simulated {s['netlist']} "
+          f"(sha256 {s['sha256']})")
+    return 0 if control["same_dut"] else 1
+
+
 def main(argv: Optional[List[str]] = None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    if argv and argv[0] == "applies":
+        return applies(argv[1:])
     return E.run_cli(
         argv, description=__doc__.split("\n\n")[0],
         compare_help="join both envelopes with the harness record",
@@ -373,7 +521,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         run=_run,
         inputs=(("op_envelope", "op", True), ("harness_csv", "harness_csv", True),
                 ("harness_ac_dir", "harness_ac_dir", False)),
-        summary=_text_summary)
+        summary=_text_summary, ok_statuses=("agree", "not_compared"))
 
 
 if __name__ == "__main__":

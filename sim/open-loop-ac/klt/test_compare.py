@@ -11,15 +11,26 @@ the negative controls (reordered, missing, duplicate, extra, null, NaN,
 perturbed, mis-biased Vcm, incomplete coverage, errored corner), each of
 which must fail and name the point/metric it failed on. None of this is
 evidence about the circuit -- the envelope in records/ is.
+
+The baseline is a control for its own design netlist only (issue #761;
+TestBaselineIdentity). The circuit each side simulated is identified by the
+SHA-256 of design/netlist/opamp_core.spice, so every synthetic envelope
+that reaches the comparison's command line carries a netlist closure naming
+it (_with_closure), and every baseline record stands beside its snapshot.
+test_run.py reuses these envelopes for the runner.
 """
 
 from __future__ import annotations
 
+import contextlib
 import copy
 import csv
+import hashlib
+import io
 import json
 import math
 import os
+import shutil
 import sys
 import tempfile
 import unittest
@@ -36,6 +47,84 @@ BENCH = os.path.dirname(HERE)
 HARNESS_ID = "20260910-221601-22feaba"
 HARNESS_CSV = os.path.join(BENCH, "records", f"{HARNESS_ID}.csv")
 HARNESS_AC_DIR = os.path.join(BENCH, "corners", HARNESS_ID)
+
+# The baseline run.sh pins and its own (lumped) netlist snapshot; and the
+# identity of any circuit that is not the baseline's.
+PINNED_ID = "20261015-103057-895d555"
+PINNED_CSV = os.path.join(BENCH, "records", f"{PINNED_ID}.csv")
+PINNED_SNAPSHOT = os.path.join(BENCH, "netlist-snapshots", PINNED_ID, "opamp_core.spice")
+DUT = "design/netlist/opamp_core.spice"
+BODY = os.path.join(HERE, "tb_openloop_ac.body.spice")
+OTHER_DUT_SHA256 = hashlib.sha256(b"* another opamp core: not the baseline's circuit\n").hexdigest()
+
+
+def _digest(path):
+    with open(path, "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()
+
+
+HARNESS_DUT_SHA256 = _digest(os.path.join(BENCH, "netlist-snapshots", HARNESS_ID, "opamp_core.spice"))
+PINNED_DUT_SHA256 = _digest(PINNED_SNAPSHOT)
+
+
+def _with_closure(env, dut_sha256=HARNESS_DUT_SHA256):
+    """Give a synthetic envelope the netlist closure klt records: the bench
+    body, and the DUT it simulated at `dut_sha256`."""
+    env["environment"] = {"netlist_closure": [
+        {"path": "sim/open-loop-ac/klt/tb_openloop_ac.body.spice", "scope": "repo", "sha256": _digest(BODY)},
+        {"path": DUT, "scope": "repo", "sha256": dut_sha256}]}
+    return env
+
+
+def _margin(value, bounds):
+    """The least distance from `value` to a limit; None without limits."""
+    return min(abs(value - b) for b in bounds) if bounds else None
+
+
+def _with_rollup(env, limits):
+    """Stamp the top-level `measurements` rollup klt writes (name, limits,
+    status, worst case), read off the corners' own graded values."""
+    rollup = []
+    for n in (m["name"] for m in env["corners"][0]["measurements"]):
+        bounds = [b for b in ((limits[n] or {}).get("min"), (limits[n] or {}).get("max")) if b is not None]
+        graded = [(c, m) for c in env["corners"] for m in c["measurements"] if m["name"] == n]
+        corner, m = min(graded, key=lambda cm: _margin(cm[1]["value"], bounds) or 0.0)
+        rollup.append({"name": n, "limits": limits[n],
+                       "status": "pass" if all(m["status"] == "pass" for _, m in graded) else "fail",
+                       "worst_case": {"corner_id": corner["corner_id"], "value": m["value"],
+                                      "margin": _margin(m["value"], bounds)}})
+    env["measurements"] = rollup
+    return env
+
+
+def _identified(kind, rows, bias, dut_sha256):
+    """A synthetic envelope as klt would record it: the rollup, and the netlist closure."""
+    return _with_rollup(_with_closure(_envelope(kind, rows, bias), dut_sha256),
+                        F.request_limits(os.path.join(HERE, f"openloop_{kind}.request.json")))
+
+
+def floating_inn_envs(dut_sha256=HARNESS_DUT_SHA256):
+    """AC and OP envelopes carrying the floating-inn record's numbers, on the DUT at `dut_sha256`."""
+    rows = F.harness_rows(HARNESS_CSV)
+    bias = {k: C.gbw_method_bias(os.path.join(HARNESS_AC_DIR, f"{C.key_str(k)}_ac.csv"))
+            for k in C.expected_keys()}
+    return _identified("ac", rows, bias, dut_sha256), _identified("op", rows, bias, dut_sha256)
+
+
+def pinned_envs(dut_sha256=PINNED_DUT_SHA256):
+    """AC and OP envelopes carrying the pinned baseline's own four rows on the
+    DUT at `dut_sha256`; the DC columns are the floating-inn record's, which
+    measured the same operating point (the klt-measured baseline has none)."""
+    pinned = {r["point_id"]: r for r in F.harness_rows(PINNED_CSV)}
+    rows = [{**r, **{m: pinned[r["point_id"]][m] for m in ("av0_db", "gbw_hz", "pm_deg")},
+             "ivdd_total_a": pinned[r["point_id"]]["iq_a"]} for r in F.harness_rows(HARNESS_CSV)]
+    none = {k: 0.0 for k in C.expected_keys()}
+    return _identified("ac", rows, none, dut_sha256), _identified("op", rows, none, dut_sha256)
+
+
+def _body(rep):
+    """A compare report without the paths and provenance of one invocation."""
+    return {k: v for k, v in rep.items() if k not in ("inputs", "provenance")}
 
 
 def _read(path):
@@ -400,8 +489,8 @@ class TestCli(Base):
         ac, op = self.envs()
         with tempfile.TemporaryDirectory() as d:
             pa, po, pj = (os.path.join(d, n) for n in ("ac.json", "op.json", "cmp.json"))
-            _write(pa, json.dumps(ac))
-            _write(po, json.dumps(op))
+            _write(pa, json.dumps(_with_closure(ac)))
+            _write(po, json.dumps(_with_closure(op)))
             self.assertEqual(C.main(["validate", "--kind", "ac", pa]), 0)
             self.assertEqual(C.main(["validate", "--kind", "op", pa]), 2)  # wrong kind: OP names absent
             args = ["compare", "--ac", pa, "--op", po, "--harness-csv", HARNESS_CSV,
@@ -423,9 +512,15 @@ class TestCli(Base):
         # rows only, and has no raw sweeps to derive a GBW method bias from.
         ac, op = self.envs()
         with tempfile.TemporaryDirectory() as d:
-            pa, po, pb, pj = (os.path.join(d, n) for n in ("ac.json", "op.json", "base.csv", "cmp.json"))
-            _write(pa, json.dumps(ac))
-            _write(po, json.dumps(op))
+            pa, po, pj = (os.path.join(d, n) for n in ("ac.json", "op.json", "cmp.json"))
+            # The record under records/, its netlist snapshot beside it.
+            pb = os.path.join(d, "records", "base.csv")
+            snapshot = os.path.join(d, "netlist-snapshots", "base", "opamp_core.spice")
+            os.makedirs(os.path.dirname(pb))
+            os.makedirs(os.path.dirname(snapshot))
+            shutil.copyfile(os.path.join(BENCH, "netlist-snapshots", HARNESS_ID, "opamp_core.spice"), snapshot)
+            _write(pa, json.dumps(_with_closure(ac)))
+            _write(po, json.dumps(_with_closure(op)))
             with open(pb, "w", newline="") as f:
                 w = csv.writer(f)
                 w.writerow(["point_id", "corner", "temp_c", "vdd_v", "av0_db", "gbw_hz", "pm_deg", "iq_a"])
@@ -444,6 +539,180 @@ class TestCli(Base):
             self.assertNotIn("method_bias", rep["points"][0]["metrics"]["gbw_hz"])
             self.assertNotIn("vout_dc_v", rep["points"][0]["metrics"])
             self.assertEqual(rc, 0 if rep["status"] == "agree" else 1)
+
+
+class TestBaselineIdentity(Base):
+    """The baseline is a control for its own design netlist only (issue #761).
+
+    An identity that cannot be read is never taken for another circuit: each
+    of those controls must refuse (exit 2) and write no report, since a
+    report here would be published as evidence.
+    """
+
+    @staticmethod
+    def cli(args):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            rc = C.main(args)
+        return rc, out.getvalue()
+
+    def stage(self, ac_env, op_env):
+        """The two envelopes written to a private dir: their paths, and a report path."""
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d)
+        pa, po, pj = (os.path.join(d, n) for n in ("ac.json", "op.json", "cmp.json"))
+        _write(pa, json.dumps(ac_env))
+        _write(po, json.dumps(op_env))
+        return pa, po, pj
+
+    def compare(self, ac_env, op_env, harness_csv):
+        """compare's (exit status, report or None, output) on two envelopes."""
+        pa, po, pj = self.stage(ac_env, op_env)
+        rc, out = self.cli(["compare", "--ac", pa, "--op", po, "--harness-csv", harness_csv, "--json-out", pj])
+        return rc, (json.loads(_read(pj)) if os.path.exists(pj) else None), out
+
+    def staged_baseline(self, snapshot=True):
+        """The pinned baseline copied under a private records/, with or without its snapshot."""
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d)
+        csv_path = os.path.join(d, "records", f"{PINNED_ID}.csv")
+        os.makedirs(os.path.dirname(csv_path))
+        shutil.copyfile(PINNED_CSV, csv_path)
+        if snapshot:
+            os.makedirs(os.path.join(d, "netlist-snapshots", PINNED_ID))
+            shutil.copyfile(PINNED_SNAPSHOT, os.path.join(d, "netlist-snapshots", PINNED_ID, "opamp_core.spice"))
+        return csv_path
+
+    def test_another_netlist_is_not_compared_and_exits_0(self):
+        # The floating-inn numbers sit 0.2 to 1.8 dB from the pinned record's:
+        # joined, every point would be out of tolerance. On another netlist
+        # none is, and the runner may exit 0.
+        rc, rep, out = self.compare(*floating_inn_envs(OTHER_DUT_SHA256), PINNED_CSV)
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(rep["status"], "not_compared")
+        self.assertEqual(rep["points_compared"], 0)
+        self.assertEqual((rep["points"], rep["out_of_tolerance"], rep["bound_verdict_disagreements"]), ([], [], []))
+        self.assertEqual(rep["unexplained_bound_verdict_disagreements"], 0)
+        self.assertIn("compare: no point compared, status not_compared", out)
+        self.assertIn("NOT COMPARED:", out)
+        self.assertNotIn("OUT OF TOLERANCE", out)
+        self.assertNotIn("harness worst", out)
+
+    def test_not_compared_report_names_both_netlists_and_the_tool_verdicts(self):
+        _, rep, out = self.compare(*floating_inn_envs(OTHER_DUT_SHA256), PINNED_CSV)
+        nc, = rep["not_compared"]
+        self.assertEqual(nc["baseline"], {"record": PINNED_CSV, "netlist": PINNED_SNAPSHOT, "sha256": PINNED_DUT_SHA256})
+        self.assertEqual(nc["simulated"], {"netlist": DUT, "sha256": OTHER_DUT_SHA256})
+        self.assertIn("another design netlist", nc["reason"])
+        self.assertIn(PINNED_DUT_SHA256, out)
+        self.assertIn(OTHER_DUT_SHA256, out)
+        for row, (_hcol, _metric, kind, bound) in C.BOUNDS.items():
+            self.assertEqual(rep["rows"][row]["bound"], {kind: bound})
+            self.assertNotIn("harness_worst", rep["rows"][row])
+            self.assertEqual(rep["rows"][row]["tool"]["measurement"], C.ROW_TOOL_MEASUREMENT[row][1])
+        self.assertEqual(rep["schema"], "sg13g2-opamp/open-loop-ac/klt-compare/1")
+
+    def test_same_netlist_with_a_real_disagreement_still_fails(self):
+        # The same envelopes on the baseline's own netlist: the join runs and
+        # refuses, exactly as before the identity check existed.
+        ac, op = floating_inn_envs(PINNED_DUT_SHA256)
+        rc, rep, out = self.compare(ac, op, PINNED_CSV)
+        self.assertEqual(rc, 1, out)
+        self.assertEqual(rep["status"], "disagree")
+        self.assertEqual(rep["points_compared"], 45)
+        self.assertNotIn("not_compared", rep)
+        self.assertEqual(sum(" av0_db:" in s for s in rep["out_of_tolerance"]), 45, rep["out_of_tolerance"][:3])
+        self.assertIn("compare: 45 points, status disagree", out)
+        self.assertNotIn("NOT COMPARED", out)
+
+    def test_same_netlist_agrees_and_exits_0(self):
+        rc, rep, out = self.compare(*pinned_envs(), PINNED_CSV)
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(rep["status"], "agree")
+        self.assertEqual((rep["points_compared"], rep["out_of_tolerance"]), (45, []))
+
+    def test_missing_baseline_snapshot_is_an_input_error(self):
+        csv_path = self.staged_baseline(snapshot=False)
+        rc, rep, out = self.compare(*floating_inn_envs(OTHER_DUT_SHA256), csv_path)
+        self.assertEqual(rc, 2, out)
+        self.assertIsNone(rep)
+        self.assertIn(f"netlist snapshot {os.path.join(os.path.dirname(os.path.dirname(csv_path)), 'netlist-snapshots', PINNED_ID, 'opamp_core.spice')} is missing", out)
+
+    def test_envelope_without_a_dut_hash_is_an_input_error(self):
+        def drop_closure(env, _op):
+            env.pop("environment")
+
+        def drop_dut(env, _op):
+            env["environment"]["netlist_closure"].pop()
+
+        def bad_hash(env, _op):
+            env["environment"]["netlist_closure"][1]["sha256"] = "not-a-sha256"
+
+        def two_duts(ac, _op):
+            ac["environment"]["netlist_closure"][1]["sha256"] = PINNED_DUT_SHA256
+
+        for name, mutate in (("no closure", drop_closure), ("closure without the DUT", drop_dut),
+                             ("malformed DUT hash", bad_hash), ("AC and OP of two DUTs", two_duts)):
+            with self.subTest(name):
+                ac, op = floating_inn_envs(OTHER_DUT_SHA256)
+                mutate(ac, op)
+                rc, rep, out = self.compare(ac, op, PINNED_CSV)
+                self.assertEqual(rc, 2, out)
+                self.assertIsNone(rep)
+                self.assertNotIn("NOT COMPARED", out)
+
+    def test_applies_answers_the_runner(self):
+        # 0 the baseline is a control, 1 it is not, 2 the inputs cannot tell:
+        # the runner picks its exit-0 note on this, from the same files.
+        pa, po, _ = self.stage(*floating_inn_envs(PINNED_DUT_SHA256))
+        base = ["applies", "--ac", pa, "--op", po, "--harness-csv", PINNED_CSV]
+        rc, out = self.cli(base)
+        self.assertEqual((rc, "not compared" in out), (0, False))
+        pa, po, _ = self.stage(*floating_inn_envs(OTHER_DUT_SHA256))
+        rc, out = self.cli(["applies", "--ac", pa, "--op", po, "--harness-csv", PINNED_CSV])
+        self.assertEqual(rc, 1)
+        self.assertIn("not compared", out)
+        self.assertIn(OTHER_DUT_SHA256, out)
+        csv_path = self.staged_baseline(snapshot=False)
+        rc, out = self.cli(["applies", "--ac", pa, "--op", po, "--harness-csv", csv_path])
+        self.assertEqual(rc, 2)
+        self.assertNotIn("not compared", out)
+
+    def replay(self, record_id):
+        klt = os.path.join(HERE, "records")
+        pj = os.path.join(tempfile.mkdtemp(), "compare.json")
+        self.addCleanup(shutil.rmtree, os.path.dirname(pj))
+        rc, out = self.cli(["compare", "--ac", f"{klt}/{record_id}.ac.sim.json",
+                            "--op", f"{klt}/{record_id}.op.sim.json",
+                            "--harness-csv", PINNED_CSV, "--json-out", pj])
+        return rc, json.loads(_read(pj)), out
+
+    def test_committed_same_netlist_record_replays_as_committed(self):
+        # 20261016-161057-8caa272 simulated the pinned baseline's own netlist:
+        # the join runs as before and reproduces the committed record exactly.
+        record = "20261016-161057-8caa272"
+        rc, rep, out = self.replay(record)
+        committed = json.loads(_read(os.path.join(HERE, "records", f"{record}.compare.json")))
+        self.assertEqual(committed["status"], "agree")
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(_body(rep), _body(committed))
+
+    def test_committed_other_netlist_record_is_now_not_compared(self):
+        # 20261224-223422-47ee3d29 simulated the drawn netlist. Its committed
+        # compare record says `disagree` and stays as committed (append-only);
+        # the same envelopes are now not compared with the lumped-netlist baseline.
+        record = "20261224-223422-47ee3d29"
+        rc, rep, out = self.replay(record)
+        committed = json.loads(_read(os.path.join(HERE, "records", f"{record}.compare.json")))
+        self.assertEqual(committed["status"], "disagree")
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(rep["status"], "not_compared")
+        self.assertEqual((rep["points_compared"], rep["out_of_tolerance"]), (0, []))
+        nc, = rep["not_compared"]
+        self.assertEqual(nc["baseline"]["sha256"], PINNED_DUT_SHA256)
+        self.assertNotEqual(nc["simulated"]["sha256"], PINNED_DUT_SHA256)
+        for row in C.BOUNDS:
+            self.assertEqual(rep["rows"][row]["tool"], committed["rows"][row]["tool"])
 
 
 if __name__ == "__main__":

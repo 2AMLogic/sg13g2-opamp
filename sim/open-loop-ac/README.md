@@ -222,8 +222,8 @@ the same circuit, not a new bench.
 | [`klt/tb_openloop_ac.body.spice`](klt/tb_openloop_ac.body.spice) | The test circuit as a `klt sim` circuit body: element-for-element the circuit in `testbench/tb_openloop_ac.spice.tmpl` (flat DUT include, `Lbreak = 1e18 H`, `CL = 2 pF`, 10 µA external `ibias`, 1 V AC at `inp` only), with exactly one `.include` of `design/netlist/opamp_core.spice` and no `.control` block. |
 | [`klt/openloop_ac.request.json`](klt/openloop_ac.request.json) | AC request: `ac dec 20 1 1g` over the 45-point grid; Av0, GBW and the phase at the 0 dB crossing, each with its ratified bound as `limits`. |
 | [`klt/openloop_op.request.json`](klt/openloop_op.request.json) | Operating-point request: same body, grid and options; total Vdd current (`ivdd_total_a`, the Iq row) with its ratified bound, the DC node voltages, and the per-point sanity checks below as tool-graded measurements. |
-| [`klt/run.sh`](klt/run.sh) | Runs both requests, gates each envelope, writes them unmodified to `klt/records/<UTC>-<sha>.{ac,op}.sim.json`, then writes the comparison `klt/records/<UTC>-<sha>.compare.json`. |
-| [`klt/compare.py`](klt/compare.py) | The validation gate and the comparison against this bench's harness record; tests in [`klt/test_compare.py`](klt/test_compare.py). |
+| [`klt/run.sh`](klt/run.sh) | Runs both requests, gates each envelope, writes them unmodified to `klt/records/<UTC>-<sha>.{ac,op}.sim.json`, then writes the comparison `klt/records/<UTC>-<sha>.compare.json`. The join is made only when the baseline record was measured on the netlist the envelopes simulated; for another netlist the compare record says so (`not_compared`) and the runner still exits 0 ("The baseline join on another netlist" below). |
+| [`klt/compare.py`](klt/compare.py) | The validation gate and the comparison against this bench's harness record; tests in [`klt/test_compare.py`](klt/test_compare.py), and the runner's own in [`klt/test_run.py`](klt/test_run.py). |
 
 ### How the two paths relate, and which one is the record of evidence
 
@@ -237,9 +237,12 @@ rows is the grounded-`inn` klt record
 A `klt sim` envelope pair under `klt/records/` is the **gradable form** of
 the same measurement: the tool assigns each row's pass/fail verdict and
 binding corner against the ratified bound. The `compare.json` written beside
-each pair ties it to the grounded-`inn` record point by point. Where the two
-disagree beyond the stated tolerance, the disagreement is reported in that
-file and must be explained here before the envelope is cited anywhere.
+each pair ties it to the grounded-`inn` record point by point, for as long as
+the pair was simulated on that record's own netlist; a pair simulated on
+another netlist is not compared with it, and its compare record says so
+(`not_compared`, see "The baseline join on another netlist" below). Where
+the two disagree beyond the stated tolerance, the disagreement is reported
+in that file and must be explained here before the envelope is cited anywhere.
 
 The first committed pair is `klt/records/20261016-161057-8caa272.*`; see
 "Status (2026-10-16)" below for its verdicts and for what its comparison
@@ -424,3 +427,46 @@ at every corner and in the same direction on each column (Iq about 25 % lower,
 Av0 3 to 4 dB higher, `vd2_dc_v` up to 0.19 V higher at 125 C). The baseline is
 the lumped netlist, so the deltas are the device representation (DR-0008's probe,
 step "lumped -> drawn"), not a bench defect; no bound verdict disagrees.
+
+### The baseline join on another netlist (issue #761)
+
+The pinned baseline is a control for its own design netlist only. `compare.py`
+establishes which netlist each side simulated from the SHA-256 of
+`design/netlist/opamp_core.spice`: the hash the envelopes' `netlist_closure`
+record, against the hash of the baseline's snapshot,
+`netlist-snapshots/<baseline id>/opamp_core.spice`. An identity that cannot be
+read is never taken for another circuit.
+
+| Netlist the envelopes simulated, against the baseline's | Compare record | `run.sh` exit | Closing message |
+|---|---|---|---|
+| The same | The join, as before: `agree` or `disagree` | 0, or 5 | "all points within tolerance" on 0 |
+| Another | `not_compared`: no point joined and no tolerance applied. It names both netlists (path and SHA-256), gives the reason, and carries the four rows as `klt sim` graded them in the envelopes. | 0 | "NOT compared with baseline `<id>`, a record of another design netlist" |
+| Either side unreadable: the baseline snapshot is missing, an envelope's closure does not hash the DUT, or the AC and OP envelopes are of two DUTs | None; the envelopes are written | 5 | "compare.py could not join the records (exit 2)" |
+
+This is the operator's chosen scope on #752 (`report-not-compared`), and it is
+the case today: the pinned baseline `records/20261015-103057-895d555.csv` is the
+lumped netlist (DUT SHA-256 `4cddebec...`) and `design/netlist/opamp_core.spice`
+the drawn one (`6f210710...`, DR-0008). A `klt/run.sh` run on the drawn netlist
+therefore exits 0 with a `not_compared` record, where before #761 it wrote a
+`disagree` record like the one above and exited 5. That committed record,
+`klt/records/20261224-223422-47ee3d29.compare.json`, is unchanged (`sim/` is
+append-only) and remains the measured difference between the drawn netlist and
+the lumped baseline.
+
+What did not change: for the same netlist the join, the phase-wrap check and
+the envelope gate behave as before, and a real disagreement is still
+`disagree` with exit 5. Replayed offline against the pinned baseline, the
+committed `20261016-161057-8caa272` envelopes (the baseline's own netlist)
+reproduce their committed `agree` record exactly, and the
+`20261224-223422-47ee3d29` envelopes report `not_compared`
+(`TestBaselineIdentity`).
+
+Re-pinning the baseline is not part of this change: `BASELINE_ID` in
+`klt/run.sh` stays `20261015-103057-895d555`. A record of the drawn netlist
+exists, `records/20261224-224038-47ee3d29.csv` with its snapshot; pointing the
+join at it is a deliberate edit of `BASELINE_ID`, never automatic.
+
+Offline tests, 52 in `klt/` (`python3 -m unittest discover -s
+sim/open-loop-ac/klt -p 'test_*.py'`): 47 in `test_compare.py`, nine of them
+the identity controls; and five in `test_run.py`, which drives the real
+`run.sh` with a stub `klt` through each row of the table above.
