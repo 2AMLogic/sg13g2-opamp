@@ -376,6 +376,12 @@ klt_compare_and_finish() {
     exit 5
   fi
   rm -rf "${SCRATCH}"
+  # A runner may define klt_ok_note <published report> to word its exit-0 note
+  # from the comparison itself, replacing KLT_OK_NOTE.
+  if [[ "${cmp_rc}" -eq 0 ]] && declare -F klt_ok_note >/dev/null; then
+    KLT_OK_NOTE="$(klt_ok_note "${RECORDS_DIR}/${rec}.compare.json")" ||
+      KLT_OK_NOTE="status not readable here; see the record"
+  fi
   case "${cmp_rc}" in
     0) echo "run.sh: wrote records/${rec}.compare.json (${KLT_OK_NOTE})" ;;
     1) echo "run.sh: wrote records/${rec}.compare.json -- OUT OF TOLERANCE points listed above; explain them in README.md before citing." >&2
