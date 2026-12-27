@@ -9,8 +9,26 @@
 
 ## Entries
 
+### 2026-12-26
+
+- **PR #764**: refactor(signoff): derive a named audit's required pins from their registrations
+- **PR #762**: sim: open-loop AC klt runner reports a different-netlist baseline as not compared (exit 0)
+- **PR #759**: chore(loom): resync installed Loom to v0.20.187
+- **PR #758**: chore(loom): resync installed Loom to v0.20.186
+- **Issue #763** (closed): Derive required characterization pins from their audit registrations
+- **Issue #761** (closed): Open-loop AC klt runner: report a different-netlist baseline as not compared, exit 0
+- **Issue #752** (closed): Retire the stale lumped-netlist baseline join in the open-loop AC klt runner
+
 ### 2026-12-25
 
+- **PR #757**: Retire the superseded two-envelope PSRR runner (sim/cmrr-psrr/klt/run.sh), keeping its records and comparator
+- **PR #756**: chore(loom): resync installed Loom to v0.20.184
+- **PR #751**: post-layout: keep pex sim evidence and harden run_pex (partial, #86)
+- **PR #753**: scripts: retire the delivered #222 guard repro script and its CI tests
+- **PR #754**: sim: retire the #237 fingering-probe scripts, keeping their evidence
+- **Issue #727** (closed): Retire the superseded two-envelope PSRR runner (sim/cmrr-psrr/klt/run.sh), keeping its records and comparator
+- **Issue #723** (closed): Retire the delivered #222 guard repro script and its CI tests, keeping the report
+- **Issue #736** (closed): Retire the delivered #237 fingering-probe scripts, keeping their records
 - **PR #750**: sim: retire the closed #451 solver-investigation generator, keeping its records
 - **Issue #742** (closed): Retire the closed #451 solver-investigation generator (sim/post-layout/rz_solver.py), keeping its records
 - **Issue #300** (closed): Open the ratification PRs for DR-0011 (#101) and then DR-0010 (#108), with both key reviews
