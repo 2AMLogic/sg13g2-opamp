@@ -33,7 +33,8 @@ by name).
   withholds the AC rows (the DC regulation check cannot vouch for it); a
   graded OP value is kept when only AC is inconclusive. The measure script
   checks each submission's exit status. On exit 4, `klt_measure.py accept`
-  requires at least one inconclusive corner in an otherwise valid envelope.
+  requires an `inconclusive` run status and at least one inconclusive corner in an
+  otherwise valid envelope.
   The other leg can then run and `klt pex` writes its report (exit 4).
   `run_pex.sh` keeps the report and `check_bounds.py` fails it.
 - `check_bounds.py <pex_report.json>` -- grades extracted values against the

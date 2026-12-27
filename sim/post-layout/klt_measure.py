@@ -251,11 +251,15 @@ def null_rows(names, why):
 
 
 def accept(what, path, spec):
-    """Require a valid envelope with at least one inconclusive corner after exit 4."""
+    """After exit 4, require a valid envelope whose own verdict is `inconclusive`,
+    with at least one inconclusive corner. Exit 4 also covers a run graded
+    `error` or `not_checked`, which the corner statuses alone need not show."""
     what = what.upper()
-    _, corners = _corners(path, what, spec)
+    env, corners = _corners(path, what, spec)
     if not any(vals is None for vals, _ in corners.values()):
         sys.exit(f"klt_measure: {what} exited 4 with no inconclusive corner")
+    if env.get("status") != "inconclusive":
+        sys.exit(f"klt_measure: {what} exited 4 with run status {env.get('status')!r}, not 'inconclusive'")
     for (proc, vdd, _vinp, temp), (vals, why) in sorted(corners.items()):
         if vals is None:
             sys.stderr.write(f"klt_measure: {what} corner {proc}/{fmt_vdd(vdd)}V/{int(temp)}C "

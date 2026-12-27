@@ -102,6 +102,7 @@ def with_inconclusive(src, tmp, proc, vdd, temp):
     c = next(c for c in env["corners"]
              if (c["process"], c["supply_v"]["vdd"], c["temperature_c"]) == (proc, vdd, temp))
     inconclusive(c)
+    env["status"] = "inconclusive"
     path = os.path.join(tmp, os.path.basename(src))
     with open(path, "w") as f:
         json.dump(env, f)
@@ -195,7 +196,8 @@ class KltMeasure(unittest.TestCase):
     def test_accept_names_the_carried_corner_and_refuses_everything_else(self):
         with tempfile.TemporaryDirectory() as d:
             env = os.path.join(d, "env.json")
-            json.dump({"corners": [inconclusive(corner("mos_tt", 1.08, 27)[0]),
+            json.dump({"status": "inconclusive",
+                       "corners": [inconclusive(corner("mos_tt", 1.08, 27)[0]),
                                    corner("mos_ff", 1.32, 125)[0]]}, open(env, "w"))
             err = io.StringIO()
             with open(env) as f:
@@ -605,6 +607,26 @@ class MeasureScript(unittest.TestCase):
         self.assertTrue(all(x["message"].startswith("OP leg graded inconclusive: nonconvergence")
                             for x in m.values()))
         self.assertEqual(sum(x["value"] is None for c in doc["corners"] for x in c["measurements"]), 4)
+
+    def test_exit_4_requires_an_inconclusive_run_status(self):
+        # A run graded error/not_checked also exits 4; one inconclusive corner
+        # among graded ones does not make it carriable.
+        for leg, src, submitted in (("AC", AC_SIM, ["openloop_ac.request.json"]),
+                                    ("OP", OP_SIM, ["openloop_ac.request.json",
+                                                    "openloop_op.request.json"])):
+            for status in ("error", "not_checked", None):
+                with self.subTest(leg=leg, status=status), tempfile.TemporaryDirectory() as d:
+                    path = with_inconclusive(src, d, "mos_tt", 1.08, 27)
+                    with open(path) as f:
+                        env = json.load(f)
+                    env["status"] = status
+                    with open(path, "w") as f:
+                        json.dump(env, f)
+                    r, calls = measure({"STUB_KLT_" + leg: path, "STUB_KLT_RC_" + leg: "4"})
+                    self.assertEqual(r.returncode, 1)
+                    self.assertEqual(r.stdout, "")
+                    self.assertEqual(requests(calls), submitted)
+                    self.assertIn(f"run status {status!r}", r.stderr)
 
     def test_exit_4_over_an_error_corner_stays_loud(self):
         with tempfile.TemporaryDirectory() as d:
