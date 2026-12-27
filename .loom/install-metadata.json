@@ -1,6 +1,6 @@
 {
-  "loom_version": "0.20.187",
-  "loom_commit": "50982295c7a447549f500e271f00d298d3052ee1",
+  "loom_version": "0.20.192",
+  "loom_commit": "cbf5037919a849e02b2e1e29d7490098dc7677c3",
   "install_date": "2026-09-05",
   "loom_source_remote": "https://github.com/2AMLogic/loom.git",
   "installed_files": [
@@ -752,7 +752,6 @@
     ".loom/scripts/tests/test-sweep-lease-gitea.sh",
     ".loom/scripts/tests/test-sweep-sibling-no-arguments-placeholder.sh",
     ".agents/skills/loom-architect/SKILL.md",
-    ".claude/commands/loom/champion-epic-guard-invariants.md",
     ".claude/commands/loom/champion-epic-standdown.md",
     ".claude/commands/loom/champion-premise-false-evidence.md",
     ".claude/commands/loom/ci-refusals-reference.md",
@@ -854,7 +853,6 @@
     ".agents/skills/loom-champion/references/champion-common.md",
     ".agents/skills/loom-champion/references/champion-critical-file-hold.md",
     ".agents/skills/loom-champion/references/champion-docs-only-fast-path.md",
-    ".agents/skills/loom-champion/references/champion-epic-guard-invariants.md",
     ".agents/skills/loom-champion/references/champion-epic-part2.md",
     ".agents/skills/loom-champion/references/champion-epic-part3.md",
     ".agents/skills/loom-champion/references/champion-epic-standdown.md",
@@ -1058,6 +1056,6 @@
     ".loom/scripts/tests/test-sweep-lease-publish-native.sh",
     ".loom/scripts/tests/test-sweep-lease-renew-native.sh"
   ],
-  "last_resync": "2026-12-26",
-  "requires_daemon": "0.20.178"
+  "last_resync": "2026-12-27",
+  "requires_daemon": "0.20.189"
 }
