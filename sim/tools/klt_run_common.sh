@@ -38,7 +38,9 @@
 #                                             <override>` joined on when the
 #                                             override is nonempty (#682)
 #   klt_run_request <req> <out> <err> [<klt sim args>...]
-#                                          -> runs `klt sim`; sets `incomplete`
+#                                          -> sets KLT_SIM_RC to this invocation's
+#                                             exit status; sets `incomplete`
+#                                             on any exit other than 0 or 3
 #                                             (new batch submissions add
 #                                             --wait-for-capacity
 #                                             ${KLT_CAPACITY_WAIT_S:-600},
@@ -295,12 +297,12 @@ klt_run_request() {
   fi
   sim_argv+=(--format json)
   echo "run.sh: ${KLT_CMD[*]} sim $(basename "${req}") ${sim_argv[*]:1}"
-  local rc=0
-  "${KLT_CMD[@]}" sim "${sim_argv[@]}" > "${out}" 2> "${err}" || rc=$?
+  KLT_SIM_RC=0
+  "${KLT_CMD[@]}" sim "${sim_argv[@]}" > "${out}" 2> "${err}" || KLT_SIM_RC=$?
   # klt sim: 0 = pass, 3 = ran and some limit failed -- both are complete,
   # gradable runs. 1/2 = did not run; 4 = errored/inconclusive/not_checked.
-  if [[ "${rc}" -ne 0 && "${rc}" -ne 3 ]]; then
-    echo "run.sh: klt sim exited ${rc} -- not a gradable envelope; nothing written to records/." >&2
+  if [[ "${KLT_SIM_RC}" -ne 0 && "${KLT_SIM_RC}" -ne 3 ]]; then
+    echo "run.sh: klt sim exited ${KLT_SIM_RC} -- not a gradable envelope; nothing written to records/." >&2
     sed 's/^/run.sh:   /' "${err}" >&2 || true
     incomplete=1
   fi

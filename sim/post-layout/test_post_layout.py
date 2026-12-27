@@ -182,7 +182,7 @@ class KltMeasure(unittest.TestCase):
             json.dump({"corners": [inconclusive(corner("mos_tt", 1.08, 27)[0]),
                                    corner("mos_ff", 1.32, 125)[0]]}, open(env, "w"))
             err = io.StringIO()
-            with mock.patch("sys.stderr", err):
+            with mock.patch("sys.stderr", err), mock.patch.dict(os.environ, KLT_MEASURE_EXPECTED_CORNERS="2"):
                 km.accept("ac", env)
             self.assertIn("AC corner mos_tt/1.08V/27C graded inconclusive, carried as null rows: "
                           "nonconvergence: Warning: Dynamic gmin stepping failed", err.getvalue())
@@ -202,6 +202,18 @@ class KltMeasure(unittest.TestCase):
         a["measurements"][1]["value"] = None
         with tempfile.TemporaryDirectory() as d, self.assertRaises(SystemExit):
             convert([(a, o)], d)
+
+    def test_inconclusive_peer_cannot_hide_a_missing_graded_measurement(self):
+        for leg, names in (("AC", ("av0_db", "gbw_hz", "phase_at_ugf_rad")),
+                           ("OP", ("vout_dc_v", "ivdd_total_a"))):
+            for name in names:
+                with self.subTest(leg=leg, name=name), tempfile.TemporaryDirectory() as d:
+                    ac, op = corner("mos_tt", 1.08, 27)
+                    graded, peer = (ac, op) if leg == "AC" else (op, ac)
+                    inconclusive(peer)
+                    graded["measurements"] = [m for m in graded["measurements"] if m["name"] != name]
+                    with self.assertRaisesRegex(SystemExit, f"{leg} corner .*missing.*{name}"):
+                        convert([(ac, op)], d)
 
     def test_duplicate_measurement_or_corner_is_loud(self):
         a, o = corner("mos_tt", 1.2, 27)
@@ -453,8 +465,8 @@ class MeasureScript(unittest.TestCase):
     """The two `klt sim` submissions go through klt_run_request (issue #629):
     a new batch submission carries the shared capacity wait (issue #484) and
     the helper's 0/3 exit gate; the stdout document and the hard failure on a
-    refused submit are unchanged. A non-0/3 exit whose envelope is sound
-    (inconclusive corners, issue #768) is carried; any other is still loud."""
+    refused submit are unchanged. Exit 4 requires an otherwise valid envelope
+    with at least one inconclusive corner (issue #768)."""
 
     def assert_document(self, r, calls, wait):
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -515,6 +527,32 @@ class MeasureScript(unittest.TestCase):
     # inconclusive is measured, not missing. The wrapper carries it, still
     # submits the other leg, and the document covers every corner.
     CARRIED = "mos_tt/1.08V/27C"
+
+    def test_failed_ac_redirection_cannot_reuse_a_stale_envelope(self):
+        with tempfile.TemporaryDirectory() as art:
+            shutil.copyfile(AC_SIM, os.path.join(art, "ac.envelope.json"))
+            # Refuse to overwrite the old AC file, even when tests run as root.
+            r, calls = measure({"KLT_PEX_ARTIFACTS_DIR": art, "SHELLOPTS": "noclobber"})
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual(r.stdout, "")
+        self.assertEqual(requests(calls), [])
+        self.assertIn("klt sim exited 1", r.stderr)
+
+    def test_exit_4_requires_an_inconclusive_corner(self):
+        r, calls = measure({"STUB_KLT_RC_AC": "4"})
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual(r.stdout, "")
+        self.assertEqual(requests(calls), ["openloop_ac.request.json"])
+        self.assertIn("no inconclusive corner", r.stderr)
+
+    def test_inconclusive_envelope_cannot_recover_a_failed_submission(self):
+        with tempfile.TemporaryDirectory() as d:
+            ac = with_inconclusive(AC_SIM, d, "mos_tt", 1.08, 27)
+            r, calls = measure({"STUB_KLT_AC": ac, "STUB_KLT_RC_AC": "87"})
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual(r.stdout, "")
+        self.assertEqual(requests(calls), ["openloop_ac.request.json"])
+        self.assertIn("klt sim exited 87", r.stderr)
 
     def test_exit_4_over_an_inconclusive_ac_corner_is_carried_and_op_is_submitted(self):
         with tempfile.TemporaryDirectory() as d:

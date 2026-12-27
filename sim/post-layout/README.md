@@ -32,9 +32,10 @@ by name).
   `klt pex` grades `error`, never a pass. An inconclusive OP corner also
   withholds the AC rows (the DC regulation check cannot vouch for it); a
   graded OP value is kept when only AC is inconclusive. The measure script
-  gates `klt sim`'s exit 4 on `klt_measure.py accept`, so the other leg is
-  still submitted and `klt pex` writes its report (exit 4), which `run_pex.sh`
-  keeps; `check_bounds.py` fails it.
+  checks each submission's exit status. On exit 4, `klt_measure.py accept`
+  requires at least one inconclusive corner in an otherwise valid envelope.
+  The other leg can then run and `klt pex` writes its report (exit 4).
+  `run_pex.sh` keeps the report and `check_bounds.py` fails it.
 - `check_bounds.py <pex_report.json>` -- grades extracted values against the
   ratified `spec/target-spec.md` Sec 2 bounds.
 - `test_post_layout.py` -- offline checks (no ngspice/PDK/klt); drives

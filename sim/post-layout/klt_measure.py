@@ -30,9 +30,9 @@ withholds the AC rows: the DC regulation check cannot vouch for it.
 
   klt_measure.py accept  <ac|op> <envelope.json>
 
-`accept` is the shell wrapper's gate on a `klt sim` exit other than 0/3: exit 0
-only when every corner is pass/fail or inconclusive (so the document can be
-built), naming the carried corners on stderr; anything else exits 1.
+`accept` checks a leg after `klt sim` exits 4. It requires at least one
+inconclusive corner and valid graded measurements on every other corner.
+It names the carried corners on stderr.
 
 Environment (optional): SG13G2_PEX_POINTS="mos_tt:27:1.20" restricts the grid to
 those points (debug probe). KLT_PEX_SIM_BACKEND overrides the requests' own
@@ -54,6 +54,9 @@ DROP_NODES = re.compile(r"\bv\((d1|d2|tail)\)")
 EXPECTED_CORNERS = 45
 AC_ROWS = ("av0_db", "gbw_hz", "pm_deg")
 ROWS = AC_ROWS + ("iq_a",)
+# Inputs needed for the DC regulation check and the four output rows.
+REQUIRED_MEASUREMENTS = {"AC": {"av0_db", "gbw_hz", "phase_at_ugf_rad"},
+                         "OP": {"ivdd_total_a", "vout_dc_v"}}
 
 
 def fmt_vdd(v):
@@ -208,7 +211,15 @@ def _corners(path, what):
             if v is None or not math.isfinite(v):
                 sys.exit(f"klt_measure: {what} corner {c['corner_id']}: {m['name']} has no finite value ({m.get('status')})")
             vals[m["name"]] = v
+        missing = REQUIRED_MEASUREMENTS[what] - vals.keys()
+        if missing:
+            sys.exit(f"klt_measure: {what} corner {c['corner_id']}: missing {', '.join(sorted(missing))}")
         out[key] = (vals, "")
+    expected = os.environ.get("KLT_MEASURE_EXPECTED_CORNERS")
+    if not expected and "SG13G2_PEX_POINTS" not in os.environ:
+        expected = EXPECTED_CORNERS
+    if expected and len(out) != int(expected):
+        sys.exit(f"klt_measure: {what} measured {len(out)} corners, expected {expected}")
     return env, out
 
 
@@ -219,12 +230,11 @@ def null_rows(names, why):
 
 
 def accept(what, path):
-    """The shell wrapper's gate when `klt sim` exited other than 0/3 (`what`
-    names the leg, ac or op): exit 0 only if `convert` would take this
-    envelope, i.e. every corner is graded or inconclusive; name the carried
-    corners on stderr."""
+    """Require a valid envelope with at least one inconclusive corner after exit 4."""
     what = what.upper()
     _, corners = _corners(path, what)
+    if not any(vals is None for vals, _ in corners.values()):
+        sys.exit(f"klt_measure: {what} exited 4 with no inconclusive corner")
     for (proc, vdd, temp), (vals, why) in sorted(corners.items()):
         if vals is None:
             sys.stderr.write(f"klt_measure: {what} corner {proc}/{fmt_vdd(vdd)}V/{int(temp)}C "
@@ -236,10 +246,6 @@ def convert(ac_path, op_path, out=sys.stdout):
     op_env, op = _corners(op_path, "OP")
     if set(ac) != set(op) or not ac:
         sys.exit(f"klt_measure: AC and OP envelopes cover different corners ({len(ac)} vs {len(op)})")
-    expected = os.environ.get("KLT_MEASURE_EXPECTED_CORNERS")
-    expected = int(expected) if expected else (EXPECTED_CORNERS if "SG13G2_PEX_POINTS" not in os.environ else None)
-    if expected is not None and len(ac) != expected:
-        sys.exit(f"klt_measure: {len(ac)} corners measured, expected {expected}")
     corners = []
     for key in sorted(ac):
         proc, vdd, temp = key
