@@ -55,11 +55,53 @@ OP including the external 10 uA ibias.
 
 ## Status (issue #86)
 
-The 45-corner run was done: `bash layout/opamp_core/run_pex.sh` wrote
+**The first run on the drawn netlist (2026-12-27) fails phase margin on the
+extracted leg and wrote no `pex_report.json`; item 7 stays uncited.**
+`bash layout/opamp_core/run_pex.sh` from `b24fc56e` (host `klt
+0.10.14.dev890`, fleet runner `klt 0.10.0`, PDK 0.3.0) got all three of its
+batch submissions admitted -- the first two after ~22 min of
+`batch_no_capacity` each, the third after ~5 min. With
+both legs on the drawn fingering (DR 0008) the schematic-vs-extracted delta is
+a parasitic measurement for the first time: Av0 +0.002..+0.003 %, GBW
+-0.75..-0.60 %, PM -0.69..-0.45 deg over the 45 corners. Against the ratified
+bounds (`check_bounds.py`'s), the extracted AC leg grades
+
+| row | schematic worst | extracted worst | bound | verdict |
+|---|---|---|---|---|
+| DC gain | 42.68 dB | 42.68 dB | >= 37.8 dB | PASS |
+| GBW | 8.23 MHz | 8.18 MHz | >= 4.74 MHz | PASS |
+| phase margin | 60.46 deg | **59.81 deg** | >= 60 deg | **FAIL** at `mos_ff/1.32 V/125 C` |
+| Iq | 84.85 uA | not run | <= 119.7 uA | unmeasured post-layout |
+
+The pre-layout margin at `mos_ff/1.32 V/125 C` is 0.46 deg and the parasitics
+cost 0.64 deg there ([#767](https://github.com/2AMLogic/sg13g2-opamp/issues/767)).
+No bound was moved.
+
+No pex envelope was written because the extracted AC job
+(`klt-sim-f44e6a665093`) also graded one corner `inconclusive`:
+`mos_tt/1.08 V/27 C` reports `nonconvergence` (dynamic gmin stepping failed;
+the DC point was then recovered by source stepping, and its three values are
+finite, within limits and match the schematic leg). The request's
+`options.fail_on_diagnostic` lists `nonconvergence`, so `klt sim` exited 4,
+`measure_openloop_ac.sh` printed no document ("loud, never partial"), `klt pex`
+exited 1, and the driver restored the previous extracted netlist. The
+extracted OP leg was never submitted ([#768](https://github.com/2AMLogic/sg13g2-opamp/issues/768)).
+
+The evidence is kept under
+[`records/20261227-162805-b24fc56e/`](records/20261227-162805-b24fc56e/README.md):
+the three runner reports with their job ids, the netlist the extracted job
+staged (`e1e454e5…`, 32 devices / 9 nets, reproduced byte-identically by
+`klt pex --extract-only`), and an `extract-only` pex envelope kept for its
+disclosures only (`body_bias: biased`, `model_mismatch.kind: count_only`, the
+extraction model; contact and via resistance are not included). The
+superseded #236 `pex_report.json` and `opamp_core_pex.spice` beside the GDS
+are unchanged and still must not be cited.
+
+*Earlier state, kept for the record.* The #236 run wrote
 `layout/opamp_core/pex_report.json` (180 `delta[]` rows, all pass) and
 `layout/opamp_core/opamp_core_pex.spice`. `check_bounds.py` grades all four
-extracted rows PASS against the ratified bounds. **The run is not cited for T1
-item 7.** The schematic leg simulates lumped `ng=1` devices, while the
+extracted rows PASS against the ratified bounds. **That run is not cited for T1
+item 7.** Its schematic leg simulates lumped `ng=1` devices, while the
 extracted leg simulates the drawn unit/finger devices, plus dummies. The
 legs are therefore not comparable, and the large gain, GBW and Iq deltas cannot
 be attributed to parasitics. The #237 probe (`sim/fingering-probe/`) has
@@ -72,20 +114,19 @@ with `inn` AC-grounded, the parasitics move GBW -0.4 % and PM -0.8 %. See
 `spec/decision-records/0008-drawn-fingering-device-representation.md` and
 `signoff/README.md` (item 7).
 
-The requests declare `backend: "batch"`. The report records no
-`environment.remote` or job id, and the per-corner `klt sim` envelopes went to
-a scratch directory that was not kept, so nothing committed proves where the
-simulations ran beyond that declaration. A future run should keep the `klt
-sim` envelopes, or their `environment.remote` job ids, with the report.
+The #236 requests declared `backend: "batch"` but the report records no
+`environment.remote` or job id, and that run's `klt sim` envelopes went to
+a scratch directory that was not kept.
 
-`run_pex.sh` now copies the envelopes (up to four, with `environment.remote`) to
-`sim/post-layout/records/<UTC>-<sha>/`, and restores the previous extracted
-netlist if the run fails. A leg `klt pex` skipped has no envelope and is named on
-stderr. `<sha>` is `HEAD` at run time, the commit the run started from; the
-tree may hold uncommitted changes. No run on the drawn netlist has completed yet: three
-attempts on 2026-12-25 ended before the first leg simulated, refused by the
-fleet (`batch_no_capacity` twice, then `batch_concurrency_cap`; capacity waits
-of 600, 2400 and 4500 s).
+`run_pex.sh` copies the envelopes (up to four, with `environment.remote`) to
+`sim/post-layout/records/<UTC>-<sha>/` when a report lands, and restores the
+previous extracted netlist if the run fails. A leg `klt pex` skipped has no
+envelope and is named on stderr. `<sha>` is `HEAD` at run time, the commit the
+run started from; the tree may hold uncommitted changes. Before 2026-12-27, no
+run on the drawn netlist had reached a simulation: attempts on 2026-12-25 and
+2026-12-26 were refused by the fleet (`batch_no_capacity`, then
+`batch_concurrency_cap`; capacity waits of 600, 1500, 2400 and 4500 s) or
+had no batch route in the session.
 
 History: earlier attempts were rejected by the fleet with
 `batch_runner_version_mismatch` (runner klt 0.5.0 vs client 0.7.x;

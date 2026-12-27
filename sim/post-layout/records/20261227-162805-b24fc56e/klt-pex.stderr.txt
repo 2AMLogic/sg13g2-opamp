@@ -1,0 +1,26 @@
+sg13g2: PDK_ROOT=/home/ubuntu/share/pdk PDK=ihp-sg13g2
+klt pex failed (exit 1):
+[schematic] sg13g2: PDK_ROOT=/home/ubuntu/share/pdk PDK=ihp-sg13g2
+[schematic] run.sh: klt sim openloop_ac.request.json -o /tmp/loom-nt/05b58144052d4af9/klt-pex-sim.8LobTh/ac --wait-for-capacity 1800 --format json
+[schematic] run.sh: klt sim openloop_op.request.json -o /tmp/loom-nt/05b58144052d4af9/klt-pex-sim.8LobTh/op --wait-for-capacity 1800 --format json
+[schematic] klt_measure: batch job klt-sim-1a5eb7f3d0a6 (done)
+[schematic] klt_measure: batch job klt-sim-16a27089f456 (done)
+[extracted] sg13g2: PDK_ROOT=/home/ubuntu/share/pdk PDK=ihp-sg13g2
+[extracted] run.sh: klt sim openloop_ac.request.json -o /tmp/loom-nt/05b58144052d4af9/klt-pex-sim.Ngjavf/ac --wait-for-capacity 1800 --format json
+[extracted] run.sh: klt sim exited 4 -- not a gradable envelope; nothing written to records/.
+[extracted] run.sh:   klt: batch job klt-sim-f44e6a665093 submitting to s3://<bucket>/jobs/klt-sim-f44e6a665093
+[extracted] run.sh:   klt sim: batch job klt-sim-f44e6a665093: submitted
+[extracted] run.sh:   klt sim: waiting for capacity: job klt-sim-f44e6a665093: launch refused [batch_no_capacity] -- batch-fleet-provision.sh launch failed (exit 75): error: 272 vCPU already running + 224 vCPU in flight (launches admitted but not yet in the inventory, 2am#9936) + 448 vCPU held by 14 other launch(es) with unconfirmed admission, counted here (2am#10327) + 480 vCPU held by 15 other waiting launch(es), not counted here (2am#10172) + 1 instance(s) of up to 32 vCPU exceeds BATCH_MAX_VCPU=640, and only 0 type(s) fit the -304 vCPU left (floor 2) — the spot quota is shared with ci-spot (batch-fleet.md §vCPU budget) (image profile sim: shared vCPU budget exceeded); attempt 1, 1637s of 1800s capacity wait left
+[extracted] run.sh:   klt sim: batch job klt-sim-f44e6a665093 launched; re-attach with `klt sim <request> --backend batch --attach klt-sim-f44e6a665093`
+[extracted] run.sh:   klt sim: batch job klt-sim-f44e6a665093 state=no status.json yet elapsed=2s
+[extracted] run.sh:   klt sim: batch job klt-sim-f44e6a665093: failed
+[extracted] run.sh:   klt sim: warning: batch job bound 13620s (options.timeout_s 300s x 45 units + 120s; a conservative fully-serial upper bound, not a runtime estimate) exceeds the fleet's whole-job ceiling of 3600s (max_job_seconds from fleet_config); a job still running at the ceiling is killed and units without completion records are reported batch_job_timeout. Set request.remote.hosts to at least 5 to run one job per shard of at most 11 units, each within the ceiling
+[extracted] measure_openloop_ac.sh: klt sim (ac) produced no gradable envelope -- no measurement document.
+[extracted]   diagnostic: dc_homotopy_recovery  - DC operating point recovered via dynamic gmin stepping
+{
+  "schema_version": 1,
+  "error": {
+    "command": "pex",
+    "message": "--measure-command `bash sim/post-layout/measure_openloop_ac.sh` (extracted side) exited 1 -- stderr tail:\nrun.sh: klt sim exited 4 -- not a gradable envelope; nothing written to records/.\nrun.sh:   klt: batch job klt-sim-f44e6a665093 submitting to s3://<bucket>/jobs/klt-sim-f44e6a665093\nrun.sh:   klt sim: batch job klt-sim-f44e6a665093: submitted\nrun.sh:   klt sim: waiting for capacity: job klt-sim-f44e6a665093: launch refused [batch_no_capacity] -- batch-fleet-provision.sh launch failed (exit 75): error: 272 vCPU already running + 224 vCPU in flight (launches admitted but not yet in the inventory, 2am#9936) + 448 vCPU held by 14 other launch(es) with unconfirmed admission, counted here (2am#10327) + 480 vCPU held by 15 other waiting launch(es), not counted here (2am#10172) + 1 instance(s) of up to 32 vCPU exceeds BATCH_MAX_VCPU=640, and only 0 type(s) fit the -304 vCPU left (floor 2) \u2014 the spot quota is shared with ci-spot (batch-fleet.md \u00a7vCPU budget) (image profile sim: shared vCPU budget exceeded); attempt 1, 1637s of 1800s capacity wait left\nrun.sh:   klt sim: batch job klt-sim-f44e6a665093 launched; re-attach with `klt sim <request> --backend batch --attach klt-sim-f44e6a665093`\nrun.sh:   klt sim: batch job klt-sim-f44e6a665093 state=no status.json yet elapsed=2s\nrun.sh:   klt sim: batch job klt-sim-f44e6a665093: failed\nrun.sh:   klt sim: warning: batch job bound 13620s (options.timeout_s 300s x 45 units + 120s; a conservative fully-serial upper bound, not a runtime estimate) exceeds the fleet's whole-job ceiling of 3600s (max_job_seconds from fleet_config); a job still running at the ceiling is killed and units without completion records are reported batch_job_timeout. Set request.remote.hosts to at least 5 to run one job per shard of at most 11 units, each within the ceiling\nmeasure_openloop_ac.sh: klt sim (ac) produced no gradable envelope -- no measurement document.\n  diagnostic: dc_homotopy_recovery  - DC operating point recovered via dynamic gmin stepping"
+  }
+}
