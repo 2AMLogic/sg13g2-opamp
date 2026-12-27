@@ -49,7 +49,8 @@ NAMES = ({"av0_db", "gbw_hz", "phase_at_ugf_rad"}, {"ivdd_total_a", "vout_dc_v"}
 
 def spec_of(leg, corners):
     """The `request_spec` that asks for exactly these synthetic corners."""
-    return ({(c["process"], c["supply_v"]["vdd"], float(c["temperature_c"])) for c in corners},
+    return ({(c["process"], c["supply_v"]["vdd"], c["supply_v"]["vinp"], c["temperature_c"])
+             for c in corners},
             NAMES[leg])
 
 
@@ -637,6 +638,41 @@ class MeasureScript(unittest.TestCase):
                     self.assertEqual(r.stdout, "")
                     self.assertEqual(requests(calls), ["openloop_ac.request.json"])
                     self.assertIn(f"measured 1, requested {count}", r.stderr)
+
+    def test_exit_4_ac_requires_the_requested_input_bias(self):
+        with tempfile.TemporaryDirectory() as d:
+            ac = with_inconclusive(AC_SIM, d, "mos_tt", 1.08, 27)
+            with open(ac) as f:
+                env = json.load(f)
+            c = next(c for c in env["corners"]
+                     if c["corner_id"] == "mos_tt/vdd=1.200_vinp=0.600V/27C")
+            c["supply_v"]["vinp"] = 0.54  # valid at 1.08 V only
+            c["corner_id"] = "mos_tt/vdd=1.200_vinp=0.540V/27C"
+            with open(ac, "w") as f:
+                json.dump(env, f)
+            r, calls = measure({"STUB_KLT_AC": ac, "STUB_KLT_RC_AC": "4"})
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual(r.stdout, "")
+        self.assertEqual(requests(calls), ["openloop_ac.request.json"])
+        self.assertIn("mos_tt/vdd=1.200_vinp=0.540V/27C", r.stderr)
+        self.assertIn("outside the requested grid", r.stderr)
+
+    def test_exit_4_ac_rejects_boolean_phase(self):
+        with tempfile.TemporaryDirectory() as d:
+            ac = with_inconclusive(AC_SIM, d, "mos_tt", 1.08, 27)
+            with open(ac) as f:
+                env = json.load(f)
+            c = next(c for c in env["corners"]
+                     if c["corner_id"] == "mos_ff/vdd=1.320_vinp=0.660V/125C")
+            phase = next(m for m in c["measurements"] if m["name"] == "phase_at_ugf_rad")
+            phase["value"] = False
+            with open(ac, "w") as f:
+                json.dump(env, f)
+            r, calls = measure({"STUB_KLT_AC": ac, "STUB_KLT_RC_AC": "4"})
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual(r.stdout, "")
+        self.assertEqual(requests(calls), ["openloop_ac.request.json"])
+        self.assertIn("phase_at_ugf_rad has no finite value", r.stderr)
 
     def test_an_omitted_requested_op_measurement_is_loud(self):
         with tempfile.TemporaryDirectory() as d:

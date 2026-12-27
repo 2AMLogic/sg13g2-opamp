@@ -17,7 +17,7 @@ summary: `netlist_sha256` is the deck digest klt records as
 it reproduces only from the checkout that built it), `deck_content_sha256` is
 the path-independent digest of the same deck (issue #460).
 
-`convert` joins the two envelopes on (process, vdd, temperature) and prints the
+`convert` joins the two envelopes on (process, vdd, vinp, temperature) and prints the
 measurement document `klt pex --measure-command` expects. Each envelope is
 checked against the request `build` generated for its leg: the same corners,
 and every requested measurement on every graded corner. Loud, never partial:
@@ -49,6 +49,11 @@ import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+TOOLS = os.path.normpath(os.path.join(HERE, "..", "tools"))
+if TOOLS not in sys.path:
+    sys.path.insert(0, TOOLS)
+from klt_envelope import finite  # noqa: E402
+
 # The one bench definition, shared with the pre-layout leg (sim/open-loop-ac).
 KLT_DIR = os.path.join(HERE, "..", "open-loop-ac", "klt")
 PINS = ("vdd", "vss", "inn", "inp", "out", "ibias")
@@ -175,18 +180,21 @@ def diagnostics_text(c):
 
 
 def request_spec(path):
-    """-> ({(process, vdd, temp)}, {measurement name}): the corners and
+    """-> ({(process, vdd, vinp, temp)}, {measurement name}): the corners and
     measurements a generated `klt sim` request asks for."""
     with open(path) as f:
         req = json.load(f)
     cs = req["corners"]
-    keys = {(p["name"], round(v, 4), float(t)) for p in cs["process"]
-            for v in cs["supply_v"]["vdd"] for t in cs["temperature_c"]}
+    supply = cs["supply_v"]
+    # klt sweeps the two supplies together by index.
+    biases = list(zip(supply["vdd"], supply["vinp"], strict=True))
+    keys = {(p["name"], vdd, vinp, t) for p in cs["process"]
+            for vdd, vinp in biases for t in cs["temperature_c"]}
     return keys, {m["name"] for m in req["measurements"]}
 
 
 def _corners(path, what, spec):
-    """-> (envelope, {(process, vdd, temp): (values, why)}). `values` is the
+    """-> (envelope, {(process, vdd, vinp, temp): (values, why)}). `values` is the
     corner's finite graded measurements, or None for an `inconclusive` corner,
     whose `why` is its diagnostics text. `spec` is the leg's `request_spec`.
     Everything else exits."""
@@ -200,7 +208,11 @@ def _corners(path, what, spec):
         sys.exit(f"klt_measure: {what} klt sim error: {env['error'].get('message')}")
     out = {}
     for c in env.get("corners", []):
-        key = (c["process"], round(c["supply_v"]["vdd"], 4), float(c["temperature_c"]))
+        supply = c["supply_v"]
+        key = (c["process"], supply.get("vdd"), supply.get("vinp"), c["temperature_c"])
+        if set(supply) != {"vdd", "vinp"} or key not in grid:
+            sys.exit(f"klt_measure: {what} corner {c.get('corner_id')} with supplies {supply} "
+                     "is outside the requested grid")
         if key in out:
             sys.exit(f"klt_measure: {what} corner {c.get('corner_id')} reported twice")
         names = [m["name"] for m in c["measurements"]]
@@ -219,16 +231,16 @@ def _corners(path, what, spec):
         vals = {}
         for m in c["measurements"]:
             v = m.get("value")
-            if v is None or not math.isfinite(v):
+            if not finite(v):
                 sys.exit(f"klt_measure: {what} corner {c['corner_id']}: {m['name']} has no finite value ({m.get('status')})")
             vals[m["name"]] = v
         missing = requested - vals.keys()
         if missing:
             sys.exit(f"klt_measure: {what} corner {c['corner_id']}: missing {', '.join(sorted(missing))}")
         out[key] = (vals, "")
-    if set(out) != grid:
+    if len(out) != len(grid):
         sys.exit(f"klt_measure: {what} corners differ from the request: measured {len(out)}, "
-                 f"requested {len(grid)} ({len(grid - set(out))} missing, {len(set(out) - grid)} unrequested)")
+                 f"requested {len(grid)}")
     return env, out
 
 
@@ -244,7 +256,7 @@ def accept(what, path, spec):
     _, corners = _corners(path, what, spec)
     if not any(vals is None for vals, _ in corners.values()):
         sys.exit(f"klt_measure: {what} exited 4 with no inconclusive corner")
-    for (proc, vdd, temp), (vals, why) in sorted(corners.items()):
+    for (proc, vdd, _vinp, temp), (vals, why) in sorted(corners.items()):
         if vals is None:
             sys.stderr.write(f"klt_measure: {what} corner {proc}/{fmt_vdd(vdd)}V/{int(temp)}C "
                              f"graded inconclusive, carried as null rows: {why}\n")
@@ -257,7 +269,7 @@ def convert(ac_path, op_path, specs, out=sys.stdout):
         sys.exit(f"klt_measure: AC and OP envelopes cover different corners ({len(ac)} vs {len(op)})")
     corners = []
     for key in sorted(ac):
-        proc, vdd, temp = key
+        proc, vdd, vinp, temp = key
         a, a_why = ac[key]
         o, o_why = op[key]
         corner_id = f"{proc}/{fmt_vdd(vdd)}V/{int(temp)}C"
@@ -270,7 +282,6 @@ def convert(ac_path, op_path, specs, out=sys.stdout):
             rows = null_rows(ROWS, f"{why}; the DC regulation check cannot vouch for this corner")
             corners.append({"corner_id": corner_id, "measurements": rows})
             continue
-        vcm = vdd / 2
         vout = o["vout_dc_v"]
         # vout-only DC sanity, deliberately NOT the shared op_pass predicate
         # (sim/tools/op_sanity.py, issue #380): this check sys.exit()s the
@@ -279,8 +290,8 @@ def convert(ac_path, op_path, specs, out=sys.stdout):
         # (DROP_NODES) so BOTH legs run the identical bench -- a .SUBCKT DUT
         # from klt pex hides internal nodes, so the rail window cannot span
         # them here.
-        if abs(vout - vcm) > 0.15 * vdd or not (0.02 * vdd <= vout <= 0.98 * vdd):
-            sys.exit(f"klt_measure: {proc}/{vdd}V/{temp}C: non-regulating DC point (vout={vout:.4g} V, vcm={vcm:.4g} V)")
+        if abs(vout - vinp) > 0.15 * vdd or not (0.02 * vdd <= vout <= 0.98 * vdd):
+            sys.exit(f"klt_measure: {proc}/{vdd}V/{temp}C: non-regulating DC point (vout={vout:.4g} V, vcm={vinp:.4g} V)")
         iq = {"name": "iq_a", "value": o["ivdd_total_a"]}
         if a is None:
             # Only AC is inconclusive: its three rows carry no value; the
