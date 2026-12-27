@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -762,6 +763,47 @@ class RunPex(unittest.TestCase):
         d, r, kept = self.run_pex("", 4)
         self.assert_report_landed(d, r, 4)
         self.assertFalse(os.path.exists(os.path.join(d, "sim/post-layout/records")))
+
+
+class DrawnRunRecord(unittest.TestCase):
+    def test_extracted_ac_table_matches_runner_reports(self):
+        record = Path(HERE) / "records" / "20261227-162805-b24fc56e"
+        schematic = json.loads((record / "schematic/ac.runner-report.json").read_text())
+        extracted = json.loads((record / "extracted/ac.runner-report.json").read_text())
+        rows = {}
+        for line in (record / "README.md").read_text().splitlines():
+            if line.startswith("| `"):
+                name, *cells = (cell.strip() for cell in line.strip("|").split("|"))
+                rows[name.strip("`")] = cells
+
+        # A finite passing reading at a diagnostic-rejected corner cannot
+        # count towards the bound, even if every numeric reading passes.
+        graded = [c for c in extracted["corners"] if c["status"] in ("pass", "fail")]
+        for name in ("av0_db", "gbw_hz"):
+            with self.subTest(measurement=name):
+                summary = next(m for m in extracted["measurements"] if m["name"] == name)
+                within = sum(m["value"] >= summary["limits"]["min"]
+                             for c in graded for m in c["measurements"] if m["name"] == name)
+                verdict = rows[name][-1]
+                self.assertIn(summary["status"], verdict)
+                self.assertIn(f"{within}/{len(graded)}", verdict)
+
+        def values_by_corner(report, name):
+            return {c["corner_id"]: m["value"] for c in report["corners"]
+                    for m in c["measurements"] if m["name"] == name}
+
+        before = values_by_corner(schematic, "av0_db")
+        after = values_by_corner(extracted, "av0_db")
+        self.assertEqual(before.keys(), after.keys())
+        gain_delta = [after[k] - before[k] for k in before]
+        self.assertIn(f"{min(gain_delta):+.5f} to {max(gain_delta):+.5f} dB", rows["av0_db"])
+
+        phase = values_by_corner(extracted, "phase_at_ugf_rad")
+        failed, = (c for c in graded if c["status"] == "fail")
+        pm = 180 + math.degrees(phase[failed["corner_id"]])
+        self.assertIn(f"{pm:.2f} deg", rows["pm_deg"][1])
+        self.assertIn("FAIL", rows["pm_deg"][-1])
+        self.assertIn(failed["corner_id"], rows["pm_deg"][-1])
 
 
 if __name__ == "__main__":
