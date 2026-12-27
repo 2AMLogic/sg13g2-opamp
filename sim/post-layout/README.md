@@ -70,50 +70,75 @@ OP including the external 10 uA ibias.
 
 ## Status (issue #86)
 
-**The first run on the drawn netlist (2026-12-27) fails phase margin on the
-extracted leg and wrote no `pex_report.json`; item 7 stays uncited.**
-`bash layout/opamp_core/run_pex.sh` from `b24fc56e` (host `klt
-0.10.14.dev890`, fleet runner `klt 0.10.0`, PDK 0.3.0) got all three of its
-batch submissions admitted -- the first two after ~22 min of
-`batch_no_capacity` each, the third after ~5 min. Both legs use the drawn
-fingering (DR 0008). Across the 45 paired raw AC readings, extracted gain is 0.00074 to 0.00158 dB higher,
-GBW is 0.60 to 0.75 % lower and phase margin is 0.45 to 0.69 deg lower.
-These differences include the expanded fingers, explicit diffusion areas
-and perimeters, and extracted interconnect R/C.
+**The first complete run on the drawn netlist (2026-12-27) fails phase
+margin on the extracted leg; item 7 stays uncited.** `bash
+layout/opamp_core/run_pex.sh` from `e235e5e9` (host `klt
+0.10.14.dev1248`, fleet runner `klt 0.10.0`, PDK 0.3.0) had all four of its
+batch submissions admitted and wrote `layout/opamp_core/pex_report.json`:
+`measurement.mode: command`, 180 `delta[]` rows over 45 corners,
+`status: error` -- 176 `pass`, 0 `fail`, 4 `error`. The four client
+envelopes, each with its batch job id in `environment.remote`, are under
+[`records/20261227-225831-e235e5e9/`](records/20261227-225831-e235e5e9/README.md).
+`python3 sim/post-layout/check_bounds.py layout/opamp_core/pex_report.json`
+exits 1:
 
-The extracted AC job (`klt-sim-f44e6a665093`) returned 43 pass, 1 fail
-and 1 inconclusive. Extracted extrema below use the 44 gradable corners.
+    FAIL (1 unresolved) av0_db: worst extracted 42.6763 dB at mos_fs/1.08V/125C (bound >= 37.8)
+               unresolved: mos_tt/1.08V/27C (no extracted value)
+    FAIL (1 unresolved) gbw_hz: worst extracted 8.17887e+06 Hz at mos_ss/1.08V/-40C (bound >= 4.74e+06)
+               unresolved: mos_tt/1.08V/27C (no extracted value)
+    FAIL (1 of 44 graded corners, 1 unresolved) pm_deg: worst extracted 59.8136 deg at mos_ff/1.32V/125C (bound >= 60)
+               violates: mos_ff/1.32V/125C
+               unresolved: mos_tt/1.08V/27C (no extracted value)
+    FAIL (1 unresolved) iq_a: worst extracted 8.48472e-05 A at mos_ff/1.32V/125C (bound <= 0.0001197)
+               unresolved: mos_tt/1.08V/27C (no extracted value)
 
-| Row | Schematic worst | Extracted worst | Bound | Extracted result |
+Both legs use the drawn fingering (DR 0008) and the bench AC-grounds `inn`
+(#241). Across the 44 graded corners, extracted gain is 0.00074 to 0.00158
+dB higher, GBW is 0.60 to 0.75 % lower, phase margin is 0.45 to 0.69 deg
+lower and Iq is 4.4 to 7.7 nA lower. These differences include the expanded
+fingers, explicit diffusion areas and perimeters, and extracted interconnect
+R/C.
+
+| Row | Schematic worst | Extracted worst | Bound | Extracted result (44 graded + 1 unresolved corner) |
 |---|---|---|---|---|
-| DC gain | 42.68 dB | 42.68 dB | >= 37.8 dB | inconclusive (44/44 gradable corners within bounds) |
-| GBW | 8.23 MHz | 8.18 MHz | >= 4.74 MHz | inconclusive (44/44 gradable corners within bounds) |
-| Phase margin | 60.46 deg | **59.81 deg** | >= 60 deg | **FAIL** at `mos_ff/1.32 V/125 C` |
-| Iq | 84.85 uA | not run | <= 119.7 uA | unmeasured post-layout |
+| DC gain | 42.68 dB | 42.68 dB | >= 37.8 dB | FAIL (1 unresolved); 44/44 graded corners within bound |
+| GBW into 2 pF | 8.23 MHz | 8.18 MHz | >= 4.74 MHz | FAIL (1 unresolved); 44/44 graded corners within bound |
+| Phase margin | 60.46 deg | **59.81 deg** | >= 60 deg | **FAIL** (1 of 44 graded corners, 1 unresolved) at `mos_ff/1.32V/125C` |
+| Iq | 84.85 uA | 84.85 uA | <= 119.7 uA | FAIL (1 unresolved); 44/44 graded corners within bound |
 
-At fast/hot the extracted phase margin is 0.64 deg below the schematic
-reading (difference before rounding). [#767](https://github.com/2AMLogic/sg13g2-opamp/issues/767)
-tracks the design margin there.
+- **Phase margin** at `mos_ff/1.32 V/125 C` is 59.81 deg extracted against
+  60.46 deg schematic: the pre-layout margin there is 0.46 deg and the
+  parasitics cost 0.64. The next three lowest extracted corners
+  (`mos_ff/1.32 V/27 C`, `mos_sf/1.32 V/125 C`, `mos_ss/1.32 V/125 C`) are
+  within 0.27 deg of the bound. [#767](https://github.com/2AMLogic/sg13g2-opamp/issues/767)
+  tracks the design margin.
+- **The unresolved corner**, `mos_tt/1.08 V/27 C`: ngspice recovered the DC
+  point by source stepping after dynamic gmin stepping failed, on the
+  extracted AC leg and again on the extracted OP leg. The bench's
+  `options.fail_on_diagnostic` lists `nonconvergence`, so both legs graded
+  the corner `inconclusive` and `klt sim` exited 4. The measure command
+  carried the corner (#768): its four rows carry `value: null`, `klt pex`
+  graded them `error`, and no number from that corner is cited. The other
+  44 corners of each leg were graded.
 
-At `mos_tt/1.08 V/27 C`, ngspice recovered the DC point by source stepping
-after dynamic gmin stepping failed. All three raw values meet their limits,
-but the bench grades the corner inconclusive because `options.fail_on_diagnostic`
-lists `nonconvergence`. `klt sim` exited 4, the measure command produced no
-document and `klt pex` exited 1. The driver restored the previous extracted
-netlist. Only the schematic leg completed the OP check for DC regulation.
-[#768](https://github.com/2AMLogic/sg13g2-opamp/issues/768) tracks the harness
-change. [#86](https://github.com/2AMLogic/sg13g2-opamp/issues/86) remains open
-for the command-mode report and the client envelopes.
+No bound moved. Quiescent current is measured post-layout for the first time
+on this netlist. `klt pex` exits 4 on the `error` rows; `run_pex.sh` keeps
+the report and the exit code.
 
-The evidence is kept under
-[`records/20261227-162805-b24fc56e/`](records/20261227-162805-b24fc56e/README.md):
-the three runner reports with their job ids, the netlist the extracted job
-staged (`e1e454e5…`, 32 devices / 9 nets, reproduced byte-identically by
-`klt pex --extract-only`), and an `extract-only` pex envelope kept for its
-disclosures only (`body_bias: biased`, `model_mismatch.kind: count_only`, the
-extraction model; contact and via resistance are not included). The
-superseded #236 `pex_report.json` and `opamp_core_pex.spice` beside the GDS
-are unchanged and still must not be cited.
+The earlier run the same day (2026-12-27 16:28, from `b24fc56e`, host `klt
+0.10.14.dev890`) reached the same extracted AC result -- 43 pass, 1 fail, 1
+inconclusive, same corner, 59.81 deg -- but `measure_openloop_ac.sh` was
+then loud by design and produced no document for the leg, so `klt pex`
+exited 1, the extracted OP leg was never submitted, no report was written,
+and `run_pex.sh` restored the previous extracted netlist. Its runner
+reports, job status records and staged netlist are kept under
+[`records/20261227-162805-b24fc56e/`](records/20261227-162805-b24fc56e/README.md).
+The extracted netlist is byte-identical between the two runs (`e1e454e5…`,
+32 devices / 9 nets, no dummy columns).
+
+The superseded #236 `pex_report.json` and `opamp_core_pex.spice` beside the
+GDS were replaced by this run's; they remain in the history of those two
+paths and still must not be cited.
 
 *Earlier state, kept for the record.* The #236 run wrote
 `layout/opamp_core/pex_report.json` (180 `delta[]` rows, all pass) and

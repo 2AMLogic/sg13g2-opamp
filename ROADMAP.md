@@ -30,7 +30,7 @@ graded at the klayout-tools revision in `signoff/klt-pin.txt`, v0.8.0) marks
 | 4 LVS clean | met | `layout/opamp_core/lvs_report.json`, `match` |
 | 5 Corner verification | unmet, `check_failed` | Of seven cited `klt sim` envelopes, noise, systematic offset and swing miss their bounds. The register also lists `cmrr_mismatch` in `detail.declared_gaps`. |
 | 6 Monte Carlo evidence | unmet, `no_evidence` | offset and CMRR campaigns exist as harness records; no `klt yield` report, and no ratified per-draw limit or target yield |
-| 7 Post-layout | unmet, `no_evidence` | The first `klt pex` run on the drawn netlist (2026-12-27, #86) fails phase margin on the extracted leg at `mos_ff/1.32 V/125 C` (59.81 deg vs 60) and wrote no report; evidence in `sim/post-layout/records/20261227-162805-b24fc56e/`, follow-ups #767 (design) and #768 (harness) (`signoff/README.md`, "Item 7") |
+| 7 Post-layout | unmet, `no_evidence` | The `klt pex` report on the drawn netlist (2026-12-27, #86) fails phase margin on the extracted leg at `mos_ff/1.32 V/125 C` (59.81 deg vs 60) and carries one unresolved corner (`mos_tt/1.08 V/27 C`, inconclusive on both extracted legs); report `layout/opamp_core/pex_report.json`, envelopes in `sim/post-layout/records/20261227-225831-e235e5e9/`, follow-up #767 (design) (`signoff/README.md`, "Item 7") |
 | 8 Characterization report | unmet, `check_failed` | `signoff/characterization/reports/20261127-060706-47d6403.md` is FAIL: 9 of 12 ratified bounds pass, `input_noise`, `offset_systematic` and `swing_span` miss as written |
 | 9 Testbenches shipped | met | `signoff/evidence/testbenches.json` |
 | 10 Repo hygiene | met | `signoff/evidence/hygiene.json` |
@@ -120,11 +120,13 @@ the held branch of PR #303. See the first open question.
   drawn-netlist report with their three rows graded `UNVERIFIED`.
 - **Post-layout citation, T1 item 7**
   ([#86](https://github.com/2AMLogic/sg13g2-opamp/issues/86)). The 2026-12-27
-  run used the drawn fingering on both legs. The extracted leg failed phase
-  margin at `mos_ff/1.32 V/125 C` (#767), and an inconclusive TT corner
-  stopped the run before extracted OP (#768). #86 remains open for the
-  180-row command-mode report and client envelopes with batch job IDs.
-  Citation requires the extracted leg to clear every bound.
+  runs used the drawn fingering on both legs. The complete command-mode
+  report (180 rows, four client envelopes with batch job IDs) is committed:
+  the extracted leg failed phase margin at `mos_ff/1.32 V/125 C` (#767), and
+  `mos_tt/1.08 V/27 C` is unresolved (inconclusive on both extracted legs;
+  #768 made the harness carry it instead of aborting, #770). Item 7 stays
+  uncited. Citation requires a run whose extracted leg clears every bound
+  at every graded corner.
 - **Statistical rows as `klt yield` evidence, T1 item 6**
   ([#105](https://github.com/2AMLogic/sg13g2-opamp/issues/105)), after #108,
   on the drawn netlist (DR-0015 step 4).

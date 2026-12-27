@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "status": "pass",
+  "status": "error",
   "layout": {
     "path": "layout/opamp_core/opamp_core.gds",
     "scope": "repo"
@@ -13,23 +13,60 @@
     "path": "design/netlist/opamp_core.spice",
     "scope": "repo"
   },
-  "reference_netlist_sha256": "sha256:4cddebec6a043f682bb74a463ac3e72112f33ad341d19575a0606f276e18db37",
+  "reference_netlist_sha256": "sha256:6f2107107ee9903a465d4e06ffe9333c97d0635bb01d33f74fcf568cc9d588cc",
   "extraction": {
     "deck": "sg13g2",
-    "device_count": 38,
+    "netlist_adaptation": null,
+    "device_count": 32,
     "net_count": 9,
-    "netlist_sha256": "03db91a88151fadba6109cc93a950d6c22b11356bbd74c8b74142699975329f2",
+    "netlist_sha256": "e1e454e5d91dc81f0cf523c835753fbc49be9f864de41935b1d75a633fa9765b",
     "model": {
       "capacitance": "net-to-ground for every net's own (non-coupled) area/perimeter, plus net-to-net for the vertical-overlap coupling `coupling` describes below -- a coupled net pair gets a direct capacitor between their two hub nodes, not just capacitors to the deck's ground/substrate net",
       "coupling": "vertical overlap (crossover) unconditionally -- where one net's conductor on an adjacent metal level sits directly over another *distinct* net's conductor, that overlap area is charged between the two nets instead of to ground (issue #760) -- plus lateral (same-layer, sidewall) coupling, but only for a net pair naming one of the caller's declared `--critical-net` nets (issue #976): facing-edge length within that layer's own minimum-spacing lookback is charged between the two nets, *additively* (not deducted from either net's substrate fringe term, unlike the vertical case -- a known simplification). Any same-layer pair with neither side named `--critical-net`, and fringe shielding in general, are still not modelled",
-      "resistance": "single lumped series resistance per net, distributed as a star across that net's device terminals (issue #592) -- not a per-segment, distributed RC ladder, *unless* `--distributed-rc` names this net via `--critical-net` (issue #977, Epic #709 Phase 2b): then the net's terminals are ordered along their approximate physical spread and its total R/C is broken into a chain of per-segment resistors (segment length proportional to inter-terminal distance) with a ground capacitor at each terminal node (proportional to its adjacent segment length/2), instead of one star hub -- still an approximation (terminal position is a device-placement proxy, not true per-segment routing geometry), but a strictly finer-grained one than the single-hub star",
+      "resistance": "single lumped series resistance per net, counted from the sheet resistance of the net's conductor fragments (poly and the metal stack) only -- contact and via (cut) resistance is not part of the written star or ladder, although a terminal's own contact or via stack sits in series with its leg: each net's `cut_landings[]` lists the landings left out with the deck's per-cut ohms (`null` where it curates none), `unlisted_cut_count` counts the net's other cuts, and `--resistance-graph` prices the landings between conductor roles it models into its terminal-pair matrix (issue #10571). The total is distributed as a star across that net's device terminals (issue #592) -- not a per-segment, distributed RC ladder, *unless* `--distributed-rc` names this net via `--critical-net` (issue #977, Epic #709 Phase 2b): then the net's terminals are ordered along their approximate physical spread and its total R/C is broken into a chain of per-segment resistors (segment length proportional to inter-terminal distance) with a ground capacitor at each terminal node (proportional to its adjacent segment length/2), instead of one star hub -- still an approximation (terminal position is a device-placement proxy, not true per-segment routing geometry), but a strictly finer-grained one than the single-hub star",
       "frequency": "quasi-static -- one frequency-independent R and C per net; no skin effect, no distributed transmission-line behavior"
     },
     "critical_nets": [],
     "distributed_rc": false,
     "mom_rlc_override": null,
     "label_layers": null,
+    "device_models": null,
+    "device_classes": [
+      "nfet",
+      "pfet",
+      "cap_cmim",
+      "rfcmim",
+      "cap_cmomi",
+      "cap_cmomf",
+      "resistor",
+      "dantenna",
+      "dpantenna",
+      "inductor",
+      "inductor3"
+    ],
+    "unsupported_devices": [],
     "rename_declared_pins": false,
+    "tie_declared_pins": false,
+    "pdk": {
+      "variant": "ihp-sg13g2",
+      "root": {
+        "path": null,
+        "scope": "external"
+      },
+      "version": "fetched:0.3.0"
+    },
+    "substrate_dc_tie": {
+      "resistance_ohm": 1000000000000.0,
+      "mode": "shunt",
+      "nets": [
+        {
+          "net": "vsubs",
+          "device": "Rvsubs_dctie"
+        }
+      ],
+      "node_scope": "global",
+      "reference_node": "0"
+    },
     "parasitic_integrity": {
       "short_threshold_ohm": 1.0,
       "cap_tolerance": {
@@ -45,6 +82,7 @@
       "suspicious_resistors": 0,
       "short_candidates": 0,
       "capacitance_mismatches": 0,
+      "poly_dominant_nets": 0,
       "nets": [
         {
           "net": "\\$3",
@@ -92,6 +130,25 @@
                 "absolute_ff": 1e-06,
                 "relative": 1e-09
               }
+            },
+            "poly_dominance": {
+              "status": "pass",
+              "cause": null,
+              "poly_resistance_ohm": 0.0,
+              "metal_resistance_ohm": 13.8596,
+              "poly_dead_end_ohm": null,
+              "gate_terminal_count": 0,
+              "non_gate_terminal_count": 6,
+              "non_gate_terminals": [
+                "$12.S",
+                "$15.S",
+                "$14.S",
+                "$13.S",
+                "$3.D",
+                "$2.D"
+              ],
+              "details_truncated": false,
+              "reason": null
             }
           }
         },
@@ -133,14 +190,31 @@
             },
             "capacitance": {
               "status": "pass",
-              "declared_ff": 7.017582,
-              "computed_ff": 7.017582,
+              "declared_ff": 7.015709,
+              "computed_ff": 7.015709,
               "delta_ff": 0.0,
               "reason": null,
               "tolerance": {
                 "absolute_ff": 1e-06,
                 "relative": 1e-09
               }
+            },
+            "poly_dominance": {
+              "status": "pass",
+              "cause": null,
+              "poly_resistance_ohm": 0.0,
+              "metal_resistance_ohm": 19.7225,
+              "poly_dead_end_ohm": null,
+              "gate_terminal_count": 4,
+              "non_gate_terminal_count": 4,
+              "non_gate_terminals": [
+                "$13.D",
+                "$17.D",
+                "$18.D",
+                "$14.D"
+              ],
+              "details_truncated": false,
+              "reason": null
             }
           }
         },
@@ -182,14 +256,32 @@
             },
             "capacitance": {
               "status": "pass",
-              "declared_ff": 10.08496,
-              "computed_ff": 10.08496,
+              "declared_ff": 10.234443,
+              "computed_ff": 10.234443,
               "delta_ff": 0.0,
               "reason": null,
               "tolerance": {
                 "absolute_ff": 1e-06,
                 "relative": 1e-09
               }
+            },
+            "poly_dominance": {
+              "status": "pass",
+              "cause": null,
+              "poly_resistance_ohm": 0.0,
+              "metal_resistance_ohm": 26.1374,
+              "poly_dead_end_ohm": null,
+              "gate_terminal_count": 12,
+              "non_gate_terminal_count": 5,
+              "non_gate_terminals": [
+                "$32.B",
+                "$16.D",
+                "$19.D",
+                "$15.D",
+                "$12.D"
+              ],
+              "details_truncated": false,
+              "reason": null
             }
           }
         },
@@ -239,12 +331,27 @@
                 "absolute_ff": 1e-06,
                 "relative": 1e-09
               }
+            },
+            "poly_dominance": {
+              "status": "pass",
+              "cause": null,
+              "poly_resistance_ohm": 0.0,
+              "metal_resistance_ohm": 16.9719,
+              "poly_dead_end_ohm": null,
+              "gate_terminal_count": 11,
+              "non_gate_terminal_count": 2,
+              "non_gate_terminals": [
+                "$1.D",
+                "$4.D"
+              ],
+              "details_truncated": false,
+              "reason": null
             }
           }
         },
         {
           "net": "inn",
-          "net_id": 7,
+          "net_id": 8,
           "rc_model": "lumped",
           "integrity": {
             "open": {
@@ -288,12 +395,24 @@
                 "absolute_ff": 1e-06,
                 "relative": 1e-09
               }
+            },
+            "poly_dominance": {
+              "status": "not_applicable",
+              "cause": null,
+              "poly_resistance_ohm": 0.0,
+              "metal_resistance_ohm": 4.7103,
+              "poly_dead_end_ohm": null,
+              "gate_terminal_count": 2,
+              "non_gate_terminal_count": 0,
+              "non_gate_terminals": [],
+              "details_truncated": false,
+              "reason": "no non-gate leg: every leg is a MOS gate, so the poly term is each leg's own lead resistance"
             }
           }
         },
         {
           "net": "inp",
-          "net_id": 8,
+          "net_id": 7,
           "rc_model": "lumped",
           "integrity": {
             "open": {
@@ -337,6 +456,18 @@
                 "absolute_ff": 1e-06,
                 "relative": 1e-09
               }
+            },
+            "poly_dominance": {
+              "status": "not_applicable",
+              "cause": null,
+              "poly_resistance_ohm": 0.0,
+              "metal_resistance_ohm": 5.5024,
+              "poly_dead_end_ohm": null,
+              "gate_terminal_count": 2,
+              "non_gate_terminal_count": 0,
+              "non_gate_terminals": [],
+              "details_truncated": false,
+              "reason": "no non-gate leg: every leg is a MOS gate, so the poly term is each leg's own lead resistance"
             }
           }
         },
@@ -378,14 +509,47 @@
             },
             "capacitance": {
               "status": "pass",
-              "declared_ff": 16.414749,
-              "computed_ff": 16.414749,
+              "declared_ff": 16.582416,
+              "computed_ff": 16.582416,
               "delta_ff": 0.0,
               "reason": null,
               "tolerance": {
                 "absolute_ff": 1e-06,
                 "relative": 1e-09
               }
+            },
+            "poly_dominance": {
+              "status": "pass",
+              "cause": null,
+              "poly_resistance_ohm": 0.0,
+              "metal_resistance_ohm": 24.0959,
+              "poly_dead_end_ohm": null,
+              "gate_terminal_count": 0,
+              "non_gate_terminal_count": 20,
+              "non_gate_terminals": [
+                "$11.D",
+                "$32.A",
+                "$30.D",
+                "$31.S",
+                "$28.D",
+                "$26.D",
+                "$24.D",
+                "$22.D",
+                "$20.D",
+                "$21.S",
+                "$29.S",
+                "$27.S",
+                "$25.S",
+                "$23.S",
+                "$9.D",
+                "$7.D",
+                "$5.D",
+                "$6.S",
+                "$10.S",
+                "$8.S"
+              ],
+              "details_truncated": false,
+              "reason": null
             }
           }
         },
@@ -427,14 +591,47 @@
             },
             "capacitance": {
               "status": "pass",
-              "declared_ff": 20.240201,
-              "computed_ff": 20.240201,
+              "declared_ff": 20.335716,
+              "computed_ff": 20.335716,
               "delta_ff": 0.0,
               "reason": null,
               "tolerance": {
                 "absolute_ff": 1e-06,
                 "relative": 1e-09
               }
+            },
+            "poly_dominance": {
+              "status": "pass",
+              "cause": null,
+              "poly_resistance_ohm": 0.0,
+              "metal_resistance_ohm": 46.6456,
+              "poly_dead_end_ohm": null,
+              "gate_terminal_count": 0,
+              "non_gate_terminal_count": 32,
+              "non_gate_terminals": [
+                "$16.S",
+                "$16.B",
+                "$20.S",
+                "$20.B",
+                "$21.B",
+                "$31.D",
+                "$31.B",
+                "$30.B",
+                "$29.B",
+                "$28.B",
+                "$27.B",
+                "$26.B",
+                "$25.B",
+                "$24.B",
+                "$23.B",
+                "$22.B",
+                "$18.B",
+                "$17.B",
+                "$19.B",
+                "$18.S"
+              ],
+              "details_truncated": true,
+              "reason": null
             }
           }
         },
@@ -484,18 +681,53 @@
                 "absolute_ff": 1e-06,
                 "relative": 1e-09
               }
+            },
+            "poly_dominance": {
+              "status": "pass",
+              "cause": null,
+              "poly_resistance_ohm": 0.0,
+              "metal_resistance_ohm": 53.3204,
+              "poly_dead_end_ohm": null,
+              "gate_terminal_count": 0,
+              "non_gate_terminal_count": 26,
+              "non_gate_terminals": [
+                "$1.S",
+                "$5.S",
+                "$3.S",
+                "$4.S",
+                "$2.S",
+                "$10.D",
+                "$11.S",
+                "$8.D",
+                "$9.S",
+                "$7.S",
+                "$6.D",
+                "$1.B",
+                "$2.B",
+                "$3.B",
+                "$4.B",
+                "$5.B",
+                "$6.B",
+                "$7.B",
+                "$8.B",
+                "$9.B"
+              ],
+              "details_truncated": true,
+              "reason": null
             }
           }
         }
       ]
     }
   },
+  "tops": null,
   "body_bias": {
     "status": "biased",
     "unbiased_device_count": 0,
     "unbiased_nets": [],
     "unbiased_pmos_body_nets": []
   },
+  "digital_in_place": null,
   "measurement": {
     "mode": "command",
     "command": [
@@ -539,1443 +771,2183 @@
   "delta": [
     {
       "spec_row": "av0_db",
+      "testbench": null,
+      "measurement": "av0_db",
       "corner_id": "mos_ff/1.08V/-40C",
-      "schematic_value": 42.2865530594,
-      "extracted_value": 47.54167701446,
-      "delta_pct": 12.427,
-      "status": "pass"
+      "schematic_value": 47.29373566536,
+      "extracted_value": 47.29520771947,
+      "delta_pct": 0.003,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "gbw_hz",
+      "testbench": null,
+      "measurement": "gbw_hz",
       "corner_id": "mos_ff/1.08V/-40C",
-      "schematic_value": 6110652.735486,
-      "extracted_value": 7540769.79173,
-      "delta_pct": 23.404,
-      "status": "pass"
+      "schematic_value": 12301307.80516,
+      "extracted_value": 12219714.59841,
+      "delta_pct": -0.663,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "pm_deg",
+      "testbench": null,
+      "measurement": "pm_deg",
       "corner_id": "mos_ff/1.08V/-40C",
-      "schematic_value": 78.0549264849094,
-      "extracted_value": 76.93953527739052,
-      "delta_pct": -1.429,
-      "status": "pass"
+      "schematic_value": 63.9364766935917,
+      "extracted_value": 63.316420732710185,
+      "delta_pct": -0.97,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "iq_a",
+      "testbench": null,
+      "measurement": "iq_a",
       "corner_id": "mos_ff/1.08V/-40C",
-      "schematic_value": 0.0001118058572027,
-      "extracted_value": 7.937959464788e-05,
-      "delta_pct": -29.002,
-      "status": "pass"
+      "schematic_value": 7.939122023053e-05,
+      "extracted_value": 7.938477511277e-05,
+      "delta_pct": -0.008,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "av0_db",
+      "testbench": null,
+      "measurement": "av0_db",
       "corner_id": "mos_ff/1.08V/27C",
-      "schematic_value": 40.92273607872,
-      "extracted_value": 45.62538503247,
-      "delta_pct": 11.492,
-      "status": "pass"
+      "schematic_value": 45.54357752099,
+      "extracted_value": 45.54472918502,
+      "delta_pct": 0.003,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "gbw_hz",
+      "testbench": null,
+      "measurement": "gbw_hz",
       "corner_id": "mos_ff/1.08V/27C",
-      "schematic_value": 5555733.803357,
-      "extracted_value": 6931280.227311,
-      "delta_pct": 24.759,
-      "status": "pass"
+      "schematic_value": 11369608.14548,
+      "extracted_value": 11286714.76159,
+      "delta_pct": -0.729,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "pm_deg",
+      "testbench": null,
+      "measurement": "pm_deg",
       "corner_id": "mos_ff/1.08V/27C",
-      "schematic_value": 77.54389484644872,
-      "extracted_value": 76.40985355742642,
-      "delta_pct": -1.462,
-      "status": "pass"
+      "schematic_value": 62.955874592214926,
+      "extracted_value": 62.34662054293743,
+      "delta_pct": -0.968,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "iq_a",
+      "testbench": null,
+      "measurement": "iq_a",
       "corner_id": "mos_ff/1.08V/27C",
-      "schematic_value": 0.0001066368015688,
-      "extracted_value": 7.998106804297e-05,
-      "delta_pct": -24.997,
-      "status": "pass"
+      "schematic_value": 7.999091756369e-05,
+      "extracted_value": 7.998539179938e-05,
+      "delta_pct": -0.007,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "av0_db",
+      "testbench": null,
+      "measurement": "av0_db",
       "corner_id": "mos_ff/1.08V/125C",
-      "schematic_value": 39.07913681724,
-      "extracted_value": 43.10575765498,
-      "delta_pct": 10.304,
-      "status": "pass"
+      "schematic_value": 43.43101915322,
+      "extracted_value": 43.43176178436,
+      "delta_pct": 0.002,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "gbw_hz",
+      "testbench": null,
+      "measurement": "gbw_hz",
       "corner_id": "mos_ff/1.08V/125C",
-      "schematic_value": 4879698.728091,
-      "extracted_value": 6136294.179132,
-      "delta_pct": 25.751,
-      "status": "pass"
+      "schematic_value": 9963967.177359,
+      "extracted_value": 9896301.64253,
+      "delta_pct": -0.679,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "pm_deg",
+      "testbench": null,
+      "measurement": "pm_deg",
       "corner_id": "mos_ff/1.08V/125C",
-      "schematic_value": 77.0531700594658,
-      "extracted_value": 75.99298700713591,
-      "delta_pct": -1.376,
-      "status": "pass"
+      "schematic_value": 62.608123313190376,
+      "extracted_value": 62.00652149823185,
+      "delta_pct": -0.961,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "iq_a",
+      "testbench": null,
+      "measurement": "iq_a",
       "corner_id": "mos_ff/1.08V/125C",
-      "schematic_value": 0.0001012926684627,
-      "extracted_value": 8.103096696632e-05,
-      "delta_pct": -20.003,
-      "status": "pass"
+      "schematic_value": 8.103879407159e-05,
+      "extracted_value": 8.103428983286e-05,
+      "delta_pct": -0.006,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "av0_db",
+      "testbench": null,
+      "measurement": "av0_db",
       "corner_id": "mos_ff/1.20V/-40C",
-      "schematic_value": 43.08932966989,
-      "extracted_value": 48.59428118516,
-      "delta_pct": 12.776,
-      "status": "pass"
+      "schematic_value": 48.39766153709,
+      "extracted_value": 48.39917954333,
+      "delta_pct": 0.003,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "gbw_hz",
+      "testbench": null,
+      "measurement": "gbw_hz",
       "corner_id": "mos_ff/1.20V/-40C",
-      "schematic_value": 6113425.320368,
-      "extracted_value": 7729652.265745,
-      "delta_pct": 26.437,
-      "status": "pass"
+      "schematic_value": 13058785.8908,
+      "extracted_value": 12965966.29978,
+      "delta_pct": -0.711,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "pm_deg",
+      "testbench": null,
+      "measurement": "pm_deg",
       "corner_id": "mos_ff/1.20V/-40C",
-      "schematic_value": 78.13242029591696,
-      "extracted_value": 76.91678821218511,
-      "delta_pct": -1.556,
-      "status": "pass"
+      "schematic_value": 62.75242955048756,
+      "extracted_value": 62.110836590866626,
+      "delta_pct": -1.022,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "iq_a",
+      "testbench": null,
+      "measurement": "iq_a",
       "corner_id": "mos_ff/1.20V/-40C",
-      "schematic_value": 0.0001150322080817,
-      "extracted_value": 8.185520494086e-05,
-      "delta_pct": -28.841,
-      "status": "pass"
+      "schematic_value": 8.186746531928e-05,
+      "extracted_value": 8.186044817937e-05,
+      "delta_pct": -0.009,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "av0_db",
+      "testbench": null,
+      "measurement": "av0_db",
       "corner_id": "mos_ff/1.20V/27C",
-      "schematic_value": 41.99811567992,
-      "extracted_value": 46.70916285273,
-      "delta_pct": 11.217,
-      "status": "pass"
+      "schematic_value": 46.70161557484,
+      "extracted_value": 46.70280321598,
+      "delta_pct": 0.003,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "gbw_hz",
+      "testbench": null,
+      "measurement": "gbw_hz",
       "corner_id": "mos_ff/1.20V/27C",
-      "schematic_value": 5640896.471214,
-      "extracted_value": 7157574.64421,
-      "delta_pct": 26.887,
-      "status": "pass"
+      "schematic_value": 12029621.53723,
+      "extracted_value": 11944279.82111,
+      "delta_pct": -0.709,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "pm_deg",
+      "testbench": null,
+      "measurement": "pm_deg",
       "corner_id": "mos_ff/1.20V/27C",
-      "schematic_value": 77.41793140267514,
-      "extracted_value": 76.16442522881133,
-      "delta_pct": -1.619,
-      "status": "pass"
+      "schematic_value": 61.78295647916502,
+      "extracted_value": 61.14103957379041,
+      "delta_pct": -1.039,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "iq_a",
+      "testbench": null,
+      "measurement": "iq_a",
       "corner_id": "mos_ff/1.20V/27C",
-      "schematic_value": 0.0001094557420857,
-      "extracted_value": 8.223713453615e-05,
-      "delta_pct": -24.867,
-      "status": "pass"
+      "schematic_value": 8.224749279774e-05,
+      "extracted_value": 8.22414946775e-05,
+      "delta_pct": -0.007,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "av0_db",
+      "testbench": null,
+      "measurement": "av0_db",
       "corner_id": "mos_ff/1.20V/125C",
-      "schematic_value": 40.45971220051,
-      "extracted_value": 44.2250621391,
-      "delta_pct": 9.306,
-      "status": "pass"
+      "schematic_value": 44.64118716114,
+      "extracted_value": 44.64195451738,
+      "delta_pct": 0.002,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "gbw_hz",
+      "testbench": null,
+      "measurement": "gbw_hz",
       "corner_id": "mos_ff/1.20V/125C",
-      "schematic_value": 4997510.690576,
-      "extracted_value": 6342619.221226,
-      "delta_pct": 26.916,
-      "status": "pass"
+      "schematic_value": 10497872.44997,
+      "extracted_value": 10421068.85094,
+      "delta_pct": -0.732,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "pm_deg",
+      "testbench": null,
+      "measurement": "pm_deg",
       "corner_id": "mos_ff/1.20V/125C",
-      "schematic_value": 76.75326404568537,
-      "extracted_value": 75.63952606078719,
-      "delta_pct": -1.451,
-      "status": "pass"
+      "schematic_value": 61.4693879418964,
+      "extracted_value": 60.85286820605262,
+      "delta_pct": -1.003,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "iq_a",
+      "testbench": null,
+      "measurement": "iq_a",
       "corner_id": "mos_ff/1.20V/125C",
-      "schematic_value": 0.0001036395218301,
-      "extracted_value": 8.299848674564e-05,
-      "delta_pct": -19.916,
-      "status": "pass"
+      "schematic_value": 8.300665937592e-05,
+      "extracted_value": 8.300182875509e-05,
+      "delta_pct": -0.006,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "av0_db",
+      "testbench": null,
+      "measurement": "av0_db",
       "corner_id": "mos_ff/1.32V/-40C",
-      "schematic_value": 44.1351073894,
-      "extracted_value": 49.64450544249,
-      "delta_pct": 12.483,
-      "status": "pass"
+      "schematic_value": 49.4639419764,
+      "extracted_value": 49.46550877406,
+      "delta_pct": 0.003,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "gbw_hz",
+      "testbench": null,
+      "measurement": "gbw_hz",
       "corner_id": "mos_ff/1.32V/-40C",
-      "schematic_value": 6321416.848035,
-      "extracted_value": 8041889.819812,
-      "delta_pct": 27.217,
-      "status": "pass"
+      "schematic_value": 13719923.39679,
+      "extracted_value": 13624599.86666,
+      "delta_pct": -0.695,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "pm_deg",
+      "testbench": null,
+      "measurement": "pm_deg",
       "corner_id": "mos_ff/1.32V/-40C",
-      "schematic_value": 77.81005116776701,
-      "extracted_value": 76.50074991444257,
-      "delta_pct": -1.683,
-      "status": "pass"
+      "schematic_value": 61.782897451334094,
+      "extracted_value": 61.115762626504065,
+      "delta_pct": -1.08,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "iq_a",
+      "testbench": null,
+      "measurement": "iq_a",
       "corner_id": "mos_ff/1.32V/-40C",
-      "schematic_value": 0.0001180118244577,
-      "extracted_value": 8.413442566813e-05,
-      "delta_pct": -28.707,
-      "status": "pass"
+      "schematic_value": 8.414740548758e-05,
+      "extracted_value": 8.41396999034e-05,
+      "delta_pct": -0.009,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "av0_db",
+      "testbench": null,
+      "measurement": "av0_db",
       "corner_id": "mos_ff/1.32V/27C",
-      "schematic_value": 43.13733615111,
-      "extracted_value": 47.74491776742,
-      "delta_pct": 10.681,
-      "status": "pass"
+      "schematic_value": 47.81919745835,
+      "extracted_value": 47.82042069498,
+      "delta_pct": 0.003,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "gbw_hz",
+      "testbench": null,
+      "measurement": "gbw_hz",
       "corner_id": "mos_ff/1.32V/27C",
-      "schematic_value": 5838161.290296,
-      "extracted_value": 7447639.570731,
-      "delta_pct": 27.568,
-      "status": "pass"
+      "schematic_value": 12615558.05025,
+      "extracted_value": 12525548.00771,
+      "delta_pct": -0.713,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "pm_deg",
+      "testbench": null,
+      "measurement": "pm_deg",
       "corner_id": "mos_ff/1.32V/27C",
-      "schematic_value": 77.04751222390914,
-      "extracted_value": 75.70922893613923,
-      "delta_pct": -1.737,
-      "status": "pass"
+      "schematic_value": 60.78579658889713,
+      "extracted_value": 60.12157946340329,
+      "delta_pct": -1.093,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "iq_a",
+      "testbench": null,
+      "measurement": "iq_a",
       "corner_id": "mos_ff/1.32V/27C",
-      "schematic_value": 0.0001120787493711,
-      "extracted_value": 8.434203003094e-05,
-      "delta_pct": -24.748,
-      "status": "pass"
+      "schematic_value": 8.435293453645e-05,
+      "extracted_value": 8.434641052557e-05,
+      "delta_pct": -0.008,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "av0_db",
+      "testbench": null,
+      "measurement": "av0_db",
       "corner_id": "mos_ff/1.32V/125C",
-      "schematic_value": 41.69229306341,
-      "extracted_value": 45.29576232279,
-      "delta_pct": 8.643,
-      "status": "pass"
+      "schematic_value": 45.79713843255,
+      "extracted_value": 45.79792773252,
+      "delta_pct": 0.002,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "gbw_hz",
+      "testbench": null,
+      "measurement": "gbw_hz",
       "corner_id": "mos_ff/1.32V/125C",
-      "schematic_value": 5158280.120954,
-      "extracted_value": 6578854.978343,
-      "delta_pct": 27.54,
-      "status": "pass"
+      "schematic_value": 10986555.22893,
+      "extracted_value": 10907815.84079,
+      "delta_pct": -0.717,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "pm_deg",
+      "testbench": null,
+      "measurement": "pm_deg",
       "corner_id": "mos_ff/1.32V/125C",
-      "schematic_value": 76.36428359089481,
-      "extracted_value": 75.1865456398743,
-      "delta_pct": -1.542,
-      "status": "pass"
+      "schematic_value": 60.456912868909,
+      "extracted_value": 59.81357667545612,
+      "delta_pct": -1.064,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "iq_a",
+      "testbench": null,
+      "measurement": "iq_a",
       "corner_id": "mos_ff/1.32V/125C",
-      "schematic_value": 0.0001058237535563,
-      "extracted_value": 8.484387725294e-05,
-      "delta_pct": -19.825,
-      "status": "pass"
+      "schematic_value": 8.485240857641e-05,
+      "extracted_value": 8.484723098279e-05,
+      "delta_pct": -0.006,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "av0_db",
+      "testbench": null,
+      "measurement": "av0_db",
       "corner_id": "mos_fs/1.08V/-40C",
-      "schematic_value": 42.3964231074,
-      "extracted_value": 48.11167380151,
-      "delta_pct": 13.481,
-      "status": "pass"
+      "schematic_value": 46.83388343737,
+      "extracted_value": 46.83537282497,
+      "delta_pct": 0.003,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "gbw_hz",
+      "testbench": null,
+      "measurement": "gbw_hz",
       "corner_id": "mos_fs/1.08V/-40C",
-      "schematic_value": 6329537.78907,
-      "extracted_value": 7528292.534319,
-      "delta_pct": 18.939,
-      "status": "pass"
+      "schematic_value": 11635795.83664,
+      "extracted_value": 11556274.35083,
+      "delta_pct": -0.683,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "pm_deg",
+      "testbench": null,
+      "measurement": "pm_deg",
       "corner_id": "mos_fs/1.08V/-40C",
-      "schematic_value": 77.84596402726237,
-      "extracted_value": 76.70071032603894,
-      "delta_pct": -1.471,
-      "status": "pass"
+      "schematic_value": 65.29191228902266,
+      "extracted_value": 64.70378220214818,
+      "delta_pct": -0.901,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "iq_a",
+      "testbench": null,
+      "measurement": "iq_a",
       "corner_id": "mos_fs/1.08V/-40C",
-      "schematic_value": 0.0001118040426723,
-      "extracted_value": 7.881765193485e-05,
-      "delta_pct": -29.504,
-      "status": "pass"
+      "schematic_value": 7.882938679096e-05,
+      "extracted_value": 7.882276621496e-05,
+      "delta_pct": -0.008,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "av0_db",
+      "testbench": null,
+      "measurement": "av0_db",
       "corner_id": "mos_fs/1.08V/27C",
-      "schematic_value": 40.52025060452,
-      "extracted_value": 46.01277363095,
-      "delta_pct": 13.555,
-      "status": "pass"
+      "schematic_value": 44.9229649781,
+      "extracted_value": 44.92414144832,
+      "delta_pct": 0.003,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "gbw_hz",
+      "testbench": null,
+      "measurement": "gbw_hz",
       "corner_id": "mos_fs/1.08V/27C",
-      "schematic_value": 5579096.014489,
-      "extracted_value": 6806226.88454,
-      "delta_pct": 21.995,
-      "status": "pass"
+      "schematic_value": 10847628.56579,
+      "extracted_value": 10774028.32437,
+      "delta_pct": -0.678,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "pm_deg",
+      "testbench": null,
+      "measurement": "pm_deg",
       "corner_id": "mos_fs/1.08V/27C",
-      "schematic_value": 77.61465955892855,
-      "extracted_value": 76.45372499733526,
-      "delta_pct": -1.496,
-      "status": "pass"
+      "schematic_value": 63.971349360413996,
+      "extracted_value": 63.367491271749245,
+      "delta_pct": -0.944,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "iq_a",
+      "testbench": null,
+      "measurement": "iq_a",
       "corner_id": "mos_fs/1.08V/27C",
-      "schematic_value": 0.0001065121625407,
-      "extracted_value": 7.945453733371e-05,
-      "delta_pct": -25.403,
-      "status": "pass"
+      "schematic_value": 7.946439039724e-05,
+      "extracted_value": 7.945882716887e-05,
+      "delta_pct": -0.007,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "av0_db",
+      "testbench": null,
+      "measurement": "av0_db",
       "corner_id": "mos_fs/1.08V/125C",
-      "schematic_value": 37.78119430924,
-      "extracted_value": 43.21595441232,
-      "delta_pct": 14.385,
-      "status": "pass"
+      "schematic_value": 42.67550425941,
+      "extracted_value": 42.67628561972,
+      "delta_pct": 0.002,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "gbw_hz",
+      "testbench": null,
+      "measurement": "gbw_hz",
       "corner_id": "mos_fs/1.08V/125C",
-      "schematic_value": 4749990.509949,
-      "extracted_value": 5955856.119007,
-      "delta_pct": 25.387,
-      "status": "pass"
+      "schematic_value": 9541332.295535,
+      "extracted_value": 9474575.844072,
+      "delta_pct": -0.7,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "pm_deg",
+      "testbench": null,
+      "measurement": "pm_deg",
       "corner_id": "mos_fs/1.08V/125C",
-      "schematic_value": 77.47235584224232,
-      "extracted_value": 76.19235618186462,
-      "delta_pct": -1.652,
-      "status": "pass"
+      "schematic_value": 63.37622468034971,
+      "extracted_value": 62.7907010814458,
+      "delta_pct": -0.924,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "iq_a",
+      "testbench": null,
+      "measurement": "iq_a",
       "corner_id": "mos_fs/1.08V/125C",
-      "schematic_value": 0.0001009483690986,
-      "extracted_value": 8.045640642185e-05,
-      "delta_pct": -20.299,
-      "status": "pass"
+      "schematic_value": 8.046417682921e-05,
+      "extracted_value": 8.045971293763e-05,
+      "delta_pct": -0.006,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "av0_db",
+      "testbench": null,
+      "measurement": "av0_db",
       "corner_id": "mos_fs/1.20V/-40C",
-      "schematic_value": 42.84898744191,
-      "extracted_value": 49.7066355168,
-      "delta_pct": 16.004,
-      "status": "pass"
+      "schematic_value": 47.94507320421,
+      "extracted_value": 47.9466066546,
+      "delta_pct": 0.003,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "gbw_hz",
+      "testbench": null,
+      "measurement": "gbw_hz",
       "corner_id": "mos_fs/1.20V/-40C",
-      "schematic_value": 5985415.126198,
-      "extracted_value": 7516415.545082,
-      "delta_pct": 25.579,
-      "status": "pass"
+      "schematic_value": 12588530.63853,
+      "extracted_value": 12506286.17387,
+      "delta_pct": -0.653,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "pm_deg",
+      "testbench": null,
+      "measurement": "pm_deg",
       "corner_id": "mos_fs/1.20V/-40C",
-      "schematic_value": 78.59867770916442,
-      "extracted_value": 77.34296846530931,
-      "delta_pct": -1.598,
-      "status": "pass"
+      "schematic_value": 63.672459820515485,
+      "extracted_value": 63.025822099116866,
+      "delta_pct": -1.016,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "iq_a",
+      "testbench": null,
+      "measurement": "iq_a",
       "corner_id": "mos_fs/1.20V/-40C",
-      "schematic_value": 0.0001153375769067,
-      "extracted_value": 8.155739326532e-05,
-      "delta_pct": -29.288,
-      "status": "pass"
+      "schematic_value": 8.156959601199e-05,
+      "extracted_value": 8.156261920567e-05,
+      "delta_pct": -0.009,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "av0_db",
+      "testbench": null,
+      "measurement": "av0_db",
       "corner_id": "mos_fs/1.20V/27C",
-      "schematic_value": 41.45366587004,
-      "extracted_value": 47.62039621458,
-      "delta_pct": 14.876,
-      "status": "pass"
+      "schematic_value": 46.08961556974,
+      "extracted_value": 46.09082837074,
+      "delta_pct": 0.003,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "gbw_hz",
+      "testbench": null,
+      "measurement": "gbw_hz",
       "corner_id": "mos_fs/1.20V/27C",
-      "schematic_value": 5492394.65498,
-      "extracted_value": 6931747.043944,
-      "delta_pct": 26.206,
-      "status": "pass"
+      "schematic_value": 11582175.75326,
+      "extracted_value": 11498304.58404,
+      "delta_pct": -0.724,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "pm_deg",
+      "testbench": null,
+      "measurement": "pm_deg",
       "corner_id": "mos_fs/1.20V/27C",
-      "schematic_value": 77.86819523536002,
-      "extracted_value": 76.56616248297055,
-      "delta_pct": -1.672,
-      "status": "pass"
+      "schematic_value": 62.591127317182114,
+      "extracted_value": 61.95920871967982,
+      "delta_pct": -1.01,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "iq_a",
+      "testbench": null,
+      "measurement": "iq_a",
       "corner_id": "mos_fs/1.20V/27C",
-      "schematic_value": 0.0001095120019047,
-      "extracted_value": 8.185020670171e-05,
-      "delta_pct": -25.259,
-      "status": "pass"
+      "schematic_value": 8.186048429676e-05,
+      "extracted_value": 8.185455493537e-05,
+      "delta_pct": -0.007,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "av0_db",
+      "testbench": null,
+      "measurement": "av0_db",
       "corner_id": "mos_fs/1.20V/125C",
-      "schematic_value": 39.56838001663,
-      "extracted_value": 44.58756026868,
-      "delta_pct": 12.685,
-      "status": "pass"
+      "schematic_value": 43.90487343149,
+      "extracted_value": 43.90568184308,
+      "delta_pct": 0.002,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "gbw_hz",
+      "testbench": null,
+      "measurement": "gbw_hz",
       "corner_id": "mos_fs/1.20V/125C",
-      "schematic_value": 4833306.739027,
-      "extracted_value": 6130174.078689,
-      "delta_pct": 26.832,
-      "status": "pass"
-    },
-    {
-      "spec_row": "pm_deg",
-      "corner_id": "mos_fs/1.20V/125C",
-      "schematic_value": 77.2013316552819,
-      "extracted_value": 75.96684601949826,
-      "delta_pct": -1.599,
-      "status": "pass"
-    },
-    {
-      "spec_row": "iq_a",
-      "corner_id": "mos_fs/1.20V/125C",
-      "schematic_value": 0.0001034122697775,
-      "extracted_value": 8.249716834663e-05,
-      "delta_pct": -20.225,
-      "status": "pass"
-    },
-    {
-      "spec_row": "av0_db",
-      "corner_id": "mos_fs/1.32V/-40C",
-      "schematic_value": 43.73584378764,
-      "extracted_value": 50.96229499099,
-      "delta_pct": 16.523,
-      "status": "pass"
-    },
-    {
-      "spec_row": "gbw_hz",
-      "corner_id": "mos_fs/1.32V/-40C",
-      "schematic_value": 6147989.417,
-      "extracted_value": 7796790.665308,
-      "delta_pct": 26.819,
-      "status": "pass"
-    },
-    {
-      "spec_row": "pm_deg",
-      "corner_id": "mos_fs/1.32V/-40C",
-      "schematic_value": 78.3667577379398,
-      "extracted_value": 77.01341796362443,
-      "delta_pct": -1.727,
-      "status": "pass"
-    },
-    {
-      "spec_row": "iq_a",
-      "corner_id": "mos_fs/1.32V/-40C",
-      "schematic_value": 0.0001183596698485,
-      "extracted_value": 8.386671553806e-05,
-      "delta_pct": -29.142,
-      "status": "pass"
-    },
-    {
-      "spec_row": "av0_db",
-      "corner_id": "mos_fs/1.32V/27C",
-      "schematic_value": 42.50671037103,
-      "extracted_value": 48.81278070051,
-      "delta_pct": 14.835,
-      "status": "pass"
-    },
-    {
-      "spec_row": "gbw_hz",
-      "corner_id": "mos_fs/1.32V/27C",
-      "schematic_value": 5646498.377456,
-      "extracted_value": 7196252.618572,
-      "delta_pct": 27.446,
-      "status": "pass"
-    },
-    {
-      "spec_row": "pm_deg",
-      "corner_id": "mos_fs/1.32V/27C",
-      "schematic_value": 77.59055716973641,
-      "extracted_value": 76.16950413629533,
-      "delta_pct": -1.831,
-      "status": "pass"
-    },
-    {
-      "spec_row": "iq_a",
-      "corner_id": "mos_fs/1.32V/27C",
-      "schematic_value": 0.0001121768992565,
-      "extracted_value": 8.398301012358e-05,
-      "delta_pct": -25.133,
-      "status": "pass"
-    },
-    {
-      "spec_row": "av0_db",
-      "corner_id": "mos_fs/1.32V/125C",
-      "schematic_value": 40.86736891012,
-      "extracted_value": 45.64211728874,
-      "delta_pct": 11.684,
-      "status": "pass"
-    },
-    {
-      "spec_row": "gbw_hz",
-      "corner_id": "mos_fs/1.32V/125C",
-      "schematic_value": 4972120.151732,
-      "extracted_value": 6345707.27246,
-      "delta_pct": 27.626,
-      "status": "pass"
-    },
-    {
-      "spec_row": "pm_deg",
-      "corner_id": "mos_fs/1.32V/125C",
-      "schematic_value": 76.85170253733598,
-      "extracted_value": 75.55197166231173,
-      "delta_pct": -1.691,
-      "status": "pass"
-    },
-    {
-      "spec_row": "iq_a",
-      "corner_id": "mos_fs/1.32V/125C",
-      "schematic_value": 0.000105638923714,
-      "extracted_value": 8.436818293145e-05,
-      "delta_pct": -20.135,
-      "status": "pass"
-    },
-    {
-      "spec_row": "av0_db",
-      "corner_id": "mos_sf/1.08V/-40C",
-      "schematic_value": 44.02313199898,
-      "extracted_value": 52.23498827221,
-      "delta_pct": 18.654,
-      "status": "pass"
-    },
-    {
-      "spec_row": "gbw_hz",
-      "corner_id": "mos_sf/1.08V/-40C",
-      "schematic_value": 6634104.448077,
-      "extracted_value": 7470959.956978,
-      "delta_pct": 12.614,
-      "status": "pass"
-    },
-    {
-      "spec_row": "pm_deg",
-      "corner_id": "mos_sf/1.08V/-40C",
-      "schematic_value": 77.13609195121465,
-      "extracted_value": 76.23034906110172,
-      "delta_pct": -1.174,
-      "status": "pass"
-    },
-    {
-      "spec_row": "iq_a",
-      "corner_id": "mos_sf/1.08V/-40C",
-      "schematic_value": 0.0001114940820538,
-      "extracted_value": 7.703117910918e-05,
-      "delta_pct": -30.91,
-      "status": "pass"
-    },
-    {
-      "spec_row": "av0_db",
-      "corner_id": "mos_sf/1.08V/27C",
-      "schematic_value": 42.19686363904,
-      "extracted_value": 49.98137627149,
-      "delta_pct": 18.448,
-      "status": "pass"
-    },
-    {
-      "spec_row": "gbw_hz",
-      "corner_id": "mos_sf/1.08V/27C",
-      "schematic_value": 5969468.461437,
-      "extracted_value": 6978517.721331,
-      "delta_pct": 16.904,
-      "status": "pass"
-    },
-    {
-      "spec_row": "pm_deg",
-      "corner_id": "mos_sf/1.08V/27C",
-      "schematic_value": 76.65316968222908,
-      "extracted_value": 75.63579068031812,
-      "delta_pct": -1.327,
-      "status": "pass"
-    },
-    {
-      "spec_row": "iq_a",
-      "corner_id": "mos_sf/1.08V/27C",
-      "schematic_value": 0.0001062448059134,
-      "extracted_value": 7.802929506151e-05,
-      "delta_pct": -26.557,
-      "status": "pass"
-    },
-    {
-      "spec_row": "av0_db",
-      "corner_id": "mos_sf/1.08V/125C",
-      "schematic_value": 40.10018457345,
-      "extracted_value": 47.4529556643,
-      "delta_pct": 18.336,
-      "status": "pass"
-    },
-    {
-      "spec_row": "gbw_hz",
-      "corner_id": "mos_sf/1.08V/125C",
-      "schematic_value": 5005814.876242,
-      "extracted_value": 6085158.404926,
-      "delta_pct": 21.562,
-      "status": "pass"
-    },
-    {
-      "spec_row": "pm_deg",
-      "corner_id": "mos_sf/1.08V/125C",
-      "schematic_value": 76.64419770380032,
-      "extracted_value": 75.68810021497795,
-      "delta_pct": -1.247,
-      "status": "pass"
-    },
-    {
-      "spec_row": "iq_a",
-      "corner_id": "mos_sf/1.08V/125C",
-      "schematic_value": 0.0001005566997438,
-      "extracted_value": 7.919561942327e-05,
-      "delta_pct": -21.243,
-      "status": "pass"
-    },
-    {
-      "spec_row": "av0_db",
-      "corner_id": "mos_sf/1.20V/-40C",
-      "schematic_value": 44.36231568303,
-      "extracted_value": 50.76285891986,
-      "delta_pct": 14.428,
-      "status": "pass"
-    },
-    {
-      "spec_row": "gbw_hz",
-      "corner_id": "mos_sf/1.20V/-40C",
-      "schematic_value": 6231542.679361,
-      "extracted_value": 7692103.43991,
-      "delta_pct": 23.438,
-      "status": "pass"
-    },
-    {
-      "spec_row": "pm_deg",
-      "corner_id": "mos_sf/1.20V/-40C",
-      "schematic_value": 78.03238866824528,
-      "extracted_value": 76.77146164110394,
-      "delta_pct": -1.616,
-      "status": "pass"
-    },
-    {
-      "spec_row": "iq_a",
-      "corner_id": "mos_sf/1.20V/-40C",
-      "schematic_value": 0.0001160854956002,
-      "extracted_value": 8.085100949518e-05,
-      "delta_pct": -30.352,
-      "status": "pass"
-    },
-    {
-      "spec_row": "av0_db",
-      "corner_id": "mos_sf/1.20V/27C",
-      "schematic_value": 42.90771667018,
-      "extracted_value": 48.84546213323,
-      "delta_pct": 13.838,
-      "status": "pass"
-    },
-    {
-      "spec_row": "gbw_hz",
-      "corner_id": "mos_sf/1.20V/27C",
-      "schematic_value": 5608106.470253,
-      "extracted_value": 7013594.986883,
-      "delta_pct": 25.062,
-      "status": "pass"
-    },
-    {
-      "spec_row": "pm_deg",
-      "corner_id": "mos_sf/1.20V/27C",
-      "schematic_value": 77.54869909039893,
-      "extracted_value": 76.31929287059934,
-      "delta_pct": -1.585,
-      "status": "pass"
-    },
-    {
-      "spec_row": "iq_a",
-      "corner_id": "mos_sf/1.20V/27C",
-      "schematic_value": 0.0001098365174625,
-      "extracted_value": 8.101147174722e-05,
-      "delta_pct": -26.244,
-      "status": "pass"
-    },
-    {
-      "spec_row": "av0_db",
-      "corner_id": "mos_sf/1.20V/125C",
-      "schematic_value": 41.25402760469,
-      "extracted_value": 48.70440233273,
-      "delta_pct": 18.06,
-      "status": "pass"
-    },
-    {
-      "spec_row": "gbw_hz",
-      "corner_id": "mos_sf/1.20V/125C",
-      "schematic_value": 4914321.127259,
-      "extracted_value": 6189734.1637,
-      "delta_pct": 25.953,
-      "status": "pass"
-    },
-    {
-      "spec_row": "pm_deg",
-      "corner_id": "mos_sf/1.20V/125C",
-      "schematic_value": 76.93101020403658,
-      "extracted_value": 75.84259398553264,
-      "delta_pct": -1.415,
-      "status": "pass"
-    },
-    {
-      "spec_row": "iq_a",
-      "corner_id": "mos_sf/1.20V/125C",
-      "schematic_value": 0.0001032551532745,
-      "extracted_value": 8.147736020714e-05,
-      "delta_pct": -21.091,
-      "status": "pass"
-    },
-    {
-      "spec_row": "av0_db",
-      "corner_id": "mos_sf/1.32V/-40C",
-      "schematic_value": 44.88107024583,
-      "extracted_value": 48.46508645803,
-      "delta_pct": 7.986,
-      "status": "pass"
-    },
-    {
-      "spec_row": "gbw_hz",
-      "corner_id": "mos_sf/1.32V/-40C",
-      "schematic_value": 6105177.433596,
-      "extracted_value": 7779200.411657,
-      "delta_pct": 27.42,
-      "status": "pass"
-    },
-    {
-      "spec_row": "pm_deg",
-      "corner_id": "mos_sf/1.32V/-40C",
-      "schematic_value": 78.35809404781789,
-      "extracted_value": 77.08715089862966,
-      "delta_pct": -1.622,
-      "status": "pass"
-    },
-    {
-      "spec_row": "iq_a",
-      "corner_id": "mos_sf/1.32V/-40C",
-      "schematic_value": 0.0001192949840905,
-      "extracted_value": 8.335956497141e-05,
-      "delta_pct": -30.123,
-      "status": "pass"
-    },
-    {
-      "spec_row": "av0_db",
-      "corner_id": "mos_sf/1.32V/27C",
-      "schematic_value": 43.86680432776,
-      "extracted_value": 48.97344778305,
-      "delta_pct": 11.641,
-      "status": "pass"
-    },
-    {
-      "spec_row": "gbw_hz",
-      "corner_id": "mos_sf/1.32V/27C",
-      "schematic_value": 5635353.276226,
-      "extracted_value": 7203801.692013,
-      "delta_pct": 27.832,
-      "status": "pass"
-    },
-    {
-      "spec_row": "pm_deg",
-      "corner_id": "mos_sf/1.32V/27C",
-      "schematic_value": 77.55866711590478,
-      "extracted_value": 76.22764915431073,
-      "delta_pct": -1.716,
-      "status": "pass"
-    },
-    {
-      "spec_row": "iq_a",
-      "corner_id": "mos_sf/1.32V/27C",
-      "schematic_value": 0.000112613067193,
-      "extracted_value": 8.325820481025e-05,
-      "delta_pct": -26.067,
-      "status": "pass"
-    },
-    {
-      "spec_row": "av0_db",
-      "corner_id": "mos_sf/1.32V/125C",
-      "schematic_value": 42.44094206156,
-      "extracted_value": 49.92869608712,
-      "delta_pct": 17.643,
-      "status": "pass"
-    },
-    {
-      "spec_row": "gbw_hz",
-      "corner_id": "mos_sf/1.32V/125C",
-      "schematic_value": 5002932.627822,
-      "extracted_value": 6388416.483237,
-      "delta_pct": 27.693,
-      "status": "pass"
-    },
-    {
-      "spec_row": "pm_deg",
-      "corner_id": "mos_sf/1.32V/125C",
-      "schematic_value": 76.7385351055323,
-      "extracted_value": 75.54290921378981,
-      "delta_pct": -1.558,
-      "status": "pass"
-    },
-    {
-      "spec_row": "iq_a",
-      "corner_id": "mos_sf/1.32V/125C",
-      "schematic_value": 0.0001055426743473,
-      "extracted_value": 8.341606027584e-05,
-      "delta_pct": -20.965,
-      "status": "pass"
-    },
-    {
-      "spec_row": "av0_db",
-      "corner_id": "mos_ss/1.08V/-40C",
-      "schematic_value": 44.32322771995,
-      "extracted_value": 52.24480875098,
-      "delta_pct": 17.872,
-      "status": "pass"
-    },
-    {
-      "spec_row": "gbw_hz",
-      "corner_id": "mos_ss/1.08V/-40C",
-      "schematic_value": 6029322.873319,
-      "extracted_value": 6546740.972925,
-      "delta_pct": 8.582,
-      "status": "pass"
-    },
-    {
-      "spec_row": "pm_deg",
-      "corner_id": "mos_ss/1.08V/-40C",
-      "schematic_value": 78.52560629363965,
-      "extracted_value": 77.93641040482673,
+      "schematic_value": 10081247.26745,
+      "extracted_value": 10005605.111,
       "delta_pct": -0.75,
-      "status": "pass"
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
+    },
+    {
+      "spec_row": "pm_deg",
+      "testbench": null,
+      "measurement": "pm_deg",
+      "corner_id": "mos_fs/1.20V/125C",
+      "schematic_value": 62.170914735193975,
+      "extracted_value": 61.56611470030437,
+      "delta_pct": -0.973,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "iq_a",
+      "testbench": null,
+      "measurement": "iq_a",
+      "corner_id": "mos_fs/1.20V/125C",
+      "schematic_value": 8.250524987767e-05,
+      "extracted_value": 8.250050168701e-05,
+      "delta_pct": -0.006,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
+    },
+    {
+      "spec_row": "av0_db",
+      "testbench": null,
+      "measurement": "av0_db",
+      "corner_id": "mos_fs/1.32V/-40C",
+      "schematic_value": 49.02418127774,
+      "extracted_value": 49.02576083618,
+      "delta_pct": 0.003,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
+    },
+    {
+      "spec_row": "gbw_hz",
+      "testbench": null,
+      "measurement": "gbw_hz",
+      "corner_id": "mos_fs/1.32V/-40C",
+      "schematic_value": 13279775.7418,
+      "extracted_value": 13186244.27453,
+      "delta_pct": -0.704,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
+    },
+    {
+      "spec_row": "pm_deg",
+      "testbench": null,
+      "measurement": "pm_deg",
+      "corner_id": "mos_fs/1.32V/-40C",
+      "schematic_value": 62.63146924385272,
+      "extracted_value": 61.97114893902592,
+      "delta_pct": -1.054,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
+    },
+    {
+      "spec_row": "iq_a",
+      "testbench": null,
+      "measurement": "iq_a",
+      "corner_id": "mos_fs/1.32V/-40C",
+      "schematic_value": 8.387961193144e-05,
+      "extracted_value": 8.387197849236e-05,
+      "delta_pct": -0.009,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
+    },
+    {
+      "spec_row": "av0_db",
+      "testbench": null,
+      "measurement": "av0_db",
+      "corner_id": "mos_fs/1.32V/27C",
+      "schematic_value": 47.22339830628,
+      "extracted_value": 47.22464602811,
+      "delta_pct": 0.003,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
+    },
+    {
+      "spec_row": "gbw_hz",
+      "testbench": null,
+      "measurement": "gbw_hz",
+      "corner_id": "mos_fs/1.32V/27C",
+      "schematic_value": 12191445.21763,
+      "extracted_value": 12105240.85904,
+      "delta_pct": -0.707,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
+    },
+    {
+      "spec_row": "pm_deg",
+      "testbench": null,
+      "measurement": "pm_deg",
+      "corner_id": "mos_fs/1.32V/27C",
+      "schematic_value": 61.52194710154791,
+      "extracted_value": 60.861119784248274,
+      "delta_pct": -1.074,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
+    },
+    {
+      "spec_row": "iq_a",
+      "testbench": null,
+      "measurement": "iq_a",
+      "corner_id": "mos_fs/1.32V/27C",
+      "schematic_value": 8.399381790727e-05,
+      "extracted_value": 8.398738198134e-05,
+      "delta_pct": -0.008,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
+    },
+    {
+      "spec_row": "av0_db",
+      "testbench": null,
+      "measurement": "av0_db",
+      "corner_id": "mos_fs/1.32V/125C",
+      "schematic_value": 45.08489290548,
+      "extracted_value": 45.08572482385,
+      "delta_pct": 0.002,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
+    },
+    {
+      "spec_row": "gbw_hz",
+      "testbench": null,
+      "measurement": "gbw_hz",
+      "corner_id": "mos_fs/1.32V/125C",
+      "schematic_value": 10592220.97067,
+      "extracted_value": 10514499.20686,
+      "delta_pct": -0.734,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
+    },
+    {
+      "spec_row": "pm_deg",
+      "testbench": null,
+      "measurement": "pm_deg",
+      "corner_id": "mos_fs/1.32V/125C",
+      "schematic_value": 61.07379097638916,
+      "extracted_value": 60.44015627134061,
+      "delta_pct": -1.037,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
+    },
+    {
+      "spec_row": "iq_a",
+      "testbench": null,
+      "measurement": "iq_a",
+      "corner_id": "mos_fs/1.32V/125C",
+      "schematic_value": 8.437661370927e-05,
+      "extracted_value": 8.437152953722e-05,
+      "delta_pct": -0.006,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
+    },
+    {
+      "spec_row": "av0_db",
+      "testbench": null,
+      "measurement": "av0_db",
+      "corner_id": "mos_sf/1.08V/-40C",
+      "schematic_value": 48.53586002408,
+      "extracted_value": 48.53735037199,
+      "delta_pct": 0.003,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
+    },
+    {
+      "spec_row": "gbw_hz",
+      "testbench": null,
+      "measurement": "gbw_hz",
+      "corner_id": "mos_sf/1.08V/-40C",
+      "schematic_value": 10147074.56902,
+      "extracted_value": 10080135.94981,
+      "delta_pct": -0.66,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
+    },
+    {
+      "spec_row": "pm_deg",
+      "testbench": null,
+      "measurement": "pm_deg",
+      "corner_id": "mos_sf/1.08V/-40C",
+      "schematic_value": 68.24425664594676,
+      "extracted_value": 67.7184794579741,
+      "delta_pct": -0.77,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
+    },
+    {
+      "spec_row": "iq_a",
+      "testbench": null,
+      "measurement": "iq_a",
+      "corner_id": "mos_sf/1.08V/-40C",
+      "schematic_value": 7.70430886967e-05,
+      "extracted_value": 7.70361524145e-05,
+      "delta_pct": -0.009,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
+    },
+    {
+      "spec_row": "av0_db",
+      "testbench": null,
+      "measurement": "av0_db",
+      "corner_id": "mos_sf/1.08V/27C",
+      "schematic_value": 46.58645270396,
+      "extracted_value": 46.58760307401,
+      "delta_pct": 0.002,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
+    },
+    {
+      "spec_row": "gbw_hz",
+      "testbench": null,
+      "measurement": "gbw_hz",
+      "corner_id": "mos_sf/1.08V/27C",
+      "schematic_value": 10221370.49029,
+      "extracted_value": 10150053.8104,
+      "delta_pct": -0.698,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
+    },
+    {
+      "spec_row": "pm_deg",
+      "testbench": null,
+      "measurement": "pm_deg",
+      "corner_id": "mos_sf/1.08V/27C",
+      "schematic_value": 65.33873555684255,
+      "extracted_value": 64.76069157491354,
+      "delta_pct": -0.885,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
+    },
+    {
+      "spec_row": "iq_a",
+      "testbench": null,
+      "measurement": "iq_a",
+      "corner_id": "mos_sf/1.08V/27C",
+      "schematic_value": 7.803924676715e-05,
+      "extracted_value": 7.803349007368e-05,
+      "delta_pct": -0.007,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
+    },
+    {
+      "spec_row": "av0_db",
+      "testbench": null,
+      "measurement": "av0_db",
+      "corner_id": "mos_sf/1.08V/125C",
+      "schematic_value": 44.31594714473,
+      "extracted_value": 44.31669143654,
+      "delta_pct": 0.002,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
+    },
+    {
+      "spec_row": "gbw_hz",
+      "testbench": null,
+      "measurement": "gbw_hz",
+      "corner_id": "mos_sf/1.08V/125C",
+      "schematic_value": 9423367.137141,
+      "extracted_value": 9357125.461098,
+      "delta_pct": -0.703,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
+    },
+    {
+      "spec_row": "pm_deg",
+      "testbench": null,
+      "measurement": "pm_deg",
+      "corner_id": "mos_sf/1.08V/125C",
+      "schematic_value": 63.631690189101434,
+      "extracted_value": 63.034959773731416,
+      "delta_pct": -0.938,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
+    },
+    {
+      "spec_row": "iq_a",
+      "testbench": null,
+      "measurement": "iq_a",
+      "corner_id": "mos_sf/1.08V/125C",
+      "schematic_value": 7.920333754616e-05,
+      "extracted_value": 7.919888101537e-05,
+      "delta_pct": -0.006,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
+    },
+    {
+      "spec_row": "av0_db",
+      "testbench": null,
+      "measurement": "av0_db",
+      "corner_id": "mos_sf/1.20V/-40C",
+      "schematic_value": 49.55583069051,
+      "extracted_value": 49.55732261482,
+      "delta_pct": 0.003,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
+    },
+    {
+      "spec_row": "gbw_hz",
+      "testbench": null,
+      "measurement": "gbw_hz",
+      "corner_id": "mos_sf/1.20V/-40C",
+      "schematic_value": 12422669.49699,
+      "extracted_value": 12340833.96645,
+      "delta_pct": -0.659,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
+    },
+    {
+      "spec_row": "pm_deg",
+      "testbench": null,
+      "measurement": "pm_deg",
+      "corner_id": "mos_sf/1.20V/-40C",
+      "schematic_value": 63.9041863281288,
+      "extracted_value": 63.25125067647578,
+      "delta_pct": -1.022,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
+    },
+    {
+      "spec_row": "iq_a",
+      "testbench": null,
+      "measurement": "iq_a",
+      "corner_id": "mos_sf/1.20V/-40C",
+      "schematic_value": 8.086324946354e-05,
+      "extracted_value": 8.085616818293e-05,
+      "delta_pct": -0.009,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
+    },
+    {
+      "spec_row": "av0_db",
+      "testbench": null,
+      "measurement": "av0_db",
+      "corner_id": "mos_sf/1.20V/27C",
+      "schematic_value": 47.71636563614,
+      "extracted_value": 47.71753155308,
+      "delta_pct": 0.002,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
+    },
+    {
+      "spec_row": "gbw_hz",
+      "testbench": null,
+      "measurement": "gbw_hz",
+      "corner_id": "mos_sf/1.20V/27C",
+      "schematic_value": 11540156.18533,
+      "extracted_value": 11456494.43791,
+      "delta_pct": -0.725,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
+    },
+    {
+      "spec_row": "pm_deg",
+      "testbench": null,
+      "measurement": "pm_deg",
+      "corner_id": "mos_sf/1.20V/27C",
+      "schematic_value": 62.62050857664444,
+      "extracted_value": 61.97033484632773,
+      "delta_pct": -1.038,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
+    },
+    {
+      "spec_row": "iq_a",
+      "testbench": null,
+      "measurement": "iq_a",
+      "corner_id": "mos_sf/1.20V/27C",
+      "schematic_value": 8.102166121734e-05,
+      "extracted_value": 8.101578309705e-05,
+      "delta_pct": -0.007,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
+    },
+    {
+      "spec_row": "av0_db",
+      "testbench": null,
+      "measurement": "av0_db",
+      "corner_id": "mos_sf/1.20V/125C",
+      "schematic_value": 45.51502003354,
+      "extracted_value": 45.51578168306,
+      "delta_pct": 0.002,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
+    },
+    {
+      "spec_row": "gbw_hz",
+      "testbench": null,
+      "measurement": "gbw_hz",
+      "corner_id": "mos_sf/1.20V/125C",
+      "schematic_value": 10150346.74071,
+      "extracted_value": 10074534.34275,
+      "delta_pct": -0.747,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
+    },
+    {
+      "spec_row": "pm_deg",
+      "testbench": null,
+      "measurement": "pm_deg",
+      "corner_id": "mos_sf/1.20V/125C",
+      "schematic_value": 61.95457689574701,
+      "extracted_value": 61.32320483632566,
+      "delta_pct": -1.019,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
+    },
+    {
+      "spec_row": "iq_a",
+      "testbench": null,
+      "measurement": "iq_a",
+      "corner_id": "mos_sf/1.20V/125C",
+      "schematic_value": 8.148529148099e-05,
+      "extracted_value": 8.148067214153e-05,
+      "delta_pct": -0.006,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
+    },
+    {
+      "spec_row": "av0_db",
+      "testbench": null,
+      "measurement": "av0_db",
+      "corner_id": "mos_sf/1.32V/-40C",
+      "schematic_value": 50.58308515414,
+      "extracted_value": 50.58460237065,
+      "delta_pct": 0.003,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
+    },
+    {
+      "spec_row": "gbw_hz",
+      "testbench": null,
+      "measurement": "gbw_hz",
+      "corner_id": "mos_sf/1.32V/-40C",
+      "schematic_value": 13321198.77173,
+      "extracted_value": 13227459.22013,
+      "delta_pct": -0.704,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
+    },
+    {
+      "spec_row": "pm_deg",
+      "testbench": null,
+      "measurement": "pm_deg",
+      "corner_id": "mos_sf/1.32V/-40C",
+      "schematic_value": 62.44328279632444,
+      "extracted_value": 61.757329875503345,
+      "delta_pct": -1.099,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
+    },
+    {
+      "spec_row": "iq_a",
+      "testbench": null,
+      "measurement": "iq_a",
+      "corner_id": "mos_sf/1.32V/-40C",
+      "schematic_value": 8.337233798123e-05,
+      "extracted_value": 8.336480502913e-05,
+      "delta_pct": -0.009,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
+    },
+    {
+      "spec_row": "av0_db",
+      "testbench": null,
+      "measurement": "av0_db",
+      "corner_id": "mos_sf/1.32V/27C",
+      "schematic_value": 48.81057463589,
+      "extracted_value": 48.81176578331,
+      "delta_pct": 0.002,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
+    },
+    {
+      "spec_row": "gbw_hz",
+      "testbench": null,
+      "measurement": "gbw_hz",
+      "corner_id": "mos_sf/1.32V/27C",
+      "schematic_value": 12263916.28776,
+      "extracted_value": 12177488.79552,
+      "delta_pct": -0.705,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
+    },
+    {
+      "spec_row": "pm_deg",
+      "testbench": null,
+      "measurement": "pm_deg",
+      "corner_id": "mos_sf/1.32V/27C",
+      "schematic_value": 61.30702325117905,
+      "extracted_value": 60.618735518232796,
+      "delta_pct": -1.123,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
+    },
+    {
+      "spec_row": "iq_a",
+      "testbench": null,
+      "measurement": "iq_a",
+      "corner_id": "mos_sf/1.32V/27C",
+      "schematic_value": 8.326884403233e-05,
+      "extracted_value": 8.326255929259e-05,
+      "delta_pct": -0.008,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
+    },
+    {
+      "spec_row": "av0_db",
+      "testbench": null,
+      "measurement": "av0_db",
+      "corner_id": "mos_sf/1.32V/125C",
+      "schematic_value": 46.65642847356,
+      "extracted_value": 46.65720800542,
+      "delta_pct": 0.002,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
+    },
+    {
+      "spec_row": "gbw_hz",
+      "testbench": null,
+      "measurement": "gbw_hz",
+      "corner_id": "mos_sf/1.32V/125C",
+      "schematic_value": 10713396.31815,
+      "extracted_value": 10635288.02758,
+      "delta_pct": -0.729,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
+    },
+    {
+      "spec_row": "pm_deg",
+      "testbench": null,
+      "measurement": "pm_deg",
+      "corner_id": "mos_sf/1.32V/125C",
+      "schematic_value": 60.74754855224519,
+      "extracted_value": 60.08402309120298,
+      "delta_pct": -1.092,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
+    },
+    {
+      "spec_row": "iq_a",
+      "testbench": null,
+      "measurement": "iq_a",
+      "corner_id": "mos_sf/1.32V/125C",
+      "schematic_value": 8.342430573283e-05,
+      "extracted_value": 8.341939222078e-05,
+      "delta_pct": -0.006,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
+    },
+    {
+      "spec_row": "av0_db",
+      "testbench": null,
+      "measurement": "av0_db",
       "corner_id": "mos_ss/1.08V/-40C",
-      "schematic_value": 0.000110589787403,
-      "extracted_value": 7.549924156747e-05,
-      "delta_pct": -31.73,
-      "status": "pass"
+      "schematic_value": 48.57115843318,
+      "extracted_value": 48.5726703203,
+      "delta_pct": 0.003,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
+    },
+    {
+      "spec_row": "gbw_hz",
+      "testbench": null,
+      "measurement": "gbw_hz",
+      "corner_id": "mos_ss/1.08V/-40C",
+      "schematic_value": 8228192.134714,
+      "extracted_value": 8178866.576023,
+      "delta_pct": -0.599,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
+    },
+    {
+      "spec_row": "pm_deg",
+      "testbench": null,
+      "measurement": "pm_deg",
+      "corner_id": "mos_ss/1.08V/-40C",
+      "schematic_value": 72.25762325353443,
+      "extracted_value": 71.80700026391725,
+      "delta_pct": -0.624,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
+    },
+    {
+      "spec_row": "iq_a",
+      "testbench": null,
+      "measurement": "iq_a",
+      "corner_id": "mos_ss/1.08V/-40C",
+      "schematic_value": 7.55110332771e-05,
+      "extracted_value": 7.550416485752e-05,
+      "delta_pct": -0.009,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "av0_db",
+      "testbench": null,
+      "measurement": "av0_db",
       "corner_id": "mos_ss/1.08V/27C",
-      "schematic_value": 42.27489174406,
-      "extracted_value": 48.7956852526,
-      "delta_pct": 15.425,
-      "status": "pass"
+      "schematic_value": 46.37330097642,
+      "extracted_value": 46.37447559581,
+      "delta_pct": 0.003,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "gbw_hz",
+      "testbench": null,
+      "measurement": "gbw_hz",
       "corner_id": "mos_ss/1.08V/27C",
-      "schematic_value": 5907124.724336,
-      "extracted_value": 6677017.443018,
-      "delta_pct": 13.033,
-      "status": "pass"
+      "schematic_value": 9084924.858243,
+      "extracted_value": 9023902.297221,
+      "delta_pct": -0.672,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "pm_deg",
+      "testbench": null,
+      "measurement": "pm_deg",
       "corner_id": "mos_ss/1.08V/27C",
-      "schematic_value": 76.9093915753126,
-      "extracted_value": 75.9225436622716,
-      "delta_pct": -1.283,
-      "status": "pass"
+      "schematic_value": 67.82398488956507,
+      "extracted_value": 67.29145737669725,
+      "delta_pct": -0.785,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "iq_a",
+      "testbench": null,
+      "measurement": "iq_a",
       "corner_id": "mos_ss/1.08V/27C",
-      "schematic_value": 0.0001053947288981,
-      "extracted_value": 7.673158693589e-05,
-      "delta_pct": -27.196,
-      "status": "pass"
+      "schematic_value": 7.674155575319e-05,
+      "extracted_value": 7.673572367961e-05,
+      "delta_pct": -0.008,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "av0_db",
+      "testbench": null,
+      "measurement": "av0_db",
       "corner_id": "mos_ss/1.08V/125C",
-      "schematic_value": 39.7109978172,
-      "extracted_value": 45.73906330827,
-      "delta_pct": 15.18,
-      "status": "pass"
+      "schematic_value": 43.89871923011,
+      "extracted_value": 43.89949317201,
+      "delta_pct": 0.002,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "gbw_hz",
+      "testbench": null,
+      "measurement": "gbw_hz",
       "corner_id": "mos_ss/1.08V/125C",
-      "schematic_value": 5075340.293731,
-      "extracted_value": 6011292.901194,
-      "delta_pct": 18.441,
-      "status": "pass"
+      "schematic_value": 8875538.322173,
+      "extracted_value": 8816870.591259,
+      "delta_pct": -0.661,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "pm_deg",
+      "testbench": null,
+      "measurement": "pm_deg",
       "corner_id": "mos_ss/1.08V/125C",
-      "schematic_value": 76.45728374179158,
-      "extracted_value": 75.39078407207423,
-      "delta_pct": -1.395,
-      "status": "pass"
+      "schematic_value": 64.74123755203435,
+      "extracted_value": 64.15587964054997,
+      "delta_pct": -0.904,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "iq_a",
+      "testbench": null,
+      "measurement": "iq_a",
       "corner_id": "mos_ss/1.08V/125C",
-      "schematic_value": 9.98521013138e-05,
-      "extracted_value": 7.823046505684e-05,
-      "delta_pct": -21.654,
-      "status": "pass"
+      "schematic_value": 7.823821499439e-05,
+      "extracted_value": 7.823368639687e-05,
+      "delta_pct": -0.006,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "av0_db",
+      "testbench": null,
+      "measurement": "av0_db",
       "corner_id": "mos_ss/1.20V/-40C",
-      "schematic_value": 44.98938768177,
-      "extracted_value": 50.15380609671,
-      "delta_pct": 11.479,
-      "status": "pass"
+      "schematic_value": 49.58466598065,
+      "extracted_value": 49.58618836102,
+      "delta_pct": 0.003,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "gbw_hz",
+      "testbench": null,
+      "measurement": "gbw_hz",
       "corner_id": "mos_ss/1.20V/-40C",
-      "schematic_value": 6620421.433204,
-      "extracted_value": 7824517.947755,
-      "delta_pct": 18.188,
-      "status": "pass"
+      "schematic_value": 11849078.31237,
+      "extracted_value": 11768862.59242,
+      "delta_pct": -0.677,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "pm_deg",
+      "testbench": null,
+      "measurement": "pm_deg",
       "corner_id": "mos_ss/1.20V/-40C",
-      "schematic_value": 77.53916826532338,
-      "extracted_value": 76.15351117744925,
-      "delta_pct": -1.787,
-      "status": "pass"
+      "schematic_value": 65.0940151998028,
+      "extracted_value": 64.47109151198991,
+      "delta_pct": -0.957,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "iq_a",
+      "testbench": null,
+      "measurement": "iq_a",
       "corner_id": "mos_ss/1.20V/-40C",
-      "schematic_value": 0.0001160444878583,
-      "extracted_value": 8.014452180283e-05,
-      "delta_pct": -30.936,
-      "status": "pass"
+      "schematic_value": 8.015692753683e-05,
+      "extracted_value": 8.014960411684e-05,
+      "delta_pct": -0.009,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "av0_db",
+      "testbench": null,
+      "measurement": "av0_db",
       "corner_id": "mos_ss/1.20V/27C",
-      "schematic_value": 43.0469658537,
-      "extracted_value": 45.08933387886,
-      "delta_pct": 4.745,
-      "status": "pass"
+      "schematic_value": 47.5162293969,
+      "extracted_value": 47.51742321306,
+      "delta_pct": 0.003,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "gbw_hz",
+      "testbench": null,
+      "measurement": "gbw_hz",
       "corner_id": "mos_ss/1.20V/27C",
-      "schematic_value": 5786316.825949,
-      "extracted_value": 7031076.429075,
-      "delta_pct": 21.512,
-      "status": "pass"
+      "schematic_value": 11136512.65569,
+      "extracted_value": 11061695.78127,
+      "delta_pct": -0.672,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "pm_deg",
+      "testbench": null,
+      "measurement": "pm_deg",
       "corner_id": "mos_ss/1.20V/27C",
-      "schematic_value": 77.28474951092927,
-      "extracted_value": 75.9382838058397,
-      "delta_pct": -1.742,
-      "status": "pass"
+      "schematic_value": 63.358692095787205,
+      "extracted_value": 62.707365877137605,
+      "delta_pct": -1.028,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "iq_a",
+      "testbench": null,
+      "measurement": "iq_a",
       "corner_id": "mos_ss/1.20V/27C",
-      "schematic_value": 0.0001096870411179,
-      "extracted_value": 8.037517724979e-05,
-      "delta_pct": -26.723,
-      "status": "pass"
+      "schematic_value": 8.0385419543e-05,
+      "extracted_value": 8.037944621453e-05,
+      "delta_pct": -0.007,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "av0_db",
+      "testbench": null,
+      "measurement": "av0_db",
       "corner_id": "mos_ss/1.20V/125C",
-      "schematic_value": 40.89647218158,
-      "extracted_value": 43.59251041011,
-      "delta_pct": 6.592,
-      "status": "pass"
+      "schematic_value": 45.11805448817,
+      "extracted_value": 45.11885014833,
+      "delta_pct": 0.002,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "gbw_hz",
+      "testbench": null,
+      "measurement": "gbw_hz",
       "corner_id": "mos_ss/1.20V/125C",
-      "schematic_value": 4908754.218675,
-      "extracted_value": 6104519.664866,
-      "delta_pct": 24.36,
-      "status": "pass"
+      "schematic_value": 9858631.893808,
+      "extracted_value": 9790302.708058,
+      "delta_pct": -0.693,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "pm_deg",
+      "testbench": null,
+      "measurement": "pm_deg",
       "corner_id": "mos_ss/1.20V/125C",
-      "schematic_value": 76.94301263038454,
-      "extracted_value": 75.72206563183684,
-      "delta_pct": -1.587,
-      "status": "pass"
+      "schematic_value": 62.33863624640193,
+      "extracted_value": 61.69710974495784,
+      "delta_pct": -1.029,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "iq_a",
+      "testbench": null,
+      "measurement": "iq_a",
       "corner_id": "mos_ss/1.20V/125C",
-      "schematic_value": 0.0001029365776897,
-      "extracted_value": 8.084730839597e-05,
-      "delta_pct": -21.459,
-      "status": "pass"
+      "schematic_value": 8.085520591505e-05,
+      "extracted_value": 8.085060150831e-05,
+      "delta_pct": -0.006,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "av0_db",
+      "testbench": null,
+      "measurement": "av0_db",
       "corner_id": "mos_ss/1.32V/-40C",
-      "schematic_value": 45.19647592648,
-      "extracted_value": 44.28657778497,
-      "delta_pct": -2.013,
-      "status": "pass"
+      "schematic_value": 50.59307221961,
+      "extracted_value": 50.59460505724,
+      "delta_pct": 0.003,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "gbw_hz",
+      "testbench": null,
+      "measurement": "gbw_hz",
       "corner_id": "mos_ss/1.32V/-40C",
-      "schematic_value": 6087668.845468,
-      "extracted_value": 7714184.165001,
-      "delta_pct": 26.718,
-      "status": "pass"
+      "schematic_value": 13161379.13854,
+      "extracted_value": 13068004.74164,
+      "delta_pct": -0.709,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "pm_deg",
+      "testbench": null,
+      "measurement": "pm_deg",
       "corner_id": "mos_ss/1.32V/-40C",
-      "schematic_value": 78.63688869372437,
-      "extracted_value": 77.20100371457997,
-      "delta_pct": -1.826,
-      "status": "pass"
+      "schematic_value": 62.78443420756655,
+      "extracted_value": 62.092954945804934,
+      "delta_pct": -1.101,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "iq_a",
+      "testbench": null,
+      "measurement": "iq_a",
       "corner_id": "mos_ss/1.32V/-40C",
-      "schematic_value": 0.0001196549594839,
-      "extracted_value": 8.306218544507e-05,
-      "delta_pct": -30.582,
-      "status": "pass"
+      "schematic_value": 8.307494133829e-05,
+      "extracted_value": 8.30674093919e-05,
+      "delta_pct": -0.009,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "av0_db",
+      "testbench": null,
+      "measurement": "av0_db",
       "corner_id": "mos_ss/1.32V/27C",
-      "schematic_value": 43.75705415308,
-      "extracted_value": 42.19390424916,
-      "delta_pct": -3.572,
-      "status": "pass"
+      "schematic_value": 48.61035657717,
+      "extracted_value": 48.61156991656,
+      "delta_pct": 0.002,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "gbw_hz",
+      "testbench": null,
+      "measurement": "gbw_hz",
       "corner_id": "mos_ss/1.32V/27C",
-      "schematic_value": 5567015.675492,
-      "extracted_value": 7078859.121306,
-      "delta_pct": 27.157,
-      "status": "pass"
+      "schematic_value": 12057512.82108,
+      "extracted_value": 11971328.66604,
+      "delta_pct": -0.715,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "pm_deg",
+      "testbench": null,
+      "measurement": "pm_deg",
       "corner_id": "mos_ss/1.32V/27C",
-      "schematic_value": 77.84432804557196,
-      "extracted_value": 76.37618534431829,
-      "delta_pct": -1.886,
-      "status": "pass"
+      "schematic_value": 61.58048084753496,
+      "extracted_value": 60.887639768398586,
+      "delta_pct": -1.125,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "iq_a",
+      "testbench": null,
+      "measurement": "iq_a",
       "corner_id": "mos_ss/1.32V/27C",
-      "schematic_value": 0.0001126975484447,
-      "extracted_value": 8.284130561531e-05,
-      "delta_pct": -26.492,
-      "status": "pass"
+      "schematic_value": 8.285188332368e-05,
+      "extracted_value": 8.284565014527e-05,
+      "delta_pct": -0.008,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "av0_db",
+      "testbench": null,
+      "measurement": "av0_db",
       "corner_id": "mos_ss/1.32V/125C",
-      "schematic_value": 41.99706712071,
-      "extracted_value": 43.87514831472,
-      "delta_pct": 4.472,
-      "status": "pass"
+      "schematic_value": 46.2741564151,
+      "extracted_value": 46.27497023011,
+      "delta_pct": 0.002,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "gbw_hz",
+      "testbench": null,
+      "measurement": "gbw_hz",
       "corner_id": "mos_ss/1.32V/125C",
-      "schematic_value": 4903517.164544,
-      "extracted_value": 6247457.604818,
-      "delta_pct": 27.408,
-      "status": "pass"
+      "schematic_value": 10485535.65423,
+      "extracted_value": 10407564.27981,
+      "delta_pct": -0.744,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "pm_deg",
+      "testbench": null,
+      "measurement": "pm_deg",
       "corner_id": "mos_ss/1.32V/125C",
-      "schematic_value": 77.00053226107043,
-      "extracted_value": 75.65092608389303,
-      "delta_pct": -1.753,
-      "status": "pass"
+      "schematic_value": 60.93364960236444,
+      "extracted_value": 60.268152748820754,
+      "delta_pct": -1.092,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "iq_a",
+      "testbench": null,
+      "measurement": "iq_a",
       "corner_id": "mos_ss/1.32V/125C",
-      "schematic_value": 0.0001053470685046,
-      "extracted_value": 8.288848611637e-05,
-      "delta_pct": -21.319,
-      "status": "pass"
+      "schematic_value": 8.289664874703e-05,
+      "extracted_value": 8.289181101429e-05,
+      "delta_pct": -0.006,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "av0_db",
+      "testbench": null,
+      "measurement": "av0_db",
       "corner_id": "mos_tt/1.08V/-40C",
-      "schematic_value": 42.9518442841,
-      "extracted_value": 49.94107712101,
-      "delta_pct": 16.272,
-      "status": "pass"
+      "schematic_value": 47.44518726843,
+      "extracted_value": 47.44667069978,
+      "delta_pct": 0.003,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "gbw_hz",
+      "testbench": null,
+      "measurement": "gbw_hz",
       "corner_id": "mos_tt/1.08V/-40C",
-      "schematic_value": 6549037.003038,
-      "extracted_value": 7579879.640653,
-      "delta_pct": 15.74,
-      "status": "pass"
+      "schematic_value": 10983556.66816,
+      "extracted_value": 10913837.61957,
+      "delta_pct": -0.635,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "pm_deg",
+      "testbench": null,
+      "measurement": "pm_deg",
       "corner_id": "mos_tt/1.08V/-40C",
-      "schematic_value": 77.34892962798857,
-      "extracted_value": 76.28214806097336,
-      "delta_pct": -1.379,
-      "status": "pass"
+      "schematic_value": 66.556920117246,
+      "extracted_value": 65.98939808644971,
+      "delta_pct": -0.853,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "iq_a",
+      "testbench": null,
+      "measurement": "iq_a",
       "corner_id": "mos_tt/1.08V/-40C",
-      "schematic_value": 0.0001117645074501,
-      "extracted_value": 7.809008439108e-05,
-      "delta_pct": -30.13,
-      "status": "pass"
+      "schematic_value": 7.810193553181e-05,
+      "extracted_value": 7.809512052753e-05,
+      "delta_pct": -0.009,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "av0_db",
+      "testbench": null,
+      "measurement": "av0_db",
       "corner_id": "mos_tt/1.08V/27C",
-      "schematic_value": 41.14292312551,
-      "extracted_value": 48.10030432597,
-      "delta_pct": 16.91,
-      "status": "pass"
+      "schematic_value": 45.55281996913,
+      "extracted_value": null,
+      "delta_pct": null,
+      "status": "error",
+      "schematic_status": "pass",
+      "extracted_status": "error",
+      "error": {
+        "side": "extracted",
+        "stage": "execute",
+        "message": "AC leg graded inconclusive: nonconvergence: Warning: Dynamic gmin stepping failed; inconclusive: graded inconclusive: options.fail_on_diagnostic lists nonconvergence; dc_homotopy_recovery: DC operating point recovered via source stepping after dynamic gmin stepping failed, true gmin stepping failed; OP leg graded inconclusive: nonconvergence: Warning: Dynamic gmin stepping failed; inconclusive: graded inconclusive: options.fail_on_diagnostic lists nonconvergence; dc_homotopy_recovery: DC operating point recovered via source stepping after dynamic gmin stepping failed, true gmin stepping failed; the DC regulation check cannot vouch for this corner"
+      }
     },
     {
       "spec_row": "gbw_hz",
+      "testbench": null,
+      "measurement": "gbw_hz",
       "corner_id": "mos_tt/1.08V/27C",
-      "schematic_value": 5738129.052354,
-      "extracted_value": 6864817.430515,
-      "delta_pct": 19.635,
-      "status": "pass"
+      "schematic_value": 10545058.68702,
+      "extracted_value": null,
+      "delta_pct": null,
+      "status": "error",
+      "schematic_status": "pass",
+      "extracted_status": "error",
+      "error": {
+        "side": "extracted",
+        "stage": "execute",
+        "message": "AC leg graded inconclusive: nonconvergence: Warning: Dynamic gmin stepping failed; inconclusive: graded inconclusive: options.fail_on_diagnostic lists nonconvergence; dc_homotopy_recovery: DC operating point recovered via source stepping after dynamic gmin stepping failed, true gmin stepping failed; OP leg graded inconclusive: nonconvergence: Warning: Dynamic gmin stepping failed; inconclusive: graded inconclusive: options.fail_on_diagnostic lists nonconvergence; dc_homotopy_recovery: DC operating point recovered via source stepping after dynamic gmin stepping failed, true gmin stepping failed; the DC regulation check cannot vouch for this corner"
+      }
     },
     {
       "spec_row": "pm_deg",
+      "testbench": null,
+      "measurement": "pm_deg",
       "corner_id": "mos_tt/1.08V/27C",
-      "schematic_value": 77.20516416447313,
-      "extracted_value": 76.14363911320675,
-      "delta_pct": -1.375,
-      "status": "pass"
+      "schematic_value": 64.62453346942803,
+      "extracted_value": null,
+      "delta_pct": null,
+      "status": "error",
+      "schematic_status": "pass",
+      "extracted_status": "error",
+      "error": {
+        "side": "extracted",
+        "stage": "execute",
+        "message": "AC leg graded inconclusive: nonconvergence: Warning: Dynamic gmin stepping failed; inconclusive: graded inconclusive: options.fail_on_diagnostic lists nonconvergence; dc_homotopy_recovery: DC operating point recovered via source stepping after dynamic gmin stepping failed, true gmin stepping failed; OP leg graded inconclusive: nonconvergence: Warning: Dynamic gmin stepping failed; inconclusive: graded inconclusive: options.fail_on_diagnostic lists nonconvergence; dc_homotopy_recovery: DC operating point recovered via source stepping after dynamic gmin stepping failed, true gmin stepping failed; the DC regulation check cannot vouch for this corner"
+      }
     },
     {
       "spec_row": "iq_a",
+      "testbench": null,
+      "measurement": "iq_a",
       "corner_id": "mos_tt/1.08V/27C",
-      "schematic_value": 0.0001064720477877,
-      "extracted_value": 7.887283628305e-05,
-      "delta_pct": -25.922,
-      "status": "pass"
+      "schematic_value": 7.888272455608e-05,
+      "extracted_value": null,
+      "delta_pct": null,
+      "status": "error",
+      "schematic_status": "pass",
+      "extracted_status": "error",
+      "error": {
+        "side": "extracted",
+        "stage": "execute",
+        "message": "AC leg graded inconclusive: nonconvergence: Warning: Dynamic gmin stepping failed; inconclusive: graded inconclusive: options.fail_on_diagnostic lists nonconvergence; dc_homotopy_recovery: DC operating point recovered via source stepping after dynamic gmin stepping failed, true gmin stepping failed; OP leg graded inconclusive: nonconvergence: Warning: Dynamic gmin stepping failed; inconclusive: graded inconclusive: options.fail_on_diagnostic lists nonconvergence; dc_homotopy_recovery: DC operating point recovered via source stepping after dynamic gmin stepping failed, true gmin stepping failed; the DC regulation check cannot vouch for this corner"
+      }
     },
     {
       "spec_row": "av0_db",
+      "testbench": null,
+      "measurement": "av0_db",
       "corner_id": "mos_tt/1.08V/125C",
-      "schematic_value": 38.9342542401,
-      "extracted_value": 45.21495074545,
-      "delta_pct": 16.132,
-      "status": "pass"
+      "schematic_value": 43.33132964342,
+      "extracted_value": 43.33209246009,
+      "delta_pct": 0.002,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "gbw_hz",
+      "testbench": null,
+      "measurement": "gbw_hz",
       "corner_id": "mos_tt/1.08V/125C",
-      "schematic_value": 4848490.192531,
-      "extracted_value": 5977683.283087,
-      "delta_pct": 23.29,
-      "status": "pass"
+      "schematic_value": 9438695.555623,
+      "extracted_value": 9372431.988542,
+      "delta_pct": -0.702,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "pm_deg",
+      "testbench": null,
+      "measurement": "pm_deg",
       "corner_id": "mos_tt/1.08V/125C",
-      "schematic_value": 77.11390946733333,
-      "extracted_value": 76.09259778177992,
-      "delta_pct": -1.324,
-      "status": "pass"
+      "schematic_value": 63.62525938248589,
+      "extracted_value": 63.03671238974728,
+      "delta_pct": -0.925,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "iq_a",
+      "testbench": null,
+      "measurement": "iq_a",
       "corner_id": "mos_tt/1.08V/125C",
-      "schematic_value": 0.0001008101534949,
-      "extracted_value": 7.990276865311e-05,
-      "delta_pct": -20.739,
-      "status": "pass"
+      "schematic_value": 7.991049927943e-05,
+      "extracted_value": 7.990605436081e-05,
+      "delta_pct": -0.006,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "av0_db",
+      "testbench": null,
+      "measurement": "av0_db",
       "corner_id": "mos_tt/1.20V/-40C",
-      "schematic_value": 43.30754741373,
-      "extracted_value": 51.34935725,
-      "delta_pct": 18.569,
-      "status": "pass"
+      "schematic_value": 48.54253537272,
+      "extracted_value": 48.54404478874,
+      "delta_pct": 0.003,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "gbw_hz",
+      "testbench": null,
+      "measurement": "gbw_hz",
       "corner_id": "mos_tt/1.20V/-40C",
-      "schematic_value": 6004327.914553,
-      "extracted_value": 7503089.291215,
-      "delta_pct": 24.961,
-      "status": "pass"
+      "schematic_value": 12411151.04237,
+      "extracted_value": 12329555.63438,
+      "delta_pct": -0.657,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "pm_deg",
+      "testbench": null,
+      "measurement": "pm_deg",
       "corner_id": "mos_tt/1.20V/-40C",
-      "schematic_value": 78.50083646768813,
-      "extracted_value": 77.3057205110189,
-      "delta_pct": -1.522,
-      "status": "pass"
+      "schematic_value": 63.9527851377248,
+      "extracted_value": 63.30583668481269,
+      "delta_pct": -1.012,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "iq_a",
+      "testbench": null,
+      "measurement": "iq_a",
       "corner_id": "mos_tt/1.20V/-40C",
-      "schematic_value": 0.0001157411917615,
-      "extracted_value": 8.12632376308e-05,
-      "delta_pct": -29.789,
-      "status": "pass"
+      "schematic_value": 8.127541813055e-05,
+      "extracted_value": 8.126843439804e-05,
+      "delta_pct": -0.009,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "av0_db",
+      "testbench": null,
+      "measurement": "av0_db",
       "corner_id": "mos_tt/1.20V/27C",
-      "schematic_value": 41.95015270271,
-      "extracted_value": 49.68051237866,
-      "delta_pct": 18.427,
-      "status": "pass"
+      "schematic_value": 46.72047775595,
+      "extracted_value": 46.72166711731,
+      "delta_pct": 0.003,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "gbw_hz",
+      "testbench": null,
+      "measurement": "gbw_hz",
       "corner_id": "mos_tt/1.20V/27C",
-      "schematic_value": 5489080.904556,
-      "extracted_value": 6910442.74209,
-      "delta_pct": 25.894,
-      "status": "pass"
+      "schematic_value": 11466300.30015,
+      "extracted_value": 11383041.94229,
+      "delta_pct": -0.726,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "pm_deg",
+      "testbench": null,
+      "measurement": "pm_deg",
       "corner_id": "mos_tt/1.20V/27C",
-      "schematic_value": 77.83480063182982,
-      "extracted_value": 76.61097884338544,
-      "delta_pct": -1.572,
-      "status": "pass"
+      "schematic_value": 62.80732260765173,
+      "extracted_value": 62.170715415495636,
+      "delta_pct": -1.014,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "iq_a",
+      "testbench": null,
+      "measurement": "iq_a",
       "corner_id": "mos_tt/1.20V/27C",
-      "schematic_value": 0.0001097002274912,
-      "extracted_value": 8.148166715816e-05,
-      "delta_pct": -25.723,
-      "status": "pass"
+      "schematic_value": 8.149188291723e-05,
+      "extracted_value": 8.148599740387e-05,
+      "delta_pct": -0.007,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "av0_db",
+      "testbench": null,
+      "measurement": "av0_db",
       "corner_id": "mos_tt/1.20V/125C",
-      "schematic_value": 40.26181513872,
-      "extracted_value": 46.47957618426,
-      "delta_pct": 15.443,
-      "status": "pass"
+      "schematic_value": 44.55632876379,
+      "extracted_value": 44.55711518832,
+      "delta_pct": 0.002,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "gbw_hz",
+      "testbench": null,
+      "measurement": "gbw_hz",
       "corner_id": "mos_tt/1.20V/125C",
-      "schematic_value": 4842205.336947,
-      "extracted_value": 6122839.340619,
-      "delta_pct": 26.447,
-      "status": "pass"
+      "schematic_value": 10039586.42501,
+      "extracted_value": 9967658.43475,
+      "delta_pct": -0.716,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "pm_deg",
+      "testbench": null,
+      "measurement": "pm_deg",
       "corner_id": "mos_tt/1.20V/125C",
-      "schematic_value": 77.14410759513058,
-      "extracted_value": 76.02017647699999,
-      "delta_pct": -1.457,
-      "status": "pass"
+      "schematic_value": 62.26332823798472,
+      "extracted_value": 61.64258535003849,
+      "delta_pct": -0.997,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "iq_a",
+      "testbench": null,
+      "measurement": "iq_a",
       "corner_id": "mos_tt/1.20V/125C",
-      "schematic_value": 0.0001033600302332,
-      "extracted_value": 8.203228251991e-05,
-      "delta_pct": -20.634,
-      "status": "pass"
+      "schematic_value": 8.204028441048e-05,
+      "extracted_value": 8.203560428066e-05,
+      "delta_pct": -0.006,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "av0_db",
+      "testbench": null,
+      "measurement": "av0_db",
       "corner_id": "mos_tt/1.32V/-40C",
-      "schematic_value": 44.10466259963,
-      "extracted_value": 52.00041234281,
-      "delta_pct": 17.902,
-      "status": "pass"
+      "schematic_value": 49.61331240129,
+      "extracted_value": 49.61486205734,
+      "delta_pct": 0.003,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "gbw_hz",
+      "testbench": null,
+      "measurement": "gbw_hz",
       "corner_id": "mos_tt/1.32V/-40C",
-      "schematic_value": 6081113.257999,
-      "extracted_value": 7730012.666992,
-      "delta_pct": 27.115,
-      "status": "pass"
+      "schematic_value": 13157635.8143,
+      "extracted_value": 13064691.22266,
+      "delta_pct": -0.706,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "pm_deg",
+      "testbench": null,
+      "measurement": "pm_deg",
       "corner_id": "mos_tt/1.32V/-40C",
-      "schematic_value": 78.4301019585639,
-      "extracted_value": 77.15806516403751,
-      "delta_pct": -1.622,
-      "status": "pass"
+      "schematic_value": 62.791488068198234,
+      "extracted_value": 62.1250741122808,
+      "delta_pct": -1.061,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "iq_a",
+      "testbench": null,
+      "measurement": "iq_a",
       "corner_id": "mos_tt/1.32V/-40C",
-      "schematic_value": 0.0001188234425326,
-      "extracted_value": 8.363044179482e-05,
-      "delta_pct": -29.618,
-      "status": "pass"
+      "schematic_value": 8.364326421814e-05,
+      "extracted_value": 8.363568906944e-05,
+      "delta_pct": -0.009,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "av0_db",
+      "testbench": null,
+      "measurement": "av0_db",
       "corner_id": "mos_tt/1.32V/27C",
-      "schematic_value": 42.99368186509,
-      "extracted_value": 50.89620004636,
-      "delta_pct": 18.381,
-      "status": "pass"
+      "schematic_value": 47.84775434705,
+      "extracted_value": 47.84897552543,
+      "delta_pct": 0.003,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "gbw_hz",
+      "testbench": null,
+      "measurement": "gbw_hz",
       "corner_id": "mos_tt/1.32V/27C",
-      "schematic_value": 5605169.546878,
-      "extracted_value": 7152593.529834,
-      "delta_pct": 27.607,
-      "status": "pass"
+      "schematic_value": 12119072.00731,
+      "extracted_value": 12033296.35835,
+      "delta_pct": -0.708,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "pm_deg",
+      "testbench": null,
+      "measurement": "pm_deg",
       "corner_id": "mos_tt/1.32V/27C",
-      "schematic_value": 77.64059841989034,
-      "extracted_value": 76.30231363217419,
-      "delta_pct": -1.724,
-      "status": "pass"
+      "schematic_value": 61.64320054152675,
+      "extracted_value": 60.97460584424161,
+      "delta_pct": -1.085,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "iq_a",
+      "testbench": null,
+      "measurement": "iq_a",
       "corner_id": "mos_tt/1.32V/27C",
-      "schematic_value": 0.0001124064079025,
-      "extracted_value": 8.36529850472e-05,
-      "delta_pct": -25.58,
-      "status": "pass"
+      "schematic_value": 8.366370465269e-05,
+      "extracted_value": 8.365734500282e-05,
+      "delta_pct": -0.008,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "av0_db",
+      "testbench": null,
+      "measurement": "av0_db",
       "corner_id": "mos_tt/1.32V/125C",
-      "schematic_value": 41.48819708551,
-      "extracted_value": 47.46397940556,
-      "delta_pct": 14.404,
-      "status": "pass"
+      "schematic_value": 45.72694757277,
+      "extracted_value": 45.7277554264,
+      "delta_pct": 0.002,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "gbw_hz",
+      "testbench": null,
+      "measurement": "gbw_hz",
       "corner_id": "mos_tt/1.32V/125C",
-      "schematic_value": 4963666.388674,
-      "extracted_value": 6333205.511284,
-      "delta_pct": 27.591,
-      "status": "pass"
+      "schematic_value": 10573284.24644,
+      "extracted_value": 10495798.40018,
+      "delta_pct": -0.733,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "pm_deg",
+      "testbench": null,
+      "measurement": "pm_deg",
       "corner_id": "mos_tt/1.32V/125C",
-      "schematic_value": 76.85260597380689,
-      "extracted_value": 75.64069874794502,
-      "delta_pct": -1.577,
-      "status": "pass"
+      "schematic_value": 61.11664004857113,
+      "extracted_value": 60.473111688167734,
+      "delta_pct": -1.053,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     },
     {
       "spec_row": "iq_a",
+      "testbench": null,
+      "measurement": "iq_a",
       "corner_id": "mos_tt/1.32V/125C",
-      "schematic_value": 0.0001056121726586,
-      "extracted_value": 8.393067712986e-05,
-      "delta_pct": -20.529,
-      "status": "pass"
+      "schematic_value": 8.393901587056e-05,
+      "extracted_value": 8.393401436979e-05,
+      "delta_pct": -0.006,
+      "status": "pass",
+      "schematic_status": "pass",
+      "extracted_status": "pass"
     }
   ],
   "coverage": {
@@ -2040,11 +3012,7 @@
       "comparison:[145,\"mos_tt/1.08V/-40C\",\"gbw_hz\"]",
       "comparison:[146,\"mos_tt/1.08V/-40C\",\"pm_deg\"]",
       "comparison:[147,\"mos_tt/1.08V/-40C\",\"iq_a\"]",
-      "comparison:[148,\"mos_tt/1.08V/27C\",\"av0_db\"]",
-      "comparison:[149,\"mos_tt/1.08V/27C\",\"gbw_hz\"]",
       "comparison:[15,\"mos_ff/1.20V/-40C\",\"iq_a\"]",
-      "comparison:[150,\"mos_tt/1.08V/27C\",\"pm_deg\"]",
-      "comparison:[151,\"mos_tt/1.08V/27C\",\"iq_a\"]",
       "comparison:[152,\"mos_tt/1.08V/125C\",\"av0_db\"]",
       "comparison:[153,\"mos_tt/1.08V/125C\",\"gbw_hz\"]",
       "comparison:[154,\"mos_tt/1.08V/125C\",\"pm_deg\"]",
@@ -2166,18 +3134,40 @@
       "comparison:[98,\"mos_sf/1.32V/-40C\",\"pm_deg\"]",
       "comparison:[99,\"mos_sf/1.32V/-40C\",\"iq_a\"]"
     ],
-    "skipped": [],
+    "skipped": [
+      {
+        "id": "comparison:[148,\"mos_tt/1.08V/27C\",\"av0_db\"]",
+        "reason": "unavailable_comparison"
+      },
+      {
+        "id": "comparison:[149,\"mos_tt/1.08V/27C\",\"gbw_hz\"]",
+        "reason": "unavailable_comparison"
+      },
+      {
+        "id": "comparison:[150,\"mos_tt/1.08V/27C\",\"pm_deg\"]",
+        "reason": "unavailable_comparison"
+      },
+      {
+        "id": "comparison:[151,\"mos_tt/1.08V/27C\",\"iq_a\"]",
+        "reason": "unavailable_comparison"
+      }
+    ],
     "inapplicable": [],
     "unknown": [],
     "nothing_checked": false,
     "nothing_checked_reasons": []
   },
-  "passed": 180,
+  "passed": 176,
   "failed": 0,
-  "errored": 0,
+  "errored": 4,
+  "schematic_failed": 0,
   "pin_count_mismatch": null,
+  "backend_failure": null,
+  "unfinished": [],
   "flat_dut_mismatch": null,
+  "pin_order_mismatch": null,
   "model_mismatch": {
+    "kind": "count_only",
     "reference_only": [],
     "extracted_only": [],
     "counts": {
@@ -2188,28 +3178,176 @@
       },
       "extracted": {
         "cap_cmim": 1,
-        "sg13_lv_nmos": 19,
-        "sg13_lv_pmos": 18
+        "sg13_lv_nmos": 15,
+        "sg13_lv_pmos": 16
       }
     },
-    "detail": "the reference (schematic) and extracted netlists instantiate different device models/`.subckt`s, and the two sides may be electrically unrelated, so `delta[]` rows could compare two different physical devices rather than a parasitic effect. A common cause: the layout carries no voltage-domain marker geometry, so `klt extract --pdk` bound every MOS to the PDK family's default flavour while the reference netlist names a different one -- see docs/cli/pex.md's `model_mismatch` section"
+    "detail": "the reference (schematic) and extracted netlists instantiate the same device models/`.subckt`s and differ only in how many instances of each they carry. The usual cause is finger/multiplier decomposition: the layout draws a device as several fingers while the schematic has one instance (with `nf`/`m`, or none), a difference `klt lvs` has already reconciled. It does not by itself make `delta[]` unrelated, but representation effects (fingering, AS/AD) are folded into `delta[]` alongside the parasitics. See docs/cli/pex.md's `model_mismatch` section"
   },
+  "instance_params_not_carried": {
+    "cap_cmim": [
+      "m"
+    ],
+    "sg13_lv_nmos": [
+      "m",
+      "ng"
+    ],
+    "sg13_lv_pmos": [
+      "m",
+      "ng"
+    ]
+  },
+  "device_delta": [
+    {
+      "model": "sg13_lv_nmos",
+      "parameter": "l",
+      "reference": [
+        "0.13u",
+        "0.13u",
+        "0.52u",
+        "0.52u",
+        "0.52u"
+      ],
+      "extracted": [
+        "0.13U",
+        "0.13U",
+        "0.13U",
+        "0.13U",
+        "0.52U",
+        "0.52U",
+        "0.52U",
+        "0.52U",
+        "0.52U",
+        "0.52U",
+        "0.52U",
+        "0.52U",
+        "0.52U",
+        "0.52U",
+        "0.52U"
+      ],
+      "status": "differs"
+    },
+    {
+      "model": "sg13_lv_nmos",
+      "parameter": "w",
+      "reference": [
+        "1.1u",
+        "1.1u",
+        "1.6u",
+        "1.6u",
+        "11.9u"
+      ],
+      "extracted": [
+        "1.1U",
+        "1.1U",
+        "1.1U",
+        "1.1U",
+        "1.6U",
+        "1.6U",
+        "1.6U",
+        "1.6U",
+        "1.7U",
+        "1.7U",
+        "1.7U",
+        "1.7U",
+        "1.7U",
+        "1.7U",
+        "1.7U"
+      ],
+      "status": "differs"
+    },
+    {
+      "model": "sg13_lv_pmos",
+      "parameter": "l",
+      "reference": [
+        "0.52u",
+        "0.52u",
+        "1.04u"
+      ],
+      "extracted": [
+        "0.52U",
+        "0.52U",
+        "0.52U",
+        "0.52U",
+        "1.04U",
+        "1.04U",
+        "1.04U",
+        "1.04U",
+        "1.04U",
+        "1.04U",
+        "1.04U",
+        "1.04U",
+        "1.04U",
+        "1.04U",
+        "1.04U",
+        "1.04U"
+      ],
+      "status": "differs"
+    },
+    {
+      "model": "sg13_lv_pmos",
+      "parameter": "w",
+      "reference": [
+        "0.52u",
+        "0.52u",
+        "33u"
+      ],
+      "extracted": [
+        "0.52U",
+        "0.52U",
+        "0.52U",
+        "0.52U",
+        "2.75U",
+        "2.75U",
+        "2.75U",
+        "2.75U",
+        "2.75U",
+        "2.75U",
+        "2.75U",
+        "2.75U",
+        "2.75U",
+        "2.75U",
+        "2.75U",
+        "2.75U"
+      ],
+      "status": "differs"
+    }
+  ],
+  "flatten_schematic": false,
+  "schematic_flatten": null,
   "provenance": {
-    "klt_version": "0.7.1.dev480+g673b3edbfb55",
-    "klayout_version": "0.30.12",
+    "klt_version": "0.10.14.dev1248+g3f4527183c56",
+    "klt_git_commit": "3f4527183c56d18ff82eca81c8115ae0dd97dddf",
+    "klt_reinstall_spec": "klayout-tools @ git+https://github.com/2AMLogic/klayout-tools@3f4527183c56d18ff82eca81c8115ae0dd97dddf",
+    "klayout_version": "0.30.14",
     "pdk": {
       "name": "ihp-sg13g2",
       "source": "--pdk-root flag",
-      "version": null
+      "version": "fetched:0.3.0",
+      "install": {
+        "sha256": "b3943b5757f106b62bf54d3477f76e4ea6deed9ff3e9772dab598e03b9f4b863",
+        "version": "0.3.0",
+        "via": "artifact-broker",
+        "synced": "2026-11-23T06:48:59Z"
+      },
+      "store_layout": "flat"
     },
     "deck": {
       "name": "sg13g2",
-      "content_hash": "sha256:3eb5a169caf24b2e8f5472c9939a47de01bec30d3f4d1e3701a5b0b4220dc6fe",
-      "released": false
+      "content_hash": "sha256:789879d45726d1c53e23e10c81beadab09be23121de330965428cb7df882d592",
+      "released": false,
+      "options": {
+        "parasitic_corner": "nominal"
+      },
+      "options_explicit": {
+        "parasitic_corner": false
+      },
+      "options_hash": "sha256:a433e944a4ca6fd4ae89a3d0239b2c0eb35742dd4ccc3b013da947e9d8c0913d"
     },
     "input": {
-      "content_hash": "sha256:07fcb21698709178395cb2f04ba998c3752efb6eff24aace7626d9ffc10e553e",
+      "content_hash": "sha256:ab2d926e1974e4e04f0c0363af5139b64034f544e4fdc192df3dd7a79830aa05",
       "role": "layout"
-    }
+    },
+    "klayout_version_mismatch": false
   }
 }
