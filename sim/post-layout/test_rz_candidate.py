@@ -132,14 +132,14 @@ class PassivesTest(unittest.TestCase):
 class RewritesTest(unittest.TestCase):
     def test_gear_follows_the_last_options_line(self):
         body = "* head\n.options tnom=27 interp\nR1 a 0 1\n.control\n"
-        out = rc.insert_gear(body)
+        out = rc.insert_options(body, rc.GEAR_OPTION)
         self.assertEqual(out.split("\n")[2], rc.GEAR)
         self.assertEqual(out.count(rc.GEAR), 1)
         self.assertEqual(out.split("\n")[1], ".options tnom=27 interp")
 
     def test_gear_needs_an_options_line(self):
         with self.assertRaises(ValueError):
-            rc.insert_gear("R1 a 0 1\n")
+            rc.insert_options("R1 a 0 1\n", rc.GEAR_OPTION)
 
     def test_body_on_hub_moves_only_the_card(self):
         out = rc.body_on_hub(EXTRACTED)

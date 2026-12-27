@@ -125,11 +125,6 @@ def insert_options(body, option):
     return "\n".join(lines)
 
 
-def insert_gear(body):
-    """Return `body` with `.options method=gear` after its last .options line."""
-    return insert_options(body, GEAR_OPTION)
-
-
 def rewrite_rppd(text, rewrite):
     """Return `text` with its one `rppd` card rewritten by `rewrite(match)`.
 
@@ -212,11 +207,11 @@ def _grid(dut, out, kind):
     return entry
 
 
-def slew_leg(dut, out, name, point, options=None):
-    """The core of one slew-bench leg: `rz.slew_build` into `<out>/<name>/`,
-    the request renamed to `<name>.request.json`, and the optional `.options` rewrite of the bench body (with the deck digest
-    recomputed from the rewritten deck). Returns `(summary, request,
-    request_path, body_path, deck_content_sha256)`."""
+def _slew(dut, out, name, point, res=None, cap=None, gear=False, control=False, note=""):
+    """One slew-bench leg: `rz.slew_build` into `<out>/<name>/`, the request
+    renamed to `<name>.request.json`, and on a gear leg `.options method=gear`
+    inserted after the bench body's last .options line, with the deck digest
+    recomputed from the rewritten deck."""
     art = os.path.join(out, name)
     if point:
         os.environ["SG13G2_PEX_POINTS"] = point
@@ -227,17 +222,11 @@ def slew_leg(dut, out, name, point, options=None):
     path = os.path.join(art, f"{name}.request.json")
     os.replace(os.path.join(art, "slew.request.json"), path)
     deck_content_sha256 = b["deck_content_sha256"]
-    if options:
-        rewritten = insert_options(open(body).read(), options)
-        open(body, "w").write(rewritten)
-        deck_content_sha256 = km.deck_content_sha256(rewritten, b["dut"])
+    if gear:
+        deck = insert_options(open(body).read(), GEAR_OPTION)
+        open(body, "w").write(deck)
+        deck_content_sha256 = km.deck_content_sha256(deck, b["dut"])
     req = json.load(open(path))
-    return b, req, path, body, deck_content_sha256
-
-
-def _slew(dut, out, name, point, res=None, cap=None, gear=False, control=False, note=""):
-    b, req, path, body, deck_content_sha256 = slew_leg(
-        dut, out, name, point, options=GEAR_OPTION if gear else None)
     rewritten = set_passives(req, res, cap) if res else 0
     if control:
         req["_comment"] = ("issue #430 CONTROL, not the committed bench: "
