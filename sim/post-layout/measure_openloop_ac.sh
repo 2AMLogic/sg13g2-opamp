@@ -35,11 +35,18 @@
 # SG13G2_PEX_POINTS="mos_tt:27:1.20" restricts the grid to one point (a debug
 # probe). KLT selects the klt executable (default `klt`).
 #
-# Loud, never partial: any corner that is not graded pass/fail, a missing
-# value, a corner-count mismatch, a failed batch submit, or a non-regulating DC
-# point exits 1 with NO document on stdout -- an unmeasured leg must not read as
-# a measured one. Bench definition (and its known GBW-interpolation bias):
-# sim/post-layout/README.md.
+# Loud, never partial: an `error` or unknown corner status, a missing value, a
+# corner or measurement the generated request asks for that is absent, a refused or failed submit, an envelope-level error,
+# or a non-regulating DC point exits 1 with NO document on stdout -- an
+# unmeasured leg must not read as a measured one. The one exception (issue
+# #768) is a corner `klt sim` graded `inconclusive` (exit 4; e.g. a DC point
+# reached by source stepping after gmin stepping failed, which the bench's
+# fail_on_diagnostic refuses to grade): the leg was measured, so the document
+# is written with that corner's rows `value: null` and a `message` naming the
+# leg and the diagnostic. `klt pex` grades such a row `error`, never a pass,
+# and exits 4 with the report, which run_pex.sh keeps. On a klt sim exit 4,
+# `klt_measure.py accept` checks the envelope for that leg. The bench and its
+# known GBW interpolation bias are described in sim/post-layout/README.md.
 #
 # Environment (all optional): KLT_PEX_ARTIFACTS_DIR (kept requests/envelopes;
 # default a temp dir), KLT_PEX_SIDE (label only).
@@ -74,16 +81,22 @@ cd "${REPO_ROOT}"
 SIMOUT="$(mktemp -d "${TMPDIR:-/tmp}/klt-pex-sim.XXXXXX")"
 trap 'rm -rf "${SIMOUT}"' EXIT
 for kind in ac op; do
-  # klt_run_request logs its command line on stdout; stdout here is the
-  # measurement document and nothing else. It adds --format json itself, and
-  # sets `incomplete` unless klt sim exited 0 (pass) or 3 (ran, a limit
-  # failed) -- both gradable; anything else did not produce a gradable envelope.
-  klt_run_request "${ART}/openloop_${kind}.request.json" "${ART}/${kind}.envelope.json" \
+  # Keep the shared helper's command log off the measurement document's stdout.
+  envelope="${ART}/${kind}.envelope.json"
+  klt_run_request "${ART}/openloop_${kind}.request.json" "${envelope}" \
     "${ART}/${kind}.stderr" -o "${SIMOUT}/${kind}" 1>&2
-  # shellcheck disable=SC2154  # incomplete is set by the sourced klt_run_common.sh
-  if [[ "${incomplete}" -ne 0 ]]; then
-    echo "${NAME}: klt sim (${kind}) produced no gradable envelope -- no measurement document." >&2
-    python3 -I - "${ART}/${kind}.envelope.json" >&2 <<'PY' || true
+  case "${KLT_SIM_RC}" in
+    0|3) continue ;;
+    4)
+      if python3 -I "${SCRIPT_DIR}/klt_measure.py" accept "${kind}" \
+          "${ART}/openloop_${kind}.request.json" "${envelope}" >&2; then
+        echo "${NAME}: klt sim (${kind}) envelope carried -- inconclusive corners go to the document as null rows (issue #768)." >&2
+        continue
+      fi
+      ;;
+  esac
+  echo "${NAME}: klt sim (${kind}) produced no gradable envelope -- no measurement document." >&2
+  python3 -I - "${envelope}" >&2 <<'PY' || true
 import json, sys
 try:
     d = json.load(open(sys.argv[1]))
@@ -95,8 +108,9 @@ for c in (d.get("corners") or [])[:1]:
     for x in c.get("diagnostics", []):
         print("  diagnostic:", x.get("code"), x.get("runner_code", ""), "-", x.get("message", "")[:400])
 PY
-    exit 1
-  fi
+  exit 1
 done
 
-python3 -I "${SCRIPT_DIR}/klt_measure.py" convert "${ART}/ac.envelope.json" "${ART}/op.envelope.json"
+python3 -I "${SCRIPT_DIR}/klt_measure.py" convert \
+  "${ART}/openloop_ac.request.json" "${ART}/openloop_op.request.json" \
+  "${ART}/ac.envelope.json" "${ART}/op.envelope.json"

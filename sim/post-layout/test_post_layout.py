@@ -10,6 +10,7 @@ import math
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -45,17 +46,76 @@ def corner(proc, vdd, temp, av0=45.0, gbw=6e6, phase_deg=-110.0, vout=None, iq=1
     )
 
 
+NAMES = ({"av0_db", "gbw_hz", "phase_at_ugf_rad"}, {"ivdd_total_a", "vout_dc_v"})
+
+
+def spec_of(leg, corners):
+    """The `request_spec` that asks for exactly these synthetic corners."""
+    return ({(c["process"], c["supply_v"]["vdd"], c["supply_v"]["vinp"], c["temperature_c"])
+             for c in corners},
+            NAMES[leg])
+
+
+def committed_specs():
+    """`request_spec` of both legs as `build` writes them for the full grid."""
+    with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, SG13G2_PEX_POINTS=""):
+        dut = os.path.join(d, "flat.spice")
+        with open(dut, "w") as f:
+            f.write("* flat\n")
+        return [km.request_spec(p) for p in km.build(dut, d)["requests"]]
+
+
 def convert(pairs, tmp):
     ac, op = os.path.join(tmp, "ac.json"), os.path.join(tmp, "op.json")
-    json.dump({"corners": [p[0] for p in pairs]}, open(ac, "w"))
-    json.dump({"corners": [p[1] for p in pairs]}, open(op, "w"))
+    for leg, path in enumerate((ac, op)):
+        corners = [p[leg] for p in pairs]
+        status = "inconclusive" if any(c["status"] == "inconclusive" for c in corners) else "pass"
+        with open(path, "w") as f:
+            json.dump({"status": status, "corners": corners}, f)
     buf = io.StringIO()
-    os.environ["KLT_MEASURE_EXPECTED_CORNERS"] = str(len(pairs))
-    try:
-        km.convert(ac, op, buf)
-    finally:
-        del os.environ["KLT_MEASURE_EXPECTED_CORNERS"]
+    km.convert(ac, op, [spec_of(leg, [p[leg] for p in pairs]) for leg in (0, 1)], buf)
     return json.loads(buf.getvalue())
+
+
+# What `klt sim` wrote on the extracted AC corner mos_tt/1.08 V/27 C whose DC
+# point only source stepping reached (issue #768): the bench's
+# fail_on_diagnostic lists nonconvergence, so the corner graded inconclusive
+# and klt sim exited 4, with every value finite.
+DIAGNOSTICS = [
+    {"severity": "warning", "code": "nonconvergence", "message": "Warning: Dynamic gmin stepping failed"},
+    {"severity": "warning", "code": "inconclusive",
+     "message": "graded inconclusive: options.fail_on_diagnostic lists nonconvergence"},
+    {"severity": "info", "code": "dc_homotopy_recovery", "recovered_via": "source_stepping",
+     "message": "DC operating point recovered via source stepping after dynamic gmin stepping failed, "
+                "true gmin stepping failed"},
+]
+
+
+def inconclusive(c):
+    """Grade envelope corner `c` inconclusive, keeping its finite values: a
+    carried corner must not cite them."""
+    c["status"], c["diagnostics"] = "inconclusive", DIAGNOSTICS
+    return c
+
+
+def with_inconclusive(src, tmp, proc, vdd, temp):
+    """The committed envelope `src` with one corner graded inconclusive,
+    written next to `tmp`; -> its path."""
+    with open(src) as f:
+        env = json.load(f)
+    c = next(c for c in env["corners"]
+             if (c["process"], c["supply_v"]["vdd"], c["temperature_c"]) == (proc, vdd, temp))
+    inconclusive(c)
+    env["status"] = "inconclusive"
+    path = os.path.join(tmp, os.path.basename(src))
+    with open(path, "w") as f:
+        json.dump(env, f)
+    return path
+
+
+def rows(doc, corner_id):
+    return {m["name"]: m for m in next(c for c in doc["corners"]
+                                       if c["corner_id"] == corner_id)["measurements"]}
 
 
 class KltMeasure(unittest.TestCase):
@@ -78,11 +138,132 @@ class KltMeasure(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d, self.assertRaises(SystemExit):
             convert([corner("mos_tt", 1.2, 27, status="error")], d)
 
+    def test_unknown_status_is_loud(self):
+        for status in ("not_checked", "skipped", None):
+            with self.subTest(status=status), tempfile.TemporaryDirectory() as d, \
+                    self.assertRaises(SystemExit):
+                convert([corner("mos_tt", 1.2, 27, status=status)], d)
+
+    def test_inconclusive_ac_corner_is_carried_as_null_rows(self):
+        # The corner's three AC rows carry no value even though the envelope
+        # holds finite ones; the message names the leg and the diagnostic; the
+        # graded OP value is kept and other corners are unchanged.
+        bad, o = corner("mos_tt", 1.08, 27, av0=45.554, gbw=10.473e6, phase_deg=-115.97)
+        with tempfile.TemporaryDirectory() as d:
+            doc = convert([(inconclusive(bad), o), corner("mos_ff", 1.32, -40)], d)
+        m = rows(doc, "mos_tt/1.08V/27C")
+        self.assertEqual(list(m), ["av0_db", "gbw_hz", "pm_deg", "iq_a"])
+        for n in ("av0_db", "gbw_hz", "pm_deg"):
+            self.assertIsNone(m[n]["value"], n)
+            self.assertTrue(m[n]["message"].startswith(
+                "AC leg graded inconclusive: nonconvergence: Warning: Dynamic gmin stepping failed"), n)
+            self.assertIn("recovered via source stepping", m[n]["message"], n)
+        self.assertEqual(m["iq_a"], {"name": "iq_a", "value": 1e-4})
+        self.assertEqual({n: x["value"] for n, x in rows(doc, "mos_ff/1.32V/-40C").items()},
+                         {"av0_db": 45.0, "gbw_hz": 6e6, "pm_deg": 70.0, "iq_a": 1e-4})
+
+    def test_inconclusive_op_corner_withholds_all_four_rows(self):
+        # The DC regulation check cannot vouch for the corner, so not even
+        # the graded AC values are emitted.
+        a, o = corner("mos_tt", 1.08, 27)
+        with tempfile.TemporaryDirectory() as d:
+            doc = convert([(a, inconclusive(o))], d)
+            both = convert([(inconclusive(corner("mos_tt", 1.08, 27)[0]), inconclusive(o))], d)
+        for m in rows(doc, "mos_tt/1.08V/27C").values():
+            self.assertIsNone(m["value"])
+            self.assertTrue(m["message"].startswith("OP leg graded inconclusive: nonconvergence"), m)
+            self.assertIn("DC regulation check cannot vouch", m["message"])
+            self.assertNotIn("AC leg", m["message"])
+        m = rows(both, "mos_tt/1.08V/27C")["av0_db"]
+        self.assertIsNone(m["value"])
+        self.assertRegex(m["message"], r"^AC leg graded inconclusive: nonconvergence.*; OP leg graded inconclusive: ")
+
+    def test_a_carried_corner_with_no_diagnostic_still_says_why(self):
+        a, o = corner("mos_tt", 1.2, 27)
+        a.update(status="inconclusive", diagnostics=[])
+        with tempfile.TemporaryDirectory() as d:
+            m = rows(convert([(a, o)], d), "mos_tt/1.20V/27C")
+        self.assertIsNone(m["gbw_hz"]["value"])
+        self.assertEqual(m["gbw_hz"]["message"], "AC leg graded inconclusive: no diagnostic recorded")
+
+    def test_a_carried_corner_hides_nothing_else(self):
+        # An inconclusive AC corner does not hide a non-regulating DC point on
+        # the graded OP leg, nor a duplicate measurement on the corner itself.
+        a, _ = corner("mos_tt", 1.2, 27)
+        railed = corner("mos_tt", 1.2, 27, vout=1.19)[1]
+        with tempfile.TemporaryDirectory() as d, self.assertRaises(SystemExit):
+            convert([(inconclusive(a), railed)], d)
+        a["measurements"].append({"name": "av0_db", "value": 1.0})
+        with tempfile.TemporaryDirectory() as d, self.assertRaises(SystemExit):
+            convert([(inconclusive(a), corner("mos_tt", 1.2, 27)[1])], d)
+
+    @mock.patch.dict(os.environ, SG13G2_PEX_POINTS="")
+    def test_convert_cli_rejects_invalid_run_verdicts(self):
+        with tempfile.TemporaryDirectory() as d:
+            dut = Path(d) / "flat.spice"
+            dut.write_text("* flat\n")
+            reqs = km.build(str(dut), d)["requests"]
+            replay = [sys.executable, "-I", os.path.join(HERE, "klt_measure.py"), "convert", *reqs]
+            bad = Path(d) / "invalid.sim.json"
+            for leg, src in (("AC", AC_SIM), ("OP", OP_SIM)):
+                graded = json.loads(Path(src).read_text())
+                carried = json.loads(Path(with_inconclusive(src, d, "mos_tt", 1.08, 27)).read_text())
+                for report, status in ((carried, "error"), (carried, "not_checked"),
+                                       (carried, None), (carried, "pass"), (graded, "inconclusive")):
+                    with self.subTest(leg=leg, status=status):
+                        env = {**report, "status": status}
+                        if status is None:
+                            del env["status"]
+                        bad.write_text(json.dumps(env))
+                        paths = (bad, OP_SIM) if leg == "AC" else (AC_SIM, bad)
+                        result = subprocess.run([*replay, *paths], capture_output=True,
+                                                text=True, timeout=5)
+                        self.assertEqual(result.returncode, 1)
+                        self.assertEqual(result.stdout, "")
+                        self.assertIn(f"{leg} ", result.stderr)
+                        self.assertIn(f"run status {status!r}", result.stderr)
+
+    def test_accept_names_the_carried_corner_and_refuses_everything_else(self):
+        with tempfile.TemporaryDirectory() as d:
+            env = os.path.join(d, "env.json")
+            json.dump({"status": "inconclusive",
+                       "corners": [inconclusive(corner("mos_tt", 1.08, 27)[0]),
+                                   corner("mos_ff", 1.32, 125)[0]]}, open(env, "w"))
+            err = io.StringIO()
+            with open(env) as f:
+                spec = spec_of(0, json.load(f)["corners"])
+            with mock.patch("sys.stderr", err):
+                km.accept("ac", env, spec)
+            self.assertIn("AC corner mos_tt/1.08V/27C graded inconclusive, carried as null rows: "
+                          "nonconvergence: Warning: Dynamic gmin stepping failed", err.getvalue())
+            self.assertNotIn("mos_ff", err.getvalue())
+            for i, bad in enumerate(({"error": {"code": "batch_no_capacity", "message": "refused"}},
+                                     {"corners": [corner("mos_tt", 1.08, 27, status="error")[0]]},
+                                     {"corners": [inconclusive(corner("mos_tt", 1.08, 27)[0])] * 2})):
+                json.dump(bad, open(env, "w"))
+                with self.subTest(bad=i), mock.patch("sys.stderr", io.StringIO()), \
+                        self.assertRaises(SystemExit):
+                    km.accept("AC", env, spec)
+            with self.assertRaises(SystemExit):
+                km.accept("OP", os.path.join(d, "missing.json"), spec)
+
     def test_missing_value_is_loud(self):
         a, o = corner("mos_tt", 1.2, 27)
         a["measurements"][1]["value"] = None
         with tempfile.TemporaryDirectory() as d, self.assertRaises(SystemExit):
             convert([(a, o)], d)
+
+    def test_inconclusive_peer_cannot_hide_a_missing_graded_measurement(self):
+        for leg, names in (("AC", ("av0_db", "gbw_hz", "phase_at_ugf_rad")),
+                           ("OP", ("vout_dc_v", "ivdd_total_a"))):
+            for name in names:
+                with self.subTest(leg=leg, name=name), tempfile.TemporaryDirectory() as d:
+                    ac, op = corner("mos_tt", 1.08, 27)
+                    graded, peer = (ac, op) if leg == "AC" else (op, ac)
+                    inconclusive(peer)
+                    graded["measurements"] = [m for m in graded["measurements"] if m["name"] != name]
+                    with self.assertRaisesRegex(SystemExit, f"{leg} corner .*missing.*{name}"):
+                        convert([(ac, op)], d)
 
     def test_duplicate_measurement_or_corner_is_loud(self):
         a, o = corner("mos_tt", 1.2, 27)
@@ -99,8 +280,8 @@ class KltMeasure(unittest.TestCase):
             p = corner("mos_tt", 1.2, 27)
             json.dump({"corners": [p[0]]}, open(ac, "w"))
             json.dump({"corners": [p[1]]}, open(op, "w"))
-            with self.assertRaises(SystemExit):  # 1 corner, full grid expected
-                km.convert(ac, op, io.StringIO())
+            with self.assertRaisesRegex(SystemExit, "measured 1, requested 45"):
+                km.convert(ac, op, committed_specs(), io.StringIO())
 
     def test_build_flat_and_subckt(self):
         with tempfile.TemporaryDirectory() as d:
@@ -254,12 +435,24 @@ class Bounds(unittest.TestCase):
         r = report(); r["measurement"]["mode"] = "testbench"
         self.assertFalse(cb.grade(r)[0])
 
+    def test_unresolved_extracted_row_fails(self):
+        # A corner klt sim graded inconclusive reaches the report as
+        # `value: null`, which klt pex grades `error` (its default for a
+        # value-less row): that is a failing row, never a pass.
+        for name in ("av0_db", "gbw_hz", "pm_deg", "iq_a"):
+            r = report()
+            row = next(x for x in r["delta"] if x["spec_row"] == name)
+            row.update(extracted_value=None, status="error")
+            ok, lines = cb.grade(r)
+            self.assertFalse(ok, name)
+            self.assertTrue(any("FAIL" in l and name in l for l in lines), name)
+
 
 # Issue #629: measure_openloop_ac.sh is driven end to end with a stub klt that
 # records each `klt sim` argv as one JSON line and prints the committed
 # 45-corner envelopes. STUB_KLT_REFUSE=ac|op makes that submission print an
 # error envelope and exit 87 (a refused batch submit); STUB_KLT_RC is the exit
-# status of every other submission.
+# status of every other submission, STUB_KLT_RC_AC / STUB_KLT_RC_OP of that leg's.
 STUB_KLT = """#!/usr/bin/env python3
 import json, os, sys
 with open(os.environ["STUB_KLT_LOG"], "a", encoding="utf-8") as fh:
@@ -272,12 +465,11 @@ if kind == os.environ.get("STUB_KLT_REFUSE"):
     sys.exit(87)
 with open(os.environ["STUB_KLT_" + kind.upper()], encoding="utf-8") as fh:
     sys.stdout.write(fh.read())
-sys.exit(int(os.environ.get("STUB_KLT_RC", "0")))
+sys.exit(int(os.environ.get("STUB_KLT_RC_" + kind.upper(), os.environ.get("STUB_KLT_RC", "0"))))
 """
 
 MEASURE_KEYS = ("KLT", "KLT_SIM_BACKEND", "KLT_CAPACITY_WAIT_S", "KLT_PEX_SIM_BACKEND",
-                "KLT_PEX_ARTIFACTS_DIR", "KLT_PEX_SIDE", "SG13G2_PEX_POINTS",
-                "KLT_MEASURE_EXPECTED_CORNERS")
+                "KLT_PEX_ARTIFACTS_DIR", "KLT_PEX_SIDE", "SG13G2_PEX_POINTS")
 
 
 def measure(env=None, refuse=None, rc="0"):
@@ -314,7 +506,7 @@ def requests(calls):
 def expected_document():
     with mock.patch("sys.stderr", new_callable=io.StringIO):
         buf = io.StringIO()
-        km.convert(AC_SIM, OP_SIM, buf)
+        km.convert(AC_SIM, OP_SIM, committed_specs(), buf)
     return buf.getvalue()
 
 
@@ -322,7 +514,8 @@ class MeasureScript(unittest.TestCase):
     """The two `klt sim` submissions go through klt_run_request (issue #629):
     a new batch submission carries the shared capacity wait (issue #484) and
     the helper's 0/3 exit gate; the stdout document and the hard failure on a
-    refused submit are unchanged."""
+    refused submit are unchanged. Exit 4 requires an otherwise valid envelope
+    with at least one inconclusive corner (issue #768)."""
 
     def assert_document(self, r, calls, wait):
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -374,6 +567,186 @@ class MeasureScript(unittest.TestCase):
 
     def test_refused_op_submit_exits_1_with_no_stdout(self):
         r, calls = measure(refuse="op")
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual(r.stdout, "")
+        self.assertEqual(requests(calls), ["openloop_ac.request.json", "openloop_op.request.json"])
+        self.assertIn("  error: batch_no_capacity: BATCH_MAX_VCPU exhausted", r.stderr)
+
+    # Issue #768: a leg `klt sim` exited 4 over because one corner graded
+    # inconclusive is measured, not missing. The wrapper carries it, still
+    # submits the other leg, and the document covers every corner.
+    CARRIED = "mos_tt/1.08V/27C"
+
+    def test_failed_ac_redirection_cannot_reuse_a_stale_envelope(self):
+        with tempfile.TemporaryDirectory() as art:
+            shutil.copyfile(AC_SIM, os.path.join(art, "ac.envelope.json"))
+            # Refuse to overwrite the old AC file, even when tests run as root.
+            r, calls = measure({"KLT_PEX_ARTIFACTS_DIR": art, "SHELLOPTS": "noclobber"})
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual(r.stdout, "")
+        self.assertEqual(requests(calls), [])
+        self.assertIn("klt sim exited 1", r.stderr)
+
+    def test_exit_4_requires_an_inconclusive_corner(self):
+        r, calls = measure({"STUB_KLT_RC_AC": "4"})
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual(r.stdout, "")
+        self.assertEqual(requests(calls), ["openloop_ac.request.json"])
+        self.assertIn("no inconclusive corner", r.stderr)
+
+    def test_inconclusive_envelope_cannot_recover_a_failed_submission(self):
+        with tempfile.TemporaryDirectory() as d:
+            ac = with_inconclusive(AC_SIM, d, "mos_tt", 1.08, 27)
+            r, calls = measure({"STUB_KLT_AC": ac, "STUB_KLT_RC_AC": "87"})
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual(r.stdout, "")
+        self.assertEqual(requests(calls), ["openloop_ac.request.json"])
+        self.assertIn("klt sim exited 87", r.stderr)
+
+    def test_exit_4_over_an_inconclusive_ac_corner_is_carried_and_op_is_submitted(self):
+        with tempfile.TemporaryDirectory() as d:
+            ac = with_inconclusive(AC_SIM, d, "mos_tt", 1.08, 27)
+            r, calls = measure({"STUB_KLT_AC": ac, "STUB_KLT_RC_AC": "4"})
+            with mock.patch("sys.stderr", new_callable=io.StringIO):
+                buf = io.StringIO()
+                km.convert(ac, OP_SIM, committed_specs(), buf)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(requests(calls), ["openloop_ac.request.json", "openloop_op.request.json"])
+        self.assertIn("klt sim exited 4", r.stderr)
+        self.assertIn("(ac) envelope carried", r.stderr)
+        self.assertNotIn("(op) envelope carried", r.stderr)   # a clean leg is judged on its own
+        self.assertIn("AC corner mos_tt/1.08V/27C graded inconclusive, carried as null rows: nonconvergence", r.stderr)
+        self.assertEqual(r.stdout, buf.getvalue())
+        doc = json.loads(r.stdout)
+        self.assertEqual(len(doc["corners"]), 45)
+        m = rows(doc, self.CARRIED)
+        self.assertEqual([m[n]["value"] for n in ("av0_db", "gbw_hz", "pm_deg")], [None, None, None])
+        self.assertIsInstance(m["iq_a"]["value"], float)
+        self.assertEqual(sum(x["value"] is None for c in doc["corners"] for x in c["measurements"]), 3)
+
+    def test_exit_4_over_an_inconclusive_op_corner_withholds_all_four_rows(self):
+        with tempfile.TemporaryDirectory() as d:
+            op = with_inconclusive(OP_SIM, d, "mos_tt", 1.08, 27)
+            r, calls = measure({"STUB_KLT_OP": op, "STUB_KLT_RC_OP": "4"})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(requests(calls), ["openloop_ac.request.json", "openloop_op.request.json"])
+        doc = json.loads(r.stdout)
+        self.assertEqual(len(doc["corners"]), 45)
+        m = rows(doc, self.CARRIED)
+        self.assertEqual([x["value"] for x in m.values()], [None] * 4)
+        self.assertTrue(all(x["message"].startswith("OP leg graded inconclusive: nonconvergence")
+                            for x in m.values()))
+        self.assertEqual(sum(x["value"] is None for c in doc["corners"] for x in c["measurements"]), 4)
+
+    def test_exit_4_requires_an_inconclusive_run_status(self):
+        # A run graded error/not_checked also exits 4; one inconclusive corner
+        # among graded ones does not make it carriable.
+        for leg, src, submitted in (("AC", AC_SIM, ["openloop_ac.request.json"]),
+                                    ("OP", OP_SIM, ["openloop_ac.request.json",
+                                                    "openloop_op.request.json"])):
+            for status in ("error", "not_checked", None):
+                with self.subTest(leg=leg, status=status), tempfile.TemporaryDirectory() as d:
+                    path = with_inconclusive(src, d, "mos_tt", 1.08, 27)
+                    with open(path) as f:
+                        env = json.load(f)
+                    env["status"] = status
+                    with open(path, "w") as f:
+                        json.dump(env, f)
+                    r, calls = measure({"STUB_KLT_" + leg: path, "STUB_KLT_RC_" + leg: "4"})
+                    self.assertEqual(r.returncode, 1)
+                    self.assertEqual(r.stdout, "")
+                    self.assertEqual(requests(calls), submitted)
+                    self.assertIn(f"run status {status!r}", r.stderr)
+
+    def test_exit_4_over_an_error_corner_stays_loud(self):
+        with tempfile.TemporaryDirectory() as d:
+            with open(AC_SIM) as f:
+                env = json.load(f)
+            next(c for c in env["corners"] if c["process"] == "mos_tt")["status"] = "error"
+            ac = os.path.join(d, "ac.json")
+            with open(ac, "w") as f:
+                json.dump(env, f)
+            r, calls = measure({"STUB_KLT_AC": ac, "STUB_KLT_RC_AC": "4"})
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual(r.stdout, "")
+        self.assertEqual(requests(calls), ["openloop_ac.request.json"])
+        self.assertIn("status=error", r.stderr)
+        self.assertIn("produced no gradable envelope", r.stderr)
+
+    def test_an_incomplete_exit_4_envelope_is_loud_on_any_grid(self):
+        # Coverage is judged against the generated request, restricted or not:
+        # an AC envelope holding only the carried corner is not the leg.
+        with tempfile.TemporaryDirectory() as d:
+            with open(with_inconclusive(AC_SIM, d, "mos_tt", 1.08, 27)) as f:
+                env = json.load(f)
+            env["corners"] = [c for c in env["corners"] if c["status"] == "inconclusive"]
+            ac = os.path.join(d, "one.json")
+            with open(ac, "w") as f:
+                json.dump(env, f)
+            for points, count in (("", 45), ("mos_tt:27:1.08 mos_tt:125:1.08", 2)):
+                with self.subTest(SG13G2_PEX_POINTS=points):
+                    r, calls = measure({"STUB_KLT_AC": ac, "STUB_KLT_RC_AC": "4",
+                                        "SG13G2_PEX_POINTS": points})
+                    self.assertEqual(r.returncode, 1)
+                    self.assertEqual(r.stdout, "")
+                    self.assertEqual(requests(calls), ["openloop_ac.request.json"])
+                    self.assertIn(f"measured 1, requested {count}", r.stderr)
+
+    def test_exit_4_ac_requires_the_requested_input_bias(self):
+        with tempfile.TemporaryDirectory() as d:
+            ac = with_inconclusive(AC_SIM, d, "mos_tt", 1.08, 27)
+            with open(ac) as f:
+                env = json.load(f)
+            c = next(c for c in env["corners"]
+                     if c["corner_id"] == "mos_tt/vdd=1.200_vinp=0.600V/27C")
+            c["supply_v"]["vinp"] = 0.54  # valid at 1.08 V only
+            c["corner_id"] = "mos_tt/vdd=1.200_vinp=0.540V/27C"
+            with open(ac, "w") as f:
+                json.dump(env, f)
+            r, calls = measure({"STUB_KLT_AC": ac, "STUB_KLT_RC_AC": "4"})
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual(r.stdout, "")
+        self.assertEqual(requests(calls), ["openloop_ac.request.json"])
+        self.assertIn("mos_tt/vdd=1.200_vinp=0.540V/27C", r.stderr)
+        self.assertIn("outside the requested grid", r.stderr)
+
+    def test_exit_4_ac_rejects_boolean_phase(self):
+        with tempfile.TemporaryDirectory() as d:
+            ac = with_inconclusive(AC_SIM, d, "mos_tt", 1.08, 27)
+            with open(ac) as f:
+                env = json.load(f)
+            c = next(c for c in env["corners"]
+                     if c["corner_id"] == "mos_ff/vdd=1.320_vinp=0.660V/125C")
+            phase = next(m for m in c["measurements"] if m["name"] == "phase_at_ugf_rad")
+            phase["value"] = False
+            with open(ac, "w") as f:
+                json.dump(env, f)
+            r, calls = measure({"STUB_KLT_AC": ac, "STUB_KLT_RC_AC": "4"})
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual(r.stdout, "")
+        self.assertEqual(requests(calls), ["openloop_ac.request.json"])
+        self.assertIn("phase_at_ugf_rad has no finite value", r.stderr)
+
+    def test_an_omitted_requested_op_measurement_is_loud(self):
+        with tempfile.TemporaryDirectory() as d:
+            with open(with_inconclusive(OP_SIM, d, "mos_tt", 1.08, 27)) as f:
+                env = json.load(f)
+            c = next(c for c in env["corners"]
+                     if (c["process"], c["supply_v"]["vdd"], c["temperature_c"]) == ("mos_ff", 1.32, 125))
+            c["measurements"] = [m for m in c["measurements"] if m["name"] != "op_vcm_frac"]
+            op = os.path.join(d, "omitted.json")
+            with open(op, "w") as f:
+                json.dump(env, f)
+            r, calls = measure({"STUB_KLT_OP": op, "STUB_KLT_RC_OP": "4"})
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual(r.stdout, "")
+        self.assertEqual(requests(calls), ["openloop_ac.request.json", "openloop_op.request.json"])
+        self.assertIn("missing op_vcm_frac", r.stderr)
+
+    def test_a_carried_ac_leg_does_not_hide_a_refused_op_submit(self):
+        with tempfile.TemporaryDirectory() as d:
+            ac = with_inconclusive(AC_SIM, d, "mos_tt", 1.08, 27)
+            r, calls = measure({"STUB_KLT_AC": ac, "STUB_KLT_RC_AC": "4"}, refuse="op")
         self.assertEqual(r.returncode, 1)
         self.assertEqual(r.stdout, "")
         self.assertEqual(requests(calls), ["openloop_ac.request.json", "openloop_op.request.json"])

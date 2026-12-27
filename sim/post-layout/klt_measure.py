@@ -2,7 +2,8 @@
 """Build and read the `klt sim` requests behind measure_openloop_ac.sh.
 
   klt_measure.py build   <dut-netlist> <artifacts-dir>
-  klt_measure.py convert <ac-envelope.json> <op-envelope.json>   -> stdout
+  klt_measure.py convert <ac-request.json> <op-request.json>
+                         <ac-envelope.json> <op-envelope.json>   -> stdout
 
 `build` writes, into <artifacts-dir>, a circuit body (the committed open-loop
 AC bench, sim/open-loop-ac/klt/tb_openloop_ac.body.spice, with its DUT include
@@ -16,10 +17,26 @@ summary: `netlist_sha256` is the deck digest klt records as
 it reproduces only from the checkout that built it), `deck_content_sha256` is
 the path-independent digest of the same deck (issue #460).
 
-`convert` joins the two envelopes on (process, vdd, temperature) and prints the
-measurement document `klt pex --measure-command` expects. Loud, never partial:
-any corner that is not graded pass/fail, any missing or non-finite value, a
-corner-count mismatch, or a non-regulating DC point exits 1 with no document.
+`convert` joins the two envelopes on (process, vdd, vinp, temperature) and prints the
+measurement document `klt pex --measure-command` expects. Each envelope is
+checked against the request `build` generated for its leg: the same corners,
+and every requested measurement on every graded corner. The run verdict must
+be `pass`, `pass_partial`, `fail`, or `inconclusive`. Invalid corner statuses,
+missing or non-finite graded values, duplicates, grid mismatches, and
+non-regulating DC points on graded corners exit 1 with no document. The run
+verdict must be `inconclusive` exactly when it includes an inconclusive corner
+(issue #768). A corner `klt sim` graded `inconclusive` (its `options.fail_on_diagnostic` fired,
+e.g. a DC point recovered by source stepping after gmin stepping failed) gives
+no number even when the envelope holds a finite one -- every row taken from
+that leg is `value: null` with a `message` naming the leg and the diagnostic,
+which `klt pex` grades `error`, never a pass. An inconclusive OP corner also
+withholds the AC rows: the DC regulation check cannot vouch for it.
+
+  klt_measure.py accept  <ac|op> <request.json> <envelope.json>
+
+`accept` checks a leg after `klt sim` exits 4. It uses the same envelope
+validation as `convert`, requires an `inconclusive` run verdict, and names the
+carried corners on stderr.
 
 Environment (optional): SG13G2_PEX_POINTS="mos_tt:27:1.20" restricts the grid to
 those points (debug probe). KLT_PEX_SIM_BACKEND overrides the requests' own
@@ -33,12 +50,17 @@ import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+TOOLS = os.path.normpath(os.path.join(HERE, "..", "tools"))
+if TOOLS not in sys.path:
+    sys.path.insert(0, TOOLS)
+from klt_envelope import finite  # noqa: E402
+
 # The one bench definition, shared with the pre-layout leg (sim/open-loop-ac).
 KLT_DIR = os.path.join(HERE, "..", "open-loop-ac", "klt")
 PINS = ("vdd", "vss", "inn", "inp", "out", "ibias")
 DROP_NODES = re.compile(r"\bv\((d1|d2|tail)\)")
-# The ratified grid axes (spec/target-spec.md Sec 1); the requests carry them.
-EXPECTED_CORNERS = 45
+AC_ROWS = ("av0_db", "gbw_hz", "pm_deg")
+ROWS = AC_ROWS + ("iq_a",)
 
 
 def fmt_vdd(v):
@@ -151,44 +173,126 @@ def build(dut, art):
             "dut_sha256": sha256_file(dut), "requests": [os.path.join(art, f) for f in reqs]}
 
 
-def _corners(path, what):
-    env = json.load(open(path))
+def diagnostics_text(c):
+    """A corner's diagnostics as `code: message; ...` -- the text a carried
+    row's `message` names the diagnostic by."""
+    return "; ".join(f"{d.get('code', '')}: {d.get('message', '')}".strip()
+                     for d in c.get("diagnostics", []))
+
+
+def request_spec(path):
+    """-> ({(process, vdd, vinp, temp)}, {measurement name}): the corners and
+    measurements a generated `klt sim` request asks for."""
+    with open(path) as f:
+        req = json.load(f)
+    cs = req["corners"]
+    supply = cs["supply_v"]
+    # klt sweeps the two supplies together by index.
+    biases = list(zip(supply["vdd"], supply["vinp"], strict=True))
+    keys = {(p["name"], vdd, vinp, t) for p in cs["process"]
+            for vdd, vinp in biases for t in cs["temperature_c"]}
+    return keys, {m["name"] for m in req["measurements"]}
+
+
+def _corners(path, what, spec):
+    """-> (envelope, {(process, vdd, vinp, temp): (values, why)}). `values` is the
+    corner's finite graded measurements, or None for an `inconclusive` corner,
+    whose `why` is its diagnostics text. `spec` is the leg's `request_spec`.
+    Everything else exits."""
+    grid, requested = spec
+    try:
+        with open(path) as f:
+            env = json.load(f)
+    except (OSError, ValueError) as e:
+        sys.exit(f"klt_measure: {what} envelope unreadable: {path} ({e})")
     if "error" in env:
         sys.exit(f"klt_measure: {what} klt sim error: {env['error'].get('message')}")
     out = {}
     for c in env.get("corners", []):
-        if c.get("status") not in ("pass", "fail"):
-            diag = "; ".join(d.get("message", "") for d in c.get("diagnostics", []))[:300]
-            sys.exit(f"klt_measure: {what} corner {c.get('corner_id')} status={c.get('status')}: {diag}")
-        key = (c["process"], round(c["supply_v"]["vdd"], 4), float(c["temperature_c"]))
+        supply = c["supply_v"]
+        key = (c["process"], supply.get("vdd"), supply.get("vinp"), c["temperature_c"])
+        if set(supply) != {"vdd", "vinp"} or key not in grid:
+            sys.exit(f"klt_measure: {what} corner {c.get('corner_id')} with supplies {supply} "
+                     "is outside the requested grid")
         if key in out:
             sys.exit(f"klt_measure: {what} corner {c.get('corner_id')} reported twice")
+        names = [m["name"] for m in c["measurements"]]
+        if len(set(names)) != len(names):
+            dup = next(n for n in names if names.count(n) > 1)
+            sys.exit(f"klt_measure: {what} corner {c['corner_id']}: {dup} reported twice")
+        status = c.get("status")
+        if status == "inconclusive":
+            # Carried, not graded: whatever numbers the envelope holds are not
+            # cited, so they are not even read (issue #768).
+            out[key] = (None, diagnostics_text(c) or "no diagnostic recorded")
+            continue
+        if status not in ("pass", "fail"):
+            sys.exit(f"klt_measure: {what} corner {c.get('corner_id')} status={status}: "
+                     f"{diagnostics_text(c)[:300]}")
         vals = {}
         for m in c["measurements"]:
-            if m["name"] in vals:
-                sys.exit(f"klt_measure: {what} corner {c['corner_id']}: {m['name']} reported twice")
             v = m.get("value")
-            if v is None or not math.isfinite(v):
+            if not finite(v):
                 sys.exit(f"klt_measure: {what} corner {c['corner_id']}: {m['name']} has no finite value ({m.get('status')})")
             vals[m["name"]] = v
-        out[key] = vals
+        missing = requested - vals.keys()
+        if missing:
+            sys.exit(f"klt_measure: {what} corner {c['corner_id']}: missing {', '.join(sorted(missing))}")
+        out[key] = (vals, "")
+    if len(out) != len(grid):
+        sys.exit(f"klt_measure: {what} corners differ from the request: measured {len(out)}, "
+                 f"requested {len(grid)}")
+    run_status = env.get("status")
+    if run_status not in ("pass", "pass_partial", "fail", "inconclusive"):
+        sys.exit(f"klt_measure: {what} unsupported run status {run_status!r}")
+    has_inconclusive = any(vals is None for vals, _ in out.values())
+    if run_status == "inconclusive" and not has_inconclusive:
+        sys.exit(f"klt_measure: {what} run status 'inconclusive' with no inconclusive corner")
+    if has_inconclusive and run_status != "inconclusive":
+        sys.exit(f"klt_measure: {what} run status {run_status!r} with inconclusive corners")
     return env, out
 
 
-def convert(ac_path, op_path, out=sys.stdout):
-    ac_env, ac = _corners(ac_path, "AC")
-    op_env, op = _corners(op_path, "OP")
+def null_rows(names, why):
+    """Rows for measurements this corner cannot cite: `klt pex` grades a
+    value-less row `error` (never a pass) and surfaces `message` in delta[].error."""
+    return [{"name": n, "value": None, "message": why} for n in names]
+
+
+def accept(what, path, spec):
+    """After exit 4, require a valid envelope whose own verdict is `inconclusive`,
+    with at least one inconclusive corner. Exit 4 also covers a run graded
+    `error` or `not_checked`, which the corner statuses alone need not show."""
+    what = what.upper()
+    env, corners = _corners(path, what, spec)
+    if env["status"] != "inconclusive":
+        sys.exit(f"klt_measure: {what} exited 4 with no inconclusive corner (run status {env['status']!r})")
+    for (proc, vdd, _vinp, temp), (vals, why) in sorted(corners.items()):
+        if vals is None:
+            sys.stderr.write(f"klt_measure: {what} corner {proc}/{fmt_vdd(vdd)}V/{int(temp)}C "
+                             f"graded inconclusive, carried as null rows: {why}\n")
+
+
+def convert(ac_path, op_path, specs, out=sys.stdout):
+    ac_env, ac = _corners(ac_path, "AC", specs[0])
+    op_env, op = _corners(op_path, "OP", specs[1])
     if set(ac) != set(op) or not ac:
         sys.exit(f"klt_measure: AC and OP envelopes cover different corners ({len(ac)} vs {len(op)})")
-    expected = os.environ.get("KLT_MEASURE_EXPECTED_CORNERS")
-    expected = int(expected) if expected else (EXPECTED_CORNERS if "SG13G2_PEX_POINTS" not in os.environ else None)
-    if expected is not None and len(ac) != expected:
-        sys.exit(f"klt_measure: {len(ac)} corners measured, expected {expected}")
     corners = []
     for key in sorted(ac):
-        proc, vdd, temp = key
-        a, o = ac[key], op[key]
-        vcm = vdd / 2
+        proc, vdd, vinp, temp = key
+        a, a_why = ac[key]
+        o, o_why = op[key]
+        corner_id = f"{proc}/{fmt_vdd(vdd)}V/{int(temp)}C"
+        ac_carry = f"AC leg graded inconclusive: {a_why}" if a is None else ""
+        if o is None:
+            # An inconclusive OP corner: the DC regulation check cannot vouch
+            # for it, so no number is emitted for any of its four rows.
+            op_carry = f"OP leg graded inconclusive: {o_why}"
+            why = "; ".join(w for w in (ac_carry, op_carry) if w)
+            rows = null_rows(ROWS, f"{why}; the DC regulation check cannot vouch for this corner")
+            corners.append({"corner_id": corner_id, "measurements": rows})
+            continue
         vout = o["vout_dc_v"]
         # vout-only DC sanity, deliberately NOT the shared op_pass predicate
         # (sim/tools/op_sanity.py, issue #380): this check sys.exit()s the
@@ -197,18 +301,19 @@ def convert(ac_path, op_path, out=sys.stdout):
         # (DROP_NODES) so BOTH legs run the identical bench -- a .SUBCKT DUT
         # from klt pex hides internal nodes, so the rail window cannot span
         # them here.
-        if abs(vout - vcm) > 0.15 * vdd or not (0.02 * vdd <= vout <= 0.98 * vdd):
-            sys.exit(f"klt_measure: {proc}/{vdd}V/{temp}C: non-regulating DC point (vout={vout:.4g} V, vcm={vcm:.4g} V)")
-        pm = 180.0 + math.degrees(a["phase_at_ugf_rad"])
-        corners.append({
-            "corner_id": f"{proc}/{fmt_vdd(vdd)}V/{int(temp)}C",
-            "measurements": [
-                {"name": "av0_db", "value": a["av0_db"]},
-                {"name": "gbw_hz", "value": a["gbw_hz"]},
-                {"name": "pm_deg", "value": pm},
-                {"name": "iq_a", "value": o["ivdd_total_a"]},
-            ],
-        })
+        if abs(vout - vinp) > 0.15 * vdd or not (0.02 * vdd <= vout <= 0.98 * vdd):
+            sys.exit(f"klt_measure: {proc}/{vdd}V/{temp}C: non-regulating DC point (vout={vout:.4g} V, vcm={vinp:.4g} V)")
+        iq = {"name": "iq_a", "value": o["ivdd_total_a"]}
+        if a is None:
+            # Only AC is inconclusive: its three rows carry no value; the
+            # graded OP value is kept.
+            rows = null_rows(AC_ROWS, ac_carry) + [iq]
+        else:
+            pm = 180.0 + math.degrees(a["phase_at_ugf_rad"])
+            rows = [{"name": "av0_db", "value": a["av0_db"]},
+                    {"name": "gbw_hz", "value": a["gbw_hz"]},
+                    {"name": "pm_deg", "value": pm}, iq]
+        corners.append({"corner_id": corner_id, "measurements": rows})
     json.dump({"corners": corners}, out, indent=1, allow_nan=False)
     out.write("\n")
     remote = [e.get("environment", {}).get("remote") for e in (ac_env, op_env)]
@@ -220,7 +325,9 @@ def convert(ac_path, op_path, out=sys.stdout):
 if __name__ == "__main__":
     if len(sys.argv) == 4 and sys.argv[1] == "build":
         build(sys.argv[2], sys.argv[3])
-    elif len(sys.argv) == 4 and sys.argv[1] == "convert":
-        convert(sys.argv[2], sys.argv[3])
+    elif len(sys.argv) == 5 and sys.argv[1] == "accept":
+        accept(sys.argv[2], sys.argv[4], request_spec(sys.argv[3]))
+    elif len(sys.argv) == 6 and sys.argv[1] == "convert":
+        convert(sys.argv[4], sys.argv[5], [request_spec(p) for p in sys.argv[2:4]])
     else:
         sys.exit(__doc__)
