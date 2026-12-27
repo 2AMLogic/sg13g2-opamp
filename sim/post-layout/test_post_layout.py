@@ -10,6 +10,7 @@ import math
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -66,8 +67,11 @@ def committed_specs():
 
 def convert(pairs, tmp):
     ac, op = os.path.join(tmp, "ac.json"), os.path.join(tmp, "op.json")
-    json.dump({"corners": [p[0] for p in pairs]}, open(ac, "w"))
-    json.dump({"corners": [p[1] for p in pairs]}, open(op, "w"))
+    for leg, path in enumerate((ac, op)):
+        corners = [p[leg] for p in pairs]
+        status = "inconclusive" if any(c["status"] == "inconclusive" for c in corners) else "pass"
+        with open(path, "w") as f:
+            json.dump({"status": status, "corners": corners}, f)
     buf = io.StringIO()
     km.convert(ac, op, [spec_of(leg, [p[leg] for p in pairs]) for leg in (0, 1)], buf)
     return json.loads(buf.getvalue())
@@ -192,6 +196,32 @@ class KltMeasure(unittest.TestCase):
         a["measurements"].append({"name": "av0_db", "value": 1.0})
         with tempfile.TemporaryDirectory() as d, self.assertRaises(SystemExit):
             convert([(inconclusive(a), corner("mos_tt", 1.2, 27)[1])], d)
+
+    @mock.patch.dict(os.environ, SG13G2_PEX_POINTS="")
+    def test_convert_cli_rejects_invalid_run_verdicts(self):
+        with tempfile.TemporaryDirectory() as d:
+            dut = Path(d) / "flat.spice"
+            dut.write_text("* flat\n")
+            reqs = km.build(str(dut), d)["requests"]
+            replay = [sys.executable, "-I", os.path.join(HERE, "klt_measure.py"), "convert", *reqs]
+            bad = Path(d) / "invalid.sim.json"
+            for leg, src in (("AC", AC_SIM), ("OP", OP_SIM)):
+                graded = json.loads(Path(src).read_text())
+                carried = json.loads(Path(with_inconclusive(src, d, "mos_tt", 1.08, 27)).read_text())
+                for report, status in ((carried, "error"), (carried, "not_checked"),
+                                       (carried, None), (carried, "pass"), (graded, "inconclusive")):
+                    with self.subTest(leg=leg, status=status):
+                        env = {**report, "status": status}
+                        if status is None:
+                            del env["status"]
+                        bad.write_text(json.dumps(env))
+                        paths = (bad, OP_SIM) if leg == "AC" else (AC_SIM, bad)
+                        result = subprocess.run([*replay, *paths], capture_output=True,
+                                                text=True, timeout=5)
+                        self.assertEqual(result.returncode, 1)
+                        self.assertEqual(result.stdout, "")
+                        self.assertIn(f"{leg} ", result.stderr)
+                        self.assertIn(f"run status {status!r}", result.stderr)
 
     def test_accept_names_the_carried_corner_and_refuses_everything_else(self):
         with tempfile.TemporaryDirectory() as d:

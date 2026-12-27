@@ -20,11 +20,12 @@ the path-independent digest of the same deck (issue #460).
 `convert` joins the two envelopes on (process, vdd, vinp, temperature) and prints the
 measurement document `klt pex --measure-command` expects. Each envelope is
 checked against the request `build` generated for its leg: the same corners,
-and every requested measurement on every graded corner. Loud, never partial:
-an `error` or unknown corner status, any missing or non-finite graded value, a
-duplicate, corners that differ from the request's grid, or a non-regulating DC point on a graded
-corner exits 1 with no document. One status is carried instead (issue #768): a
-corner `klt sim` graded `inconclusive` (its `options.fail_on_diagnostic` fired,
+and every requested measurement on every graded corner. The run verdict must
+be `pass`, `pass_partial`, `fail`, or `inconclusive`. Invalid corner statuses,
+missing or non-finite graded values, duplicates, grid mismatches, and
+non-regulating DC points on graded corners exit 1 with no document. The run
+verdict must be `inconclusive` exactly when it includes an inconclusive corner
+(issue #768). A corner `klt sim` graded `inconclusive` (its `options.fail_on_diagnostic` fired,
 e.g. a DC point recovered by source stepping after gmin stepping failed) gives
 no number even when the envelope holds a finite one -- every row taken from
 that leg is `value: null` with a `message` naming the leg and the diagnostic,
@@ -33,9 +34,9 @@ withholds the AC rows: the DC regulation check cannot vouch for it.
 
   klt_measure.py accept  <ac|op> <request.json> <envelope.json>
 
-`accept` checks a leg after `klt sim` exits 4. It requires at least one
-inconclusive corner and valid graded measurements on every other corner.
-It names the carried corners on stderr.
+`accept` checks a leg after `klt sim` exits 4. It uses the same envelope
+validation as `convert`, requires an `inconclusive` run verdict, and names the
+carried corners on stderr.
 
 Environment (optional): SG13G2_PEX_POINTS="mos_tt:27:1.20" restricts the grid to
 those points (debug probe). KLT_PEX_SIM_BACKEND overrides the requests' own
@@ -241,6 +242,14 @@ def _corners(path, what, spec):
     if len(out) != len(grid):
         sys.exit(f"klt_measure: {what} corners differ from the request: measured {len(out)}, "
                  f"requested {len(grid)}")
+    run_status = env.get("status")
+    if run_status not in ("pass", "pass_partial", "fail", "inconclusive"):
+        sys.exit(f"klt_measure: {what} unsupported run status {run_status!r}")
+    has_inconclusive = any(vals is None for vals, _ in out.values())
+    if run_status == "inconclusive" and not has_inconclusive:
+        sys.exit(f"klt_measure: {what} run status 'inconclusive' with no inconclusive corner")
+    if has_inconclusive and run_status != "inconclusive":
+        sys.exit(f"klt_measure: {what} run status {run_status!r} with inconclusive corners")
     return env, out
 
 
@@ -256,10 +265,8 @@ def accept(what, path, spec):
     `error` or `not_checked`, which the corner statuses alone need not show."""
     what = what.upper()
     env, corners = _corners(path, what, spec)
-    if not any(vals is None for vals, _ in corners.values()):
-        sys.exit(f"klt_measure: {what} exited 4 with no inconclusive corner")
-    if env.get("status") != "inconclusive":
-        sys.exit(f"klt_measure: {what} exited 4 with run status {env.get('status')!r}, not 'inconclusive'")
+    if env["status"] != "inconclusive":
+        sys.exit(f"klt_measure: {what} exited 4 with no inconclusive corner (run status {env['status']!r})")
     for (proc, vdd, _vinp, temp), (vals, why) in sorted(corners.items()):
         if vals is None:
             sys.stderr.write(f"klt_measure: {what} corner {proc}/{fmt_vdd(vdd)}V/{int(temp)}C "
