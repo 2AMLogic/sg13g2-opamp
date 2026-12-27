@@ -2,6 +2,14 @@
 
 Sections moved byte-for-byte from [WORK_LOG.md](../WORK_LOG.md) by `loom-daemon work-docs archive`.
 
+### 2026-10-27
+
+- **PR #315**: docs: point cmrr-psrr forward-looking klt client instructions at 0.8.0
+- **PR #313**: chore: pin signoff grading to klt 0.8.0 and assert the version in CI
+- **PR #308**: sim: PSRR as one klt sim measurement via two DUT copies, cited in item 5
+- **Issue #307** (closed): T1 item 5 (corner verification): make the ratified PSRR row a citable klt sim envelope instead of a declared gap
+- **Issue #235** (closed): Bump klayout-tools pin 0.7.0 → 0.8.0
+
 ### 2026-10-25
 
 - **PR #301**: docs: request EE and market key review of DR-0011
