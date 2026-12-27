@@ -12,6 +12,12 @@ Prints one line per row-kind (worst extracted value, its corner, verdict) and
 exits 0 when every extracted value of every corner meets its bound AND the
 report has exactly 45 corners x 4 rows with measurement.mode == "command";
 exits 1 otherwise (a failing row is a finding -- do not cite item 7 `met`).
+
+A corner a leg `klt sim` graded inconclusive reaches the report as
+`extracted_value: null` with status `error` (issue #768). Such an unresolved
+corner fails its row and is listed by name; the resolved corners beside it are
+still graded against the bound, so an unresolved corner cannot hide a
+violation elsewhere in the row (issue #86).
 """
 import json
 import sys
@@ -38,18 +44,29 @@ def grade(report):
     for name, (op, limit, unit) in BOUNDS.items():
         rows = [r for r in delta if r.get("spec_row") == name]
         vals = [(r.get("extracted_value"), r["corner_id"], r.get("status")) for r in rows]
-        if not vals or any(v is None or s == "error" for v, _, s in vals):
+        graded = [t for t in vals if t[0] is not None and t[2] != "error"]
+        unresolved = [c for v, c, s in vals if v is None or s == "error"]
+        if not graded:
             lines.append(f"FAIL {name}: missing/unresolved extracted values")
+            for c in unresolved:
+                lines.append(f"           unresolved: {c} (no extracted value)")
             ok = False
             continue
-        worst = min(vals) if op == ">=" else max(vals)
-        bad = [c for v, c, _ in vals if (v < limit if op == ">=" else v > limit)]
-        verdict = "PASS" if not bad else f"FAIL ({len(bad)} of {len(vals)} corners)"
-        if bad:
+        worst = min(graded) if op == ">=" else max(graded)
+        bad = [c for v, c, _ in graded if (v < limit if op == ">=" else v > limit)]
+        if bad or unresolved:
             ok = False
+        why = []
+        if bad:
+            why.append(f"{len(bad)} of {len(graded)} graded corners")
+        if unresolved:
+            why.append(f"{len(unresolved)} unresolved")
+        verdict = "PASS" if not why else "FAIL (" + ", ".join(why) + ")"
         lines.append(f"{verdict:<8} {name}: worst extracted {worst[0]:.6g} {unit} at {worst[1]} (bound {op} {limit:g})")
         for c in bad:
             lines.append(f"           violates: {c}")
+        for c in unresolved:
+            lines.append(f"           unresolved: {c} (no extracted value)")
     return ok, lines
 
 

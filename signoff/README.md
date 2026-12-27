@@ -94,9 +94,9 @@ record the sha256 of the layout they ran on in `provenance.input`:
 
 Items 5, 6 and 7 still render `unmet` with reason `no_evidence`, which
 remains the honest graded result rather than a placeholder. For item 7 the
-first `klt pex` run on the drawn netlist (2026-12-27) failed the phase-margin
-bound on the extracted leg and wrote no report, so nothing is there to cite
-(see "Item 7" below). Item 8 is cited
+`klt pex` report on the drawn netlist (2026-12-27) fails the phase-margin
+bound on the extracted leg and carries one corner with no extracted value,
+so it is not cited (see "Item 7" below). Item 8 is cited
 but renders `unmet` with reason `check_failed`. Its envelope truthfully
 carries `status: "fail"`, because the characterization report it wraps grades
 three ratified rows FAIL (see below and
@@ -244,121 +244,132 @@ accepts without being able to judge its relevance (`topic: not bound` in the
 report); binding it with a `generic` envelope over the GDS is a possible
 follow-up and is not done here.
 
-**Item 7 (post-layout verification) is NOT cited. The first `klt pex` run on
-the drawn netlist (2026-12-27) fails the phase-margin bound on the extracted
-leg, and it wrote no `pex_report.json`.** Both legs use the drawn fingering
-(DR 0008, #237) and the bench AC-grounds `inn` (#241). At `mos_ff/1.32 V/125 C`,
-the extracted leg has 59.81 deg of phase margin against the ratified 60 deg.
-Item 7 stays `unmet / no_evidence`. The design margin is tracked in
+**Item 7 (post-layout verification) is NOT cited. The `klt pex` report on the
+drawn netlist (2026-12-27) fails the phase-margin bound on the extracted leg
+and carries one corner with no extracted value.** Both legs use the drawn
+fingering (DR 0008, #237) and the bench AC-grounds `inn` (#241). At
+`mos_ff/1.32 V/125 C` the extracted leg has 59.81 deg of phase margin against
+the ratified 60 deg; at `mos_tt/1.08 V/27 C` both extracted legs graded the
+corner inconclusive and its four rows carry no value. Item 7 stays
+`unmet / no_evidence`: a report exists, but it does not clear every bound.
+The design margin is tracked in
 [#767](https://github.com/2AMLogic/sg13g2-opamp/issues/767).
 
-*What was run.* `bash layout/opamp_core/run_pex.sh` from `b24fc56e`, host
-`klt 0.10.14.dev890`, fleet runner `klt 0.10.0`, IHP-Open-PDK 0.3.0:
+*What was run.* `bash layout/opamp_core/run_pex.sh` from `e235e5e9`, host
+`klt 0.10.14.dev1248`, fleet runner `klt 0.10.0`, IHP-Open-PDK 0.3.0:
 `klt pex --deck sg13g2` over the committed GDS with `--measure-command
 sim/post-layout/measure_openloop_ac.sh` and reference
 `design/netlist/opamp_core.spice` (`reference_netlist_sha256` `6f210710…`).
 The 45-point PVT grid (5 MOS corners x -40/27/125 C x 1.08/1.20/1.32 V,
-CL = 2 pF) went to the Spot batch fleet as `klt sim` AC + OP requests, no
-local ngspice loop: schematic AC `klt-sim-1a5eb7f3d0a6` (done, 13 s),
-schematic OP `klt-sim-16a27089f456` (done, 22 s), extracted AC
-`klt-sim-f44e6a665093` (ran, 12 s: 43 pass / 1 fail / 1 inconclusive); the
-first two were admitted after ~22 min of `batch_no_capacity`, the third
-after ~5 min. The extracted OP request
-was never submitted. Evidence:
-[`sim/post-layout/records/20261227-162805-b24fc56e/`](../sim/post-layout/records/20261227-162805-b24fc56e/README.md)
--- the three runner reports, the job status records and the staged extracted
-netlist.
+CL = 2 pF) went to the Spot batch fleet as four `klt sim` requests, no local
+ngspice loop: schematic AC `klt-sim-a9b53bc8d059` (done, 12 s), schematic OP
+`klt-sim-3d835b441fb4` (done, 12 s), extracted AC `klt-sim-3088a4d091e3`
+(exit 4, 11 s: 43 pass / 1 fail / 1 inconclusive) and extracted OP
+`klt-sim-801ea101d9c4` (exit 4, 13 s: 44 pass / 1 inconclusive). All four
+were admitted without a capacity refusal. `klt pex` wrote
+`layout/opamp_core/pex_report.json` (`measurement.mode: command`, 180
+`delta[]` rows over 45 corners, `status: error`: 176 pass, 0 fail, 4 error)
+and exited 4. Evidence:
+[`sim/post-layout/records/20261227-225831-e235e5e9/`](../sim/post-layout/records/20261227-225831-e235e5e9/README.md)
+-- the four client envelopes, each with its batch job id in
+`environment.remote`.
 
-*Extracted results against the worst-case bounds in `spec/target-spec.md`
-Sec 2.* The AC extrema use all 45 schematic corners and the 44 gradable
-extracted corners. The differences use all 45 pairs of raw AC readings,
-including the inconclusive corner. Only the schematic leg completed the OP check for DC regulation.
+*Per-row verdict (`sim/post-layout/check_bounds.py`, exit 1; no bound
+moved).* 44 of the 45 corners carry an extracted value. The bounds are
+`spec/target-spec.md` Sec 2 (DR-2 worst case, CL = 2 pF).
 
-| Row | Schematic worst | Extracted worst | Extracted vs schematic | Bound | Extracted result |
+| Row | Schematic worst | Extracted worst | Extracted vs schematic | Bound | Extracted verdict |
 |---|---|---|---|---|---|
-| DC gain | 42.68 dB | 42.68 dB | +0.00074 to +0.00158 dB | >= 37.8 dB | inconclusive (44/44 gradable corners within bounds) |
-| GBW into 2 pF | 8.23 MHz | 8.18 MHz | -0.75 to -0.60 % | >= 4.74 MHz | inconclusive (44/44 gradable corners within bounds) |
-| Phase margin | 60.46 deg | **59.81 deg** | -0.69 to -0.45 deg | >= 60 deg | **FAIL** at `mos_ff/1.32 V/125 C` |
-| Quiescent current | 84.85 uA | not run | — | <= 119.7 uA | unmeasured post-layout |
+| DC gain | 42.68 dB | 42.68 dB | +0.00074 to +0.00158 dB | >= 37.8 dB | within bound at 44/44 graded corners; FAIL on 1 unresolved corner |
+| GBW into 2 pF | 8.23 MHz | 8.18 MHz | -0.75 to -0.60 % | >= 4.74 MHz | within bound at 44/44 graded corners; FAIL on 1 unresolved corner |
+| Phase margin | 60.46 deg | **59.81 deg** | -0.69 to -0.45 deg | >= 60 deg | **FAIL** at `mos_ff/1.32 V/125 C` (1 of 44 graded corners); 1 unresolved corner |
+| Quiescent current | 84.85 uA | 84.85 uA | -7.7 to -4.4 nA | <= 119.7 uA | within bound at 44/44 graded corners; FAIL on 1 unresolved corner |
 
 At the fast/hot corner the extracted phase at unity gain is -2.09765 rad
 against a minimum of -2.09440 rad. Phase margin fell by 0.64 deg from the
-schematic reading to the extracted reading, calculated before rounding.
-The extracted netlist expands the schematic's `m`/`ng` fingers, supplies
-explicit diffusion areas and perimeters, and adds interconnect R/C. The run
-measures their combined effect. In the earlier AC-grounded control at 1.20 V and
-27 C, GBW dropped by 0.36–0.39% with R/C stripped and by a further
+schematic reading to the extracted reading, calculated before rounding; the
+schematic leg clears the bound there by 0.46 deg. The next three lowest
+extracted corners (`mos_ff/1.32 V/27 C` 60.12 deg, `mos_sf/1.32 V/125 C`
+60.08 deg, `mos_ss/1.32 V/125 C` 60.27 deg) are within 0.27 deg of the
+bound. The extracted netlist expands the schematic's `m`/`ng` fingers,
+supplies explicit diffusion areas and perimeters, and adds interconnect R/C.
+The run measures their combined effect. In the earlier AC-grounded control at
+1.20 V and 27 C, GBW dropped by 0.36–0.39% with R/C stripped and by a further
 0.38–0.41% with R/C restored. Isolating the R/C contribution at the failing
 corner would require the same control there.
 [DR 0008](../spec/decision-records/0008-drawn-fingering-device-representation.md)
 
-*Why there is no report.* At `mos_tt/1.08 V/0.54 V/27 C`, ngspice reported
+*The unresolved corner.* At `mos_tt/1.08 V/0.54 V/27 C`, ngspice reported
 `nonconvergence` during dynamic gmin stepping and recovered the DC point by
-source stepping. The raw extracted readings (45.55 dB, 10.47 MHz, 64.03 deg)
-meet their numeric limits. The bench's `options.fail_on_diagnostic` still
-grades this corner inconclusive. The runner therefore marks each full-grid
-AC measurement inconclusive, including phase, even though fast/hot has a
-measured failure. The remaining 43 corners pass all three AC limits.
+source stepping, on the extracted AC leg and again on the extracted OP leg.
+The bench's `options.fail_on_diagnostic` grades each corner inconclusive, so
+`klt sim` exited 4 on both. The raw extracted readings (45.55 dB, 10.47 MHz,
+64.03 deg, 78.88 uA) meet their numeric limits, but none is cited: the
+measure command wrote the corner's four rows with `value: null` (#768, so
+that the leg is carried instead of aborting the run) and `klt pex` graded
+them `error`. The schematic leg passed that corner. The report says nothing
+about that corner, and that is a finding too: a citing run needs every
+corner graded.
 
-`klt sim` exited 4, the measure command produced no document, `klt pex`
-exited 1, and `run_pex.sh` restored the previous extracted netlist. Carrying
-the inconclusive corner into a report is tracked in
-[#768](https://github.com/2AMLogic/sg13g2-opamp/issues/768). The command-mode
-report and client envelopes remain open under
-[#86](https://github.com/2AMLogic/sg13g2-opamp/issues/86).
-
-`klt pex` with
+*Report fields, read from this run's own report.* `body_bias.status:
+"biased"`: 0 unbiased devices, no unbiased nets, no unbiased PMOS body
+nets. `extraction.model` is a **quasi-static lumped RC** model: one
+frequency-independent R and C per net; resistance a single lumped series
+resistance per net, from conductor sheet resistance only, distributed as a
+star across the net's device terminals (not a per-segment RC ladder;
+`--distributed-rc` / `--critical-net` were not used); capacitance
+net-to-ground from each net's own area/perimeter plus net-to-net for
+vertical-overlap (crossover) coupling. Lateral same-layer coupling is
+modelled only for declared `--critical-net` nets, and none were declared, so
+**no lateral coupling is in this result**; fringe shielding, skin effect and
+distributed transmission-line behaviour are not modelled. **Contact and via
+(cut) resistance is not included** in the written net (the report's own
+`resistance` text, `klt 0.10.14.dev1248`, as 0.10.12.dev16 said in #751), so
+each net's written series resistance under-counts the drawn net's.
+`parasitic_integrity`: 9 nets checked, 0 findings. `klt pex` with
 `--measure-command` reports `pin_count_mismatch` and `flat_dut_mismatch` as
 `null` by construction; its `model_mismatch` block for this extraction is
 `kind: "count_only"` (both legs instantiate `sg13_lv_nmos`, `sg13_lv_pmos`
 and `cap_cmim`; the counts differ by finger decomposition only, with `m`/`ng`
-expanded into explicit instances), not a `model_set` divergence.
+expanded into explicit instances), not a `model_set` divergence;
+`instance_params_not_carried` is `m`, `ng` (`m` alone for `cap_cmim`), and
+`device_delta` lists `l` and `w` between the two netlists' cards for the
+same reason and nothing else. The extraction deck is `sg13g2` with
+`deck.released: false` (the curated starter deck, not the foundry deck). The
+source/drain implant layers are not drawn by `klt gen mos_array`
+(klayout-tools#2580, see `layout/README.md`); this extraction still finds
+all 32 devices and `body_bias` reports every body biased, so the undrawn
+implants do not change the extracted device list or the body biasing, but
+whether they change junction capacitance was not investigated (the curated
+deck has no implant rule to extract it from). Neither the starter-deck nor
+the implant caveat has been quantified.
 
-*Report fields, read from the `extract-only` envelope of the same extraction
-(`extracted/pex.extract-only.report.json`; `klt pex --extract-only` with the
-same flags reproduces the staged netlist, `e1e454e5…`, byte for byte -- 32
-devices, 9 nets, no dummy columns).* `body_bias.status: "biased"`: 0 unbiased
-devices, no unbiased nets, no unbiased PMOS body nets. `extraction.model` is
-a **quasi-static lumped RC** model: one frequency-independent R and C per
-net; resistance a single lumped series resistance per net, from conductor
-sheet resistance only, distributed as a star across the net's device
-terminals (not a per-segment RC ladder; `--distributed-rc` /
-`--critical-net` were not used); capacitance net-to-ground from each net's
-own area/perimeter plus net-to-net for vertical-overlap (crossover)
-coupling. Lateral same-layer coupling is modelled only for declared
-`--critical-net` nets, and none were declared, so **no lateral coupling is
-in this result**; fringe shielding, skin effect and distributed
-transmission-line behaviour are not modelled. **Contact and via (cut)
-resistance is not included** in the written net (klt 0.10.14.dev890, as
-0.10.12.dev16 said in #751), so each net's written series resistance
-under-counts the drawn net's.
-`parasitic_integrity`: 9 nets checked, 0 findings. The extraction deck is
-`sg13g2` with `deck.released: false` (the curated starter deck, not the
-foundry deck). The source/drain implant layers are not drawn by `klt gen
-mos_array` (klayout-tools#2580, see `layout/README.md`); this extraction
-still finds all 32 devices and `body_bias` reports every body biased, so the
-undrawn implants do not change the extracted device list or the body
-biasing, but whether they change junction capacitance was not investigated
-(the curated deck has no implant rule to extract it from). Neither the
-starter-deck nor the implant caveat has been quantified.
-
-*Rows covered vs not covered post-layout.* Covered by the run: DC gain, GBW
-and phase margin at 44 gradable corners of the 45-point grid. **Not covered
-post-layout:** quiescent current (OP leg not reached), slew rate,
-input-referred noise, offset (including its statistical basis), CMRR, PSRR
-and output swing. A future item 7 `met` will say nothing about the rows
-beyond the four AC/OP ones either. Tracker:
+*Rows covered vs not covered post-layout.* Covered by the run: DC gain, GBW,
+phase margin and quiescent current at 44 graded corners of the 45-point
+grid. **Not covered post-layout:** the four rows at the unresolved corner,
+slew rate, input-referred noise, offset (including its statistical basis),
+CMRR, PSRR and output swing. A future item 7 `met` will say nothing about
+the rows beyond the four AC/OP ones either. Tracker:
 [#3](https://github.com/2AMLogic/sg13g2-opamp/issues/3).
 
-*History: the #236 report.* `layout/opamp_core/pex_report.json` and
-`layout/opamp_core/opamp_core_pex.spice` beside the GDS are the #236 run
-(host `klt 0.7.1`, 38 devices with dummy columns, 180 `delta[]` rows all
-`pass`, `check_bounds.py` exit 0: gain 42.19 dB, GBW 5.956 MHz, PM 75.19 deg,
-Iq 84.84 uA). They are superseded and must not be cited: their schematic leg
-simulated lumped `ng=1` devices against the drawn fingers, which carried the
-Iq delta (-25 %) and most of the gain delta (`sim/fingering-probe/`), and
-their bench left `inn` AC-floating before #241. They stay committed as the
-record of that run only.
+*Earlier runs.* The 2026-12-27 16:28 run (`b24fc56e`, host `klt
+0.10.14.dev890`) reached the same extracted AC verdict (43 pass / 1 fail /
+1 inconclusive, 59.81 deg at the same corner) but wrote no report, because
+the harness then refused a document for a leg with an inconclusive corner
+(#768, fixed by #770) and the extracted OP leg was never submitted; its
+runner reports are kept under
+`sim/post-layout/records/20261227-162805-b24fc56e/`. The extracted netlist
+is byte-identical between the two runs (`e1e454e5…`, 32 devices, 9 nets).
+
+*History: the #236 report.* The `pex_report.json` and `opamp_core_pex.spice`
+beside the GDS were the #236 run (host `klt 0.7.1`, 38 devices with dummy
+columns, 180 `delta[]` rows all `pass`, `check_bounds.py` exit 0: gain
+42.19 dB, GBW 5.956 MHz, PM 75.19 deg, Iq 84.84 uA) until the 2026-12-27
+report replaced them. That run is superseded and must not be cited: its
+schematic leg simulated lumped `ng=1` devices against the drawn fingers,
+which carried the Iq delta (-25 %) and most of the gain delta
+(`sim/fingering-probe/`), and its bench left `inn` AC-floating before #241.
+It stays in the history of those two paths as the record of that run only.
 
 **Item 11 is the one compound citation, and what it does and does not
 prove.** T1 item 11 (power delivery, structural — klayout-tools#2025) is the
@@ -569,18 +580,19 @@ One honesty note still pending, from the issue that introduced this register:
 
 - When item 7 first goes `met`, its `body_bias` statement must be read and
   restated against that run's own report: an unexamined `body_bias` field is
-  no statement that "every device body was biased". The 2026-12-27 run
-  (#86) did not go `met` -- its extracted leg fails phase margin -- so the
-  note stays open, but the statements it asks for have now been read once,
-  from that run's `extract-only` envelope, and are in "Item 7" above:
-  `body_bias.status: "biased"` (0 unbiased devices), `extraction.model`
-  (lumped quasi-static R/C per net, no lateral coupling, no contact or via
-  resistance), the undrawn source/drain implants (klayout-tools#2580: the
-  device list and body biasing are unaffected; junction capacitance not
-  investigated), the curated starter deck (not the foundry deck), and the
-  rows covered post-layout (the AC rows, plus quiescent current once the OP
-  leg runs) against those not (slew rate, noise, offset, CMRR, PSRR, output
-  swing). The citing run must restate them from its own report.
+  no statement that "every device body was biased". The 2026-12-27 runs
+  (#86) did not go `met` -- the extracted leg fails phase margin and one
+  corner is unresolved -- so the note stays open, but the statements it asks
+  for have now been read once, from the command-mode report itself, and are
+  in "Item 7" above: `body_bias.status: "biased"` (0 unbiased devices),
+  `extraction.model` (lumped quasi-static R/C per net, no lateral coupling,
+  no contact or via resistance), the undrawn source/drain implants
+  (klayout-tools#2580: the device list and body biasing are unaffected;
+  junction capacitance not investigated), the curated starter deck (not the
+  foundry deck), and the rows covered post-layout (the AC rows and quiescent
+  current, at 44 of 45 corners) against those not (slew rate, noise, offset,
+  CMRR, PSRR, output swing). The citing run must restate them from its own
+  report.
 
 ## How this is kept from rotting
 

@@ -15,9 +15,10 @@ drawing/routing **scaffold** it is drawn with.
   a cited SG13G2 layer table, a `klayout.db` builder with routing / via / tap
   primitives, and `klt gen` wrappers for the three device flavours the
   netlist needs.
-- **What still does not exist**: no parasitic extraction, no post-layout
-  sim, no supply/ERC spec
-  ([#29](https://github.com/2AMLogic/sg13g2-opamp/issues/29)), no pad ring.
+- **What still does not exist**: no pad ring, and no passing post-layout
+  result: the `klt pex` report beside the GDS (`layout/opamp_core/
+  pex_report.json`, issue #86) fails phase margin on the extracted leg and is
+  not cited (`sim/post-layout/README.md`, "Status").
 
 ## Files
 

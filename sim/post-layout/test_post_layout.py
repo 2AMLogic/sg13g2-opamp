@@ -447,6 +447,43 @@ class Bounds(unittest.TestCase):
             self.assertFalse(ok, name)
             self.assertTrue(any("FAIL" in l and name in l for l in lines), name)
 
+    def test_an_unresolved_corner_does_not_hide_a_violation_beside_it(self):
+        r = report()
+        for x in (x for x in r["delta"] if x["corner_id"] == "c0"):
+            x.update(extracted_value=None, status="error")
+        miss, = (x for x in r["delta"] if x["spec_row"] == "pm_deg" and x["corner_id"] == "c1")
+        miss["extracted_value"] = 59.8
+        ok, lines = cb.grade(r)
+        self.assertFalse(ok)
+        head, = (l for l in lines if "pm_deg" in l and "worst" in l)
+        self.assertIn("FAIL (1 of 44 graded corners, 1 unresolved)", head)
+        self.assertIn("59.8 deg at c1", head)
+        self.assertEqual(lines.count("           violates: c1"), 1)
+        self.assertEqual(lines.count("           unresolved: c0 (no extracted value)"), 4)
+        for name in ("av0_db", "gbw_hz", "iq_a"):
+            self.assertTrue(any(l.startswith(f"FAIL (1 unresolved) {name}: worst extracted") for l in lines), name)
+
+    def test_an_unresolved_corner_alone_is_a_finding_and_names_itself(self):
+        r = report()
+        row = next(x for x in r["delta"] if x["spec_row"] == "iq_a")
+        row.update(extracted_value=None, status="error")
+        ok, lines = cb.grade(r)
+        self.assertFalse(ok)
+        head, = (l for l in lines if "iq_a" in l and "worst" in l)
+        self.assertTrue(head.startswith("FAIL (1 unresolved) iq_a: worst extracted 0.0001 A at c"), head)
+        self.assertTrue(head.endswith("(bound <= 0.0001197)"), head)
+        self.assertIn(f"           unresolved: {row['corner_id']} (no extracted value)", lines)
+        self.assertFalse(any("violates" in l for l in lines))
+
+    def test_a_row_whose_every_corner_is_unresolved_lists_them_all(self):
+        r = report()
+        for x in (x for x in r["delta"] if x["spec_row"] == "gbw_hz"):
+            x.update(extracted_value=None, status="error")
+        ok, lines = cb.grade(r)
+        self.assertFalse(ok)
+        self.assertIn("FAIL gbw_hz: missing/unresolved extracted values", lines)
+        self.assertEqual(sum("unresolved: c" in l and "(no extracted value)" in l for l in lines), 45)
+
 
 # Issue #629: measure_openloop_ac.sh is driven end to end with a stub klt that
 # records each `klt sim` argv as one JSON line and prints the committed
@@ -856,6 +893,141 @@ class DrawnRunRecord(unittest.TestCase):
         self.assertIn(f"{pm:.2f} deg", rows["pm_deg"][1])
         self.assertIn("FAIL", rows["pm_deg"][-1])
         self.assertIn(failed["corner_id"], rows["pm_deg"][-1])
+
+
+PEX_TABLE = {"av0_db": (1, 2, "dB", "abs5"), "gbw_hz": (1e-6, 2, "MHz", "pct"),
+             "pm_deg": (1, 2, "deg", "abs2"), "iq_a": (1e6, 2, "uA", "na")}
+
+
+class CommandModeRecord(unittest.TestCase):
+    """records/20261227-225831-e235e5e9, the first complete `klt pex` report
+    on the drawn netlist (issue #86): the report is rebuilt from the four
+    committed `klt sim` envelopes, every envelope names its batch job, and
+    the README's table states what the report and check_bounds.py say.
+
+    PEX_TABLE is how that table prints each row: (value scale, decimals,
+    unit, how the extracted-vs-schematic range reads: `abs5`/`abs2` as an
+    absolute difference in the unit at 5 or 2 decimals, `pct` per corner
+    against its schematic value, `na` in nA)."""
+
+    RECORD = Path(HERE) / "records" / "20261227-225831-e235e5e9"
+    REPORT = Path(REPO_ROOT) / "layout" / "opamp_core" / "pex_report.json"
+    UNRESOLVED = "mos_tt/1.08V/27C"
+    ENVELOPE_UNRESOLVED = "mos_tt/vdd=1.080_vinp=0.540V/27C"
+    MISS = "mos_ff/1.32V/125C"
+    ENVELOPE_MISS = "mos_ff/vdd=1.320_vinp=0.660V/125C"
+
+    @classmethod
+    def leg(cls, side, kind):
+        return json.loads((cls.RECORD / side / f"{kind}.sim.json").read_text())
+
+    @classmethod
+    def document(cls, side):
+        buf = io.StringIO()
+        with mock.patch("sys.stderr", new_callable=io.StringIO):
+            km.convert(cls.RECORD / side / "ac.sim.json", cls.RECORD / side / "op.sim.json",
+                       committed_specs(), buf)
+        return {c["corner_id"]: {m["name"]: m["value"] for m in c["measurements"]}
+                for c in json.loads(buf.getvalue())["corners"]}
+
+    @staticmethod
+    def readme_rows():
+        rows = {}
+        for line in (CommandModeRecord.RECORD / "README.md").read_text().splitlines():
+            if line.startswith("| `"):
+                name, *cells = (cell.strip().replace("**", "").replace("`", "") for cell in line.strip("|").split("|"))
+                rows[name.strip("`")] = cells
+        return rows
+
+    def test_every_leg_ran_as_a_batch_job_the_readme_names(self):
+        readme = (self.RECORD / "README.md").read_text()
+        for side in ("schematic", "extracted"):
+            for kind in ("ac", "op"):
+                env = self.leg(side, kind)
+                remote = env["environment"]["remote"]
+                with self.subTest(leg=f"{side}/{kind}"):
+                    self.assertEqual(env["environment"]["backend"]["resolved"], "batch")
+                    self.assertTrue(remote["job_id"].startswith("klt-sim-"))
+                    self.assertEqual((remote["state"], str(remote["exit_code"])),
+                                     ("done", "0") if side == "schematic" else ("failed", "4"))
+                    self.assertIn(remote["job_id"], readme)
+                    self.assertEqual(len(env["corners"]), 45)
+                    self.assertEqual(env["provenance"]["klt_version"], remote["client_klt_version"])
+        ac, op = (self.leg("extracted", k) for k in ("ac", "op"))
+        self.assertEqual([c["corner_id"] for c in ac["corners"] if c["status"] == "fail"], [self.ENVELOPE_MISS])
+        for env in (ac, op):
+            self.assertEqual([c["corner_id"] for c in env["corners"] if c["status"] == "inconclusive"],
+                             [self.ENVELOPE_UNRESOLVED])
+            self.assertEqual(env["status"], "inconclusive")
+
+    def test_the_report_is_the_four_envelopes(self):
+        report = json.loads(self.REPORT.read_text())
+        self.assertEqual(report["measurement"]["mode"], "command")
+        self.assertEqual((len(report["delta"]), report["corner_count"]), (180, 45))
+        docs = {side: self.document(side) for side in ("schematic", "extracted")}
+        for r in report["delta"]:
+            with self.subTest(row=f"{r['spec_row']}@{r['corner_id']}"):
+                self.assertEqual(r["schematic_value"], docs["schematic"][r["corner_id"]][r["spec_row"]])
+                self.assertEqual(r["extracted_value"], docs["extracted"][r["corner_id"]][r["spec_row"]])
+                self.assertEqual(r["status"], "pass" if r["extracted_value"] is not None else "error")
+        errors = [r for r in report["delta"] if r["status"] == "error"]
+        self.assertEqual(sorted(r["spec_row"] for r in errors), ["av0_db", "gbw_hz", "iq_a", "pm_deg"])
+        self.assertEqual({r["corner_id"] for r in errors}, {self.UNRESOLVED})
+        self.assertTrue(all("graded inconclusive" in r["error"]["message"] for r in errors))
+        self.assertEqual((report["passed"], report["failed"], report["errored"]), (176, 0, 4))
+
+    def test_the_legs_ran_the_committed_netlists(self):
+        report = json.loads(self.REPORT.read_text())
+        root = Path(REPO_ROOT)
+        self.assertEqual(report["provenance"]["input"]["content_hash"],
+                         "sha256:" + hashlib.sha256((root / report["layout"]["path"]).read_bytes()).hexdigest())
+        for side, path, field in (("schematic", "design/netlist/opamp_core.spice", "reference_netlist_sha256"),
+                                  ("extracted", "layout/opamp_core/opamp_core_pex.spice", None)):
+            digest = hashlib.sha256((root / path).read_bytes()).hexdigest()
+            for kind in ("ac", "op"):
+                closure = self.leg(side, kind)["environment"]["remote"]["runner_netlist_closure"]
+                self.assertEqual(closure[1]["sha256"], digest, f"{side}/{kind}")
+            if field:
+                self.assertEqual(report[field], "sha256:" + digest)
+            else:
+                self.assertEqual(report["extraction"]["netlist_sha256"], digest)
+
+    def test_the_table_states_the_verdict(self):
+        report = json.loads(self.REPORT.read_text())
+        ok, lines = cb.grade(report)
+        self.assertFalse(ok)
+        self.assertEqual([l.strip() for l in lines if l.strip().startswith("violates:")],
+                         [f"violates: {self.MISS}"])
+        self.assertEqual(sum(l.strip().startswith("unresolved:") for l in lines), 4)
+        rows = self.readme_rows()
+        self.assertEqual(sorted(rows), sorted(cb.BOUNDS))
+        by = {}
+        for r in report["delta"]:
+            by.setdefault(r["spec_row"], {})[r["corner_id"]] = r
+        for name, (scale, prec, unit, how) in PEX_TABLE.items():
+            with self.subTest(row=name):
+                graded = {c: r for c, r in by[name].items() if r["extracted_value"] is not None}
+                head, = (l for l in lines if f" {name}: " in l)
+                verdict = head.split(name + ":", 1)[0].strip()
+                self.assertEqual(len(graded), 44)
+                self.assertEqual(by[name][self.UNRESOLVED]["extracted_value"], None)
+                self.assertTrue(rows[name][-1].startswith(verdict), (verdict, rows[name][-1]))
+                worst = (min if name != "iq_a" else max)(graded, key=lambda c: graded[c]["extracted_value"])
+                self.assertIn(f"{graded[worst]['extracted_value'] * scale:.{prec}f} {unit}", rows[name][1])
+                diff = [graded[c]["extracted_value"] - graded[c]["schematic_value"] for c in graded]
+                if how == "pct":
+                    pct = [100 * (diff[i] / r["schematic_value"]) for i, r in enumerate(graded.values())]
+                    rng = f"{min(pct):+.2f} to {max(pct):+.2f} %"
+                elif how == "na":
+                    rng = f"{min(diff) * 1e9:+.1f} to {max(diff) * 1e9:+.1f} nA"
+                else:
+                    digits = 5 if how == "abs5" else 2
+                    rng = f"{min(diff):+.{digits}f} to {max(diff):+.{digits}f} {unit}"
+                self.assertIn(rng, rows[name][2], rng)
+                if name == "pm_deg":
+                    self.assertEqual(rows[name][-1], f"FAIL (1 of 44 graded corners, 1 unresolved) at {self.MISS}")
+                else:
+                    self.assertEqual(rows[name][-1], f"{verdict}; 44/44 graded corners within bound")
 
 
 if __name__ == "__main__":
