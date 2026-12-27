@@ -60,32 +60,35 @@ extracted leg and wrote no `pex_report.json`; item 7 stays uncited.**
 `bash layout/opamp_core/run_pex.sh` from `b24fc56e` (host `klt
 0.10.14.dev890`, fleet runner `klt 0.10.0`, PDK 0.3.0) got all three of its
 batch submissions admitted -- the first two after ~22 min of
-`batch_no_capacity` each, the third after ~5 min. With
-both legs on the drawn fingering (DR 0008) the schematic-vs-extracted delta is
-a parasitic measurement for the first time: Av0 +0.002..+0.003 %, GBW
--0.75..-0.60 %, PM -0.69..-0.45 deg over the 45 corners. Against the ratified
-bounds (`check_bounds.py`'s), the extracted AC leg grades
+`batch_no_capacity` each, the third after ~5 min. Both legs use the drawn
+fingering (DR 0008). Across the 45 paired raw AC readings, extracted gain is 0.00074 to 0.00158 dB higher,
+GBW is 0.60 to 0.75 % lower and phase margin is 0.45 to 0.69 deg lower.
+These differences include the expanded fingers, explicit diffusion areas
+and perimeters, and extracted interconnect R/C.
 
-| row | schematic worst | extracted worst | bound | verdict |
+The extracted AC job (`klt-sim-f44e6a665093`) returned 43 pass, 1 fail
+and 1 inconclusive. Extracted extrema below use the 44 gradable corners.
+
+| Row | Schematic worst | Extracted worst | Bound | Extracted result |
 |---|---|---|---|---|
-| DC gain | 42.68 dB | 42.68 dB | >= 37.8 dB | PASS |
-| GBW | 8.23 MHz | 8.18 MHz | >= 4.74 MHz | PASS |
-| phase margin | 60.46 deg | **59.81 deg** | >= 60 deg | **FAIL** at `mos_ff/1.32 V/125 C` |
+| DC gain | 42.68 dB | 42.68 dB | >= 37.8 dB | inconclusive (44/44 gradable corners within bounds) |
+| GBW | 8.23 MHz | 8.18 MHz | >= 4.74 MHz | inconclusive (44/44 gradable corners within bounds) |
+| Phase margin | 60.46 deg | **59.81 deg** | >= 60 deg | **FAIL** at `mos_ff/1.32 V/125 C` |
 | Iq | 84.85 uA | not run | <= 119.7 uA | unmeasured post-layout |
 
-The pre-layout margin at `mos_ff/1.32 V/125 C` is 0.46 deg and the parasitics
-cost 0.64 deg there ([#767](https://github.com/2AMLogic/sg13g2-opamp/issues/767)).
-No bound was moved.
+At fast/hot the extracted phase margin is 0.64 deg below the schematic
+reading (difference before rounding). [#767](https://github.com/2AMLogic/sg13g2-opamp/issues/767)
+tracks the design margin there.
 
-No pex envelope was written because the extracted AC job
-(`klt-sim-f44e6a665093`) also graded one corner `inconclusive`:
-`mos_tt/1.08 V/27 C` reports `nonconvergence` (dynamic gmin stepping failed;
-the DC point was then recovered by source stepping, and its three values are
-finite, within limits and match the schematic leg). The request's
-`options.fail_on_diagnostic` lists `nonconvergence`, so `klt sim` exited 4,
-`measure_openloop_ac.sh` printed no document ("loud, never partial"), `klt pex`
-exited 1, and the driver restored the previous extracted netlist. The
-extracted OP leg was never submitted ([#768](https://github.com/2AMLogic/sg13g2-opamp/issues/768)).
+At `mos_tt/1.08 V/27 C`, ngspice recovered the DC point by source stepping
+after dynamic gmin stepping failed. All three raw values meet their limits,
+but the bench grades the corner inconclusive because `options.fail_on_diagnostic`
+lists `nonconvergence`. `klt sim` exited 4, the measure command produced no
+document and `klt pex` exited 1. The driver restored the previous extracted
+netlist. Only the schematic leg completed the OP check for DC regulation.
+[#768](https://github.com/2AMLogic/sg13g2-opamp/issues/768) tracks the harness
+change. [#86](https://github.com/2AMLogic/sg13g2-opamp/issues/86) remains open
+for the command-mode report and the client envelopes.
 
 The evidence is kept under
 [`records/20261227-162805-b24fc56e/`](records/20261227-162805-b24fc56e/README.md):

@@ -31,31 +31,37 @@ driver's scratch `--outdir` and are gone. So they carry `provenance` but no
 
 ## Finding
 
-Per-corner comparison of the two AC reports (same bench, same grid, both legs
-on the drawn fingering, DR 0008):
+The AC extrema use all 45 schematic corners and the 44 gradable extracted
+corners. The differences pair all 45 raw AC readings by `corner_id`,
+including the inconclusive corner. Only the schematic leg completed the
+OP check for DC regulation.
 
-| row | schematic worst | extracted worst | delta (extracted vs schematic) | bound (DR-2) | extracted verdict |
+| Row | Schematic worst | Extracted worst | Extracted vs schematic | Bound (DR-2) | Extracted result |
 |---|---|---|---|---|---|
-| `av0_db` | 42.68 dB | 42.68 dB | +0.002 .. +0.003 % | >= 37.8 dB | PASS |
-| `gbw_hz` | 8.23 MHz | 8.18 MHz | -0.75 .. -0.60 % | >= 4.74 MHz | PASS |
-| `pm_deg` | 60.46 deg | **59.81 deg** | -0.69 .. -0.45 deg | >= 60 deg | **FAIL** at `mos_ff/vdd=1.320_vinp=0.660V/125C` |
+| `av0_db` | 42.68 dB | 42.68 dB | +0.00074 to +0.00158 dB | >= 37.8 dB | inconclusive (44/44 gradable corners within bounds) |
+| `gbw_hz` | 8.23 MHz | 8.18 MHz | -0.75 to -0.60 % | >= 4.74 MHz | inconclusive (44/44 gradable corners within bounds) |
+| `pm_deg` | 60.46 deg | **59.81 deg** | -0.69 to -0.45 deg | >= 60 deg | **FAIL** at `mos_ff/vdd=1.320_vinp=0.660V/125C` |
 | `iq_a` | 84.85 uA | not run | — | <= 119.7 uA | unmeasured post-layout |
 
-- **PM fail.** `mos_ff/1.32 V/0.66 V/125 C`: extracted `phase_at_ugf_rad`
-  -2.09765 rad (-120.19 deg) against the request's `min -2.0944 rad`, margin
-  -0.00325 rad. Schematic at the same corner 60.46 deg: the pre-layout margin
-  is 0.46 deg and the parasitics cost 0.64 deg. Design follow-up: #767.
-- **Inconclusive corner.** `mos_tt/1.08 V/0.54 V/27 C`: `nonconvergence`
-  ("Dynamic gmin stepping failed"), then `dc_homotopy_recovery` via
-  `source_stepping`. ngspice exit 0; the three values are finite, within
-  limits and match the schematic leg (45.55 / 10.47 MHz / 64.03 deg). The
-  request's `options.fail_on_diagnostic` lists `nonconvergence`, so the
-  corner is `inconclusive`, `klt sim` exits 4, and the leg aborts. Harness
-  follow-up: #768.
+- **Phase-margin failure.** At `mos_ff/1.32 V/0.66 V/125 C`, the extracted
+  phase at unity gain is -2.09765 rad against the request's minimum of
+  -2.09440 rad. Phase margin fell from 60.4569 to 59.8136 deg, a measured
+  schematic-to-extracted difference of -0.64 deg. Both legs use the drawn
+  fingering. The extraction expands the schematic's `m`/`ng`, supplies
+  explicit diffusion areas and perimeters, and adds interconnect R/C.
+  Separating the R/C contribution would need a stripped control at this
+  corner. #767 tracks the design margin.
+- **Inconclusive corner.** At `mos_tt/1.08 V/0.54 V/27 C`, ngspice recovered
+  the DC point by source stepping after dynamic gmin stepping failed. The raw
+  extracted readings (45.55 dB, 10.47 MHz, 64.03 deg) meet their numeric
+  limits. Because `options.fail_on_diagnostic` lists `nonconvergence`, the
+  corner and all three full-grid AC measurements have status `inconclusive`.
+  The fast/hot phase-margin failure still stands. #768 tracks the harness
+  change, and #86 remains open for the complete command-mode report and
+  client envelopes.
 
-`pm_deg` here is 180 deg + `phase_at_ugf_rad` in degrees, as
-`klt_measure.py convert` derives it; it is read from the two runner reports,
-not from a `delta[]` row.
+Phase margin is 180 deg plus `phase_at_ugf_rad` converted to degrees,
+as in `klt_measure.py convert`.
 
 ## Extraction (from `extracted/pex.extract-only.report.json`)
 
@@ -83,18 +89,13 @@ report is a native `pex` envelope with `measurement.mode: extract-only` and
   (`layout/opamp_core/opamp_core.gds`). Deck `sg13g2`,
   `deck.released: false` (the curated starter deck).
 
-## Reproducing the per-corner table
+## Checking the AC results
 
-    python3 - <<'PY'
-    import json, math
-    R = "sim/post-layout/records/20261227-162805-b24fc56e"
-    s = json.load(open(f"{R}/schematic/ac.runner-report.json"))
-    x = json.load(open(f"{R}/extracted/ac.runner-report.json"))
-    for c in x["corners"]:
-        if c["status"] != "pass":
-            print(c["corner_id"], c["status"],
-                  [m["value"] for m in c["measurements"]],
-                  [d["code"] for d in c["diagnostics"]])
-    pm = lambda d: 180 + math.degrees(d["measurements"][2]["value"])
-    print(min(pm(c) for c in s["corners"]), min(pm(c) for c in x["corners"]))
-    PY
+From the repository root, print the extracted corner counts and full-grid
+measurement statuses from the runner report. The offline test checks the
+gain and GBW grades, the paired gain difference in dB and the fast/hot
+phase-margin failure in the table above.
+
+    jq '{passed, failed, inconclusive, measurements: [.measurements[] | {name, status, worst_case}]}' \
+      sim/post-layout/records/20261227-162805-b24fc56e/extracted/ac.runner-report.json
+    python3 sim/post-layout/test_post_layout.py DrawnRunRecord

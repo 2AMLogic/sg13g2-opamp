@@ -119,12 +119,12 @@ the held branch of PR #303. See the first open question.
   pinned to the lumped netlist as historical evidence. Mint and reproduce the
   drawn-netlist report with their three rows graded `UNVERIFIED`.
 - **Post-layout citation, T1 item 7**
-  ([#86](https://github.com/2AMLogic/sg13g2-opamp/issues/86)), after #767 and
-  #768. The 2026-12-27 run on the drawn netlist is the first whose two legs
-  share device geometry; it fails phase margin on the extracted leg, so the
-  design needs margin at `mos_ff/1.32 V/125 C` before the run is repeated.
-  Done when a `klt pex` report whose extracted leg clears every bound is
-  cited in the manifest.
+  ([#86](https://github.com/2AMLogic/sg13g2-opamp/issues/86)). The 2026-12-27
+  run used the drawn fingering on both legs. The extracted leg failed phase
+  margin at `mos_ff/1.32 V/125 C` (#767), and an inconclusive TT corner
+  stopped the run before extracted OP (#768). #86 remains open for the
+  180-row command-mode report and client envelopes with batch job IDs.
+  Citation requires the extracted leg to clear every bound.
 - **Statistical rows as `klt yield` evidence, T1 item 6**
   ([#105](https://github.com/2AMLogic/sg13g2-opamp/issues/105)), after #108,
   on the drawn netlist (DR-0015 step 4).

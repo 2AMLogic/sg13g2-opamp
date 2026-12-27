@@ -246,16 +246,11 @@ follow-up and is not done here.
 
 **Item 7 (post-layout verification) is NOT cited. The first `klt pex` run on
 the drawn netlist (2026-12-27) fails the phase-margin bound on the extracted
-leg, and it wrote no `pex_report.json`.** Both causes that made the #236
-report uncitable are fixed -- since #237 (DR 0008)
-`design/netlist/opamp_core.spice` carries the drawn fingering, and #241
-AC-grounds `inn` -- so the 2026-12-27 delta is a parasitic measurement. It is
-a failing one: the extracted leg has 59.81 deg of phase margin at
-`mos_ff/1.32 V/125 C` against the ratified 60 deg. Item 7 stays `unmet /
-no_evidence` until the design has margin there
-([#767](https://github.com/2AMLogic/sg13g2-opamp/issues/767)) and the run is
-repeated. Nothing in `block-manifest.json` or `pinned-inputs.json` cites
-item 7.
+leg, and it wrote no `pex_report.json`.** Both legs use the drawn fingering
+(DR 0008, #237) and the bench AC-grounds `inn` (#241). At `mos_ff/1.32 V/125 C`,
+the extracted leg has 59.81 deg of phase margin against the ratified 60 deg.
+Item 7 stays `unmet / no_evidence`. The design margin is tracked in
+[#767](https://github.com/2AMLogic/sg13g2-opamp/issues/767).
 
 *What was run.* `bash layout/opamp_core/run_pex.sh` from `b24fc56e`, host
 `klt 0.10.14.dev890`, fleet runner `klt 0.10.0`, IHP-Open-PDK 0.3.0:
@@ -274,36 +269,45 @@ was never submitted. Evidence:
 -- the three runner reports, the job status records and the staged extracted
 netlist.
 
-*Per-row verdict, extracted leg, against `spec/target-spec.md` Sec 2 (DR-2
-worst-case bounds; the same four `check_bounds.py` grades).*
+*Extracted results against the worst-case bounds in `spec/target-spec.md`
+Sec 2.* The AC extrema use all 45 schematic corners and the 44 gradable
+extracted corners. The differences use all 45 pairs of raw AC readings,
+including the inconclusive corner. Only the schematic leg completed the OP check for DC regulation.
 
-| Row | Schematic worst | Extracted worst | Parasitic delta | Bound | Verdict |
+| Row | Schematic worst | Extracted worst | Extracted vs schematic | Bound | Extracted result |
 |---|---|---|---|---|---|
-| DC gain | 42.68 dB | 42.68 dB | +0.002..+0.003 % | >= 37.8 dB | pass |
-| GBW into 2 pF | 8.23 MHz | 8.18 MHz | -0.75..-0.60 % | >= 4.74 MHz | pass |
-| Phase margin | 60.46 deg | **59.81 deg** | -0.69..-0.45 deg | >= 60 deg | **FAIL** |
-| Quiescent current | 84.85 uA | not run | -- | <= 119.7 uA | unmeasured post-layout |
+| DC gain | 42.68 dB | 42.68 dB | +0.00074 to +0.00158 dB | >= 37.8 dB | inconclusive (44/44 gradable corners within bounds) |
+| GBW into 2 pF | 8.23 MHz | 8.18 MHz | -0.75 to -0.60 % | >= 4.74 MHz | inconclusive (44/44 gradable corners within bounds) |
+| Phase margin | 60.46 deg | **59.81 deg** | -0.69 to -0.45 deg | >= 60 deg | **FAIL** at `mos_ff/1.32 V/125 C` |
+| Quiescent current | 84.85 uA | not run | — | <= 119.7 uA | unmeasured post-layout |
 
-Phase margin fails at one corner, `mos_ff/1.32 V/0.66 V/125 C`: the
-extracted `phase_at_ugf_rad` is -2.09765 rad against the request's
--2.0944 rad (margin -0.00325 rad). The schematic leg passes that corner by
-0.46 deg and the parasitics cost 0.64 deg, so the pre-layout design has
-less margin there than the layout spends. The other 44 corners pass all
-three AC rows. **No bound was moved.** The quiescent-current row has no
-post-layout value because the leg that measures it (OP) was not reached.
-This table was read from the two AC runner reports, not from `delta[]` rows:
-no `pex_report.json` exists for this run.
+At the fast/hot corner the extracted phase at unity gain is -2.09765 rad
+against a minimum of -2.09440 rad. Phase margin fell by 0.64 deg from the
+schematic reading to the extracted reading, calculated before rounding.
+The extracted netlist expands the schematic's `m`/`ng` fingers, supplies
+explicit diffusion areas and perimeters, and adds interconnect R/C. The run
+measures their combined effect. In the earlier AC-grounded control at 1.20 V and
+27 C, GBW dropped by 0.36–0.39% with R/C stripped and by a further
+0.38–0.41% with R/C restored. Isolating the R/C contribution at the failing
+corner would require the same control there.
+[DR 0008](../spec/decision-records/0008-drawn-fingering-device-representation.md)
 
-*Why there is no report.* The extracted AC job also graded `mos_tt/1.08 V/
-0.54 V/27 C` `inconclusive`: ngspice reported `nonconvergence` (dynamic gmin
-stepping failed) and then recovered the DC point by source stepping; the
-three values are finite, within limits and match the schematic leg (45.55 dB,
-10.47 MHz, 64.03 deg). The bench's `options.fail_on_diagnostic` lists
-`nonconvergence`, `klt sim` exited 4, the measure command printed no document
-(its "loud, never partial" rule, `klt_measure.py`), `klt pex` exited 1, and
-`run_pex.sh` restored the previous extracted netlist. Whether such a corner
-should abort the leg or be carried to `klt pex` as a `null` (error) row is
-[#768](https://github.com/2AMLogic/sg13g2-opamp/issues/768). `klt pex` with
+*Why there is no report.* At `mos_tt/1.08 V/0.54 V/27 C`, ngspice reported
+`nonconvergence` during dynamic gmin stepping and recovered the DC point by
+source stepping. The raw extracted readings (45.55 dB, 10.47 MHz, 64.03 deg)
+meet their numeric limits. The bench's `options.fail_on_diagnostic` still
+grades this corner inconclusive. The runner therefore marks each full-grid
+AC measurement inconclusive, including phase, even though fast/hot has a
+measured failure. The remaining 43 corners pass all three AC limits.
+
+`klt sim` exited 4, the measure command produced no document, `klt pex`
+exited 1, and `run_pex.sh` restored the previous extracted netlist. Carrying
+the inconclusive corner into a report is tracked in
+[#768](https://github.com/2AMLogic/sg13g2-opamp/issues/768). The command-mode
+report and client envelopes remain open under
+[#86](https://github.com/2AMLogic/sg13g2-opamp/issues/86).
+
+`klt pex` with
 `--measure-command` reports `pin_count_mismatch` and `flat_dut_mismatch` as
 `null` by construction; its `model_mismatch` block for this extraction is
 `kind: "count_only"` (both legs instantiate `sg13_lv_nmos`, `sg13_lv_pmos`
@@ -339,7 +343,7 @@ biasing, but whether they change junction capacitance was not investigated
 starter-deck nor the implant caveat has been quantified.
 
 *Rows covered vs not covered post-layout.* Covered by the run: DC gain, GBW
-and phase margin (the three AC rows) at the 45-point grid. **Not covered
+and phase margin at 44 gradable corners of the 45-point grid. **Not covered
 post-layout:** quiescent current (OP leg not reached), slew rate,
 input-referred noise, offset (including its statistical basis), CMRR, PSRR
 and output swing. A future item 7 `met` will say nothing about the rows
