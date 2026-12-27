@@ -35,11 +35,19 @@
 # SG13G2_PEX_POINTS="mos_tt:27:1.20" restricts the grid to one point (a debug
 # probe). KLT selects the klt executable (default `klt`).
 #
-# Loud, never partial: any corner that is not graded pass/fail, a missing
-# value, a corner-count mismatch, a failed batch submit, or a non-regulating DC
-# point exits 1 with NO document on stdout -- an unmeasured leg must not read as
-# a measured one. Bench definition (and its known GBW-interpolation bias):
-# sim/post-layout/README.md.
+# Loud, never partial: an `error` or unknown corner status, a missing value, a
+# corner-count mismatch, a refused or failed submit, an envelope-level error,
+# or a non-regulating DC point exits 1 with NO document on stdout -- an
+# unmeasured leg must not read as a measured one. The one exception (issue
+# #768) is a corner `klt sim` graded `inconclusive` (exit 4; e.g. a DC point
+# reached by source stepping after gmin stepping failed, which the bench's
+# fail_on_diagnostic refuses to grade): the leg was measured, so the document
+# is written with that corner's rows `value: null` and a `message` naming the
+# leg and the diagnostic. `klt pex` grades such a row `error`, never a pass,
+# and exits 4 with the report, which run_pex.sh keeps. klt_run_request's
+# `incomplete` is therefore not final here: `klt_measure.py accept` re-reads
+# the envelope and lets only that case through. Bench definition (and its known
+# GBW-interpolation bias): sim/post-layout/README.md.
 #
 # Environment (all optional): KLT_PEX_ARTIFACTS_DIR (kept requests/envelopes;
 # default a temp dir), KLT_PEX_SIDE (label only).
@@ -77,11 +85,19 @@ for kind in ac op; do
   # klt_run_request logs its command line on stdout; stdout here is the
   # measurement document and nothing else. It adds --format json itself, and
   # sets `incomplete` unless klt sim exited 0 (pass) or 3 (ran, a limit
-  # failed) -- both gradable; anything else did not produce a gradable envelope.
+  # failed) -- both gradable. Exit 4 over an envelope whose corners are all
+  # graded or inconclusive is carried too (issue #768): `accept` exits 0 only
+  # for that envelope, naming the inconclusive corners on stderr. Anything
+  # else did not produce a usable envelope.
   klt_run_request "${ART}/openloop_${kind}.request.json" "${ART}/${kind}.envelope.json" \
     "${ART}/${kind}.stderr" -o "${SIMOUT}/${kind}" 1>&2
-  # shellcheck disable=SC2154  # incomplete is set by the sourced klt_run_common.sh
+  # shellcheck disable=SC2154  # incomplete is set by the sourced klt_run_common.sh, and cleared here once carried
   if [[ "${incomplete}" -ne 0 ]]; then
+    if python3 -I "${SCRIPT_DIR}/klt_measure.py" accept "${kind}" "${ART}/${kind}.envelope.json" >&2; then
+      echo "${NAME}: klt sim (${kind}) envelope carried -- inconclusive corners go to the document as null rows (issue #768)." >&2
+      incomplete=0   # consumed: the next leg's exit status is judged on its own
+      continue
+    fi
     echo "${NAME}: klt sim (${kind}) produced no gradable envelope -- no measurement document." >&2
     python3 -I - "${ART}/${kind}.envelope.json" >&2 <<'PY' || true
 import json, sys

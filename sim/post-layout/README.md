@@ -21,7 +21,20 @@ by name).
   batch submit that is still refused is a hard failure, never a local fallback.
 - `klt_measure.py` -- builds the per-DUT requests and converts the two
   envelopes (AC + OP; `klt sim` runs one analysis per corner) into the
-  measurement document, refusing any non-gradable corner.
+  measurement document. Loud, never partial: an `error` or unknown corner
+  status, a missing or non-finite graded value, a duplicate, a corner-count
+  mismatch or a non-regulating DC point exits 1 with no document. The one
+  status carried is `inconclusive` (issue #768): a corner `klt sim` graded
+  inconclusive (its `fail_on_diagnostic` fired, e.g. a DC point that only
+  source stepping reached after gmin stepping failed) gives no number even
+  when the envelope holds a finite one -- every row taken from that leg is
+  `value: null` with a `message` naming the leg and the diagnostic, which
+  `klt pex` grades `error`, never a pass. An inconclusive OP corner also
+  withholds the AC rows (the DC regulation check cannot vouch for it); a
+  graded OP value is kept when only AC is inconclusive. The measure script
+  gates `klt sim`'s exit 4 on `klt_measure.py accept`, so the other leg is
+  still submitted and `klt pex` writes its report (exit 4), which `run_pex.sh`
+  keeps; `check_bounds.py` fails it.
 - `check_bounds.py <pex_report.json>` -- grades extracted values against the
   ratified `spec/target-spec.md` Sec 2 bounds.
 - `test_post_layout.py` -- offline checks (no ngspice/PDK/klt); drives
