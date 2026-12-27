@@ -44,16 +44,30 @@ def corner(proc, vdd, temp, av0=45.0, gbw=6e6, phase_deg=-110.0, vout=None, iq=1
     )
 
 
+NAMES = ({"av0_db", "gbw_hz", "phase_at_ugf_rad"}, {"ivdd_total_a", "vout_dc_v"})
+
+
+def spec_of(leg, corners):
+    """The `request_spec` that asks for exactly these synthetic corners."""
+    return ({(c["process"], c["supply_v"]["vdd"], float(c["temperature_c"])) for c in corners},
+            NAMES[leg])
+
+
+def committed_specs():
+    """`request_spec` of both legs as `build` writes them for the full grid."""
+    with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, SG13G2_PEX_POINTS=""):
+        dut = os.path.join(d, "flat.spice")
+        with open(dut, "w") as f:
+            f.write("* flat\n")
+        return [km.request_spec(p) for p in km.build(dut, d)["requests"]]
+
+
 def convert(pairs, tmp):
     ac, op = os.path.join(tmp, "ac.json"), os.path.join(tmp, "op.json")
     json.dump({"corners": [p[0] for p in pairs]}, open(ac, "w"))
     json.dump({"corners": [p[1] for p in pairs]}, open(op, "w"))
     buf = io.StringIO()
-    os.environ["KLT_MEASURE_EXPECTED_CORNERS"] = str(len(pairs))
-    try:
-        km.convert(ac, op, buf)
-    finally:
-        del os.environ["KLT_MEASURE_EXPECTED_CORNERS"]
+    km.convert(ac, op, [spec_of(leg, [p[leg] for p in pairs]) for leg in (0, 1)], buf)
     return json.loads(buf.getvalue())
 
 
@@ -182,8 +196,10 @@ class KltMeasure(unittest.TestCase):
             json.dump({"corners": [inconclusive(corner("mos_tt", 1.08, 27)[0]),
                                    corner("mos_ff", 1.32, 125)[0]]}, open(env, "w"))
             err = io.StringIO()
-            with mock.patch("sys.stderr", err), mock.patch.dict(os.environ, KLT_MEASURE_EXPECTED_CORNERS="2"):
-                km.accept("ac", env)
+            with open(env) as f:
+                spec = spec_of(0, json.load(f)["corners"])
+            with mock.patch("sys.stderr", err):
+                km.accept("ac", env, spec)
             self.assertIn("AC corner mos_tt/1.08V/27C graded inconclusive, carried as null rows: "
                           "nonconvergence: Warning: Dynamic gmin stepping failed", err.getvalue())
             self.assertNotIn("mos_ff", err.getvalue())
@@ -193,9 +209,9 @@ class KltMeasure(unittest.TestCase):
                 json.dump(bad, open(env, "w"))
                 with self.subTest(bad=i), mock.patch("sys.stderr", io.StringIO()), \
                         self.assertRaises(SystemExit):
-                    km.accept("AC", env)
+                    km.accept("AC", env, spec)
             with self.assertRaises(SystemExit):
-                km.accept("OP", os.path.join(d, "missing.json"))
+                km.accept("OP", os.path.join(d, "missing.json"), spec)
 
     def test_missing_value_is_loud(self):
         a, o = corner("mos_tt", 1.2, 27)
@@ -230,8 +246,8 @@ class KltMeasure(unittest.TestCase):
             p = corner("mos_tt", 1.2, 27)
             json.dump({"corners": [p[0]]}, open(ac, "w"))
             json.dump({"corners": [p[1]]}, open(op, "w"))
-            with self.assertRaises(SystemExit):  # 1 corner, full grid expected
-                km.convert(ac, op, io.StringIO())
+            with self.assertRaisesRegex(SystemExit, "measured 1, requested 45"):
+                km.convert(ac, op, committed_specs(), io.StringIO())
 
     def test_build_flat_and_subckt(self):
         with tempfile.TemporaryDirectory() as d:
@@ -419,8 +435,7 @@ sys.exit(int(os.environ.get("STUB_KLT_RC_" + kind.upper(), os.environ.get("STUB_
 """
 
 MEASURE_KEYS = ("KLT", "KLT_SIM_BACKEND", "KLT_CAPACITY_WAIT_S", "KLT_PEX_SIM_BACKEND",
-                "KLT_PEX_ARTIFACTS_DIR", "KLT_PEX_SIDE", "SG13G2_PEX_POINTS",
-                "KLT_MEASURE_EXPECTED_CORNERS")
+                "KLT_PEX_ARTIFACTS_DIR", "KLT_PEX_SIDE", "SG13G2_PEX_POINTS")
 
 
 def measure(env=None, refuse=None, rc="0"):
@@ -457,7 +472,7 @@ def requests(calls):
 def expected_document():
     with mock.patch("sys.stderr", new_callable=io.StringIO):
         buf = io.StringIO()
-        km.convert(AC_SIM, OP_SIM, buf)
+        km.convert(AC_SIM, OP_SIM, committed_specs(), buf)
     return buf.getvalue()
 
 
@@ -560,7 +575,7 @@ class MeasureScript(unittest.TestCase):
             r, calls = measure({"STUB_KLT_AC": ac, "STUB_KLT_RC_AC": "4"})
             with mock.patch("sys.stderr", new_callable=io.StringIO):
                 buf = io.StringIO()
-                km.convert(ac, OP_SIM, buf)
+                km.convert(ac, OP_SIM, committed_specs(), buf)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(requests(calls), ["openloop_ac.request.json", "openloop_op.request.json"])
         self.assertIn("klt sim exited 4", r.stderr)
@@ -603,6 +618,41 @@ class MeasureScript(unittest.TestCase):
         self.assertEqual(requests(calls), ["openloop_ac.request.json"])
         self.assertIn("status=error", r.stderr)
         self.assertIn("produced no gradable envelope", r.stderr)
+
+    def test_an_incomplete_exit_4_envelope_is_loud_on_any_grid(self):
+        # Coverage is judged against the generated request, restricted or not:
+        # an AC envelope holding only the carried corner is not the leg.
+        with tempfile.TemporaryDirectory() as d:
+            with open(with_inconclusive(AC_SIM, d, "mos_tt", 1.08, 27)) as f:
+                env = json.load(f)
+            env["corners"] = [c for c in env["corners"] if c["status"] == "inconclusive"]
+            ac = os.path.join(d, "one.json")
+            with open(ac, "w") as f:
+                json.dump(env, f)
+            for points, count in (("", 45), ("mos_tt:27:1.08 mos_tt:125:1.08", 2)):
+                with self.subTest(SG13G2_PEX_POINTS=points):
+                    r, calls = measure({"STUB_KLT_AC": ac, "STUB_KLT_RC_AC": "4",
+                                        "SG13G2_PEX_POINTS": points})
+                    self.assertEqual(r.returncode, 1)
+                    self.assertEqual(r.stdout, "")
+                    self.assertEqual(requests(calls), ["openloop_ac.request.json"])
+                    self.assertIn(f"measured 1, requested {count}", r.stderr)
+
+    def test_an_omitted_requested_op_measurement_is_loud(self):
+        with tempfile.TemporaryDirectory() as d:
+            with open(with_inconclusive(OP_SIM, d, "mos_tt", 1.08, 27)) as f:
+                env = json.load(f)
+            c = next(c for c in env["corners"]
+                     if (c["process"], c["supply_v"]["vdd"], c["temperature_c"]) == ("mos_ff", 1.32, 125))
+            c["measurements"] = [m for m in c["measurements"] if m["name"] != "op_vcm_frac"]
+            op = os.path.join(d, "omitted.json")
+            with open(op, "w") as f:
+                json.dump(env, f)
+            r, calls = measure({"STUB_KLT_OP": op, "STUB_KLT_RC_OP": "4"})
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual(r.stdout, "")
+        self.assertEqual(requests(calls), ["openloop_ac.request.json", "openloop_op.request.json"])
+        self.assertIn("missing op_vcm_frac", r.stderr)
 
     def test_a_carried_ac_leg_does_not_hide_a_refused_op_submit(self):
         with tempfile.TemporaryDirectory() as d:

@@ -2,7 +2,8 @@
 """Build and read the `klt sim` requests behind measure_openloop_ac.sh.
 
   klt_measure.py build   <dut-netlist> <artifacts-dir>
-  klt_measure.py convert <ac-envelope.json> <op-envelope.json>   -> stdout
+  klt_measure.py convert <ac-request.json> <op-request.json>
+                         <ac-envelope.json> <op-envelope.json>   -> stdout
 
 `build` writes, into <artifacts-dir>, a circuit body (the committed open-loop
 AC bench, sim/open-loop-ac/klt/tb_openloop_ac.body.spice, with its DUT include
@@ -17,9 +18,11 @@ it reproduces only from the checkout that built it), `deck_content_sha256` is
 the path-independent digest of the same deck (issue #460).
 
 `convert` joins the two envelopes on (process, vdd, temperature) and prints the
-measurement document `klt pex --measure-command` expects. Loud, never partial:
+measurement document `klt pex --measure-command` expects. Each envelope is
+checked against the request `build` generated for its leg: the same corners,
+and every requested measurement on every graded corner. Loud, never partial:
 an `error` or unknown corner status, any missing or non-finite graded value, a
-duplicate, a corner-count mismatch, or a non-regulating DC point on a graded
+duplicate, corners that differ from the request's grid, or a non-regulating DC point on a graded
 corner exits 1 with no document. One status is carried instead (issue #768): a
 corner `klt sim` graded `inconclusive` (its `options.fail_on_diagnostic` fired,
 e.g. a DC point recovered by source stepping after gmin stepping failed) gives
@@ -28,7 +31,7 @@ that leg is `value: null` with a `message` naming the leg and the diagnostic,
 which `klt pex` grades `error`, never a pass. An inconclusive OP corner also
 withholds the AC rows: the DC regulation check cannot vouch for it.
 
-  klt_measure.py accept  <ac|op> <envelope.json>
+  klt_measure.py accept  <ac|op> <request.json> <envelope.json>
 
 `accept` checks a leg after `klt sim` exits 4. It requires at least one
 inconclusive corner and valid graded measurements on every other corner.
@@ -50,13 +53,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KLT_DIR = os.path.join(HERE, "..", "open-loop-ac", "klt")
 PINS = ("vdd", "vss", "inn", "inp", "out", "ibias")
 DROP_NODES = re.compile(r"\bv\((d1|d2|tail)\)")
-# The ratified grid axes (spec/target-spec.md Sec 1); the requests carry them.
-EXPECTED_CORNERS = 45
 AC_ROWS = ("av0_db", "gbw_hz", "pm_deg")
 ROWS = AC_ROWS + ("iq_a",)
-# Inputs needed for the DC regulation check and the four output rows.
-REQUIRED_MEASUREMENTS = {"AC": {"av0_db", "gbw_hz", "phase_at_ugf_rad"},
-                         "OP": {"ivdd_total_a", "vout_dc_v"}}
 
 
 def fmt_vdd(v):
@@ -176,10 +174,23 @@ def diagnostics_text(c):
                      for d in c.get("diagnostics", []))
 
 
-def _corners(path, what):
+def request_spec(path):
+    """-> ({(process, vdd, temp)}, {measurement name}): the corners and
+    measurements a generated `klt sim` request asks for."""
+    with open(path) as f:
+        req = json.load(f)
+    cs = req["corners"]
+    keys = {(p["name"], round(v, 4), float(t)) for p in cs["process"]
+            for v in cs["supply_v"]["vdd"] for t in cs["temperature_c"]}
+    return keys, {m["name"] for m in req["measurements"]}
+
+
+def _corners(path, what, spec):
     """-> (envelope, {(process, vdd, temp): (values, why)}). `values` is the
     corner's finite graded measurements, or None for an `inconclusive` corner,
-    whose `why` is its diagnostics text. Everything else exits."""
+    whose `why` is its diagnostics text. `spec` is the leg's `request_spec`.
+    Everything else exits."""
+    grid, requested = spec
     try:
         with open(path) as f:
             env = json.load(f)
@@ -211,15 +222,13 @@ def _corners(path, what):
             if v is None or not math.isfinite(v):
                 sys.exit(f"klt_measure: {what} corner {c['corner_id']}: {m['name']} has no finite value ({m.get('status')})")
             vals[m["name"]] = v
-        missing = REQUIRED_MEASUREMENTS[what] - vals.keys()
+        missing = requested - vals.keys()
         if missing:
             sys.exit(f"klt_measure: {what} corner {c['corner_id']}: missing {', '.join(sorted(missing))}")
         out[key] = (vals, "")
-    expected = os.environ.get("KLT_MEASURE_EXPECTED_CORNERS")
-    if not expected and "SG13G2_PEX_POINTS" not in os.environ:
-        expected = EXPECTED_CORNERS
-    if expected and len(out) != int(expected):
-        sys.exit(f"klt_measure: {what} measured {len(out)} corners, expected {expected}")
+    if set(out) != grid:
+        sys.exit(f"klt_measure: {what} corners differ from the request: measured {len(out)}, "
+                 f"requested {len(grid)} ({len(grid - set(out))} missing, {len(set(out) - grid)} unrequested)")
     return env, out
 
 
@@ -229,10 +238,10 @@ def null_rows(names, why):
     return [{"name": n, "value": None, "message": why} for n in names]
 
 
-def accept(what, path):
+def accept(what, path, spec):
     """Require a valid envelope with at least one inconclusive corner after exit 4."""
     what = what.upper()
-    _, corners = _corners(path, what)
+    _, corners = _corners(path, what, spec)
     if not any(vals is None for vals, _ in corners.values()):
         sys.exit(f"klt_measure: {what} exited 4 with no inconclusive corner")
     for (proc, vdd, temp), (vals, why) in sorted(corners.items()):
@@ -241,9 +250,9 @@ def accept(what, path):
                              f"graded inconclusive, carried as null rows: {why}\n")
 
 
-def convert(ac_path, op_path, out=sys.stdout):
-    ac_env, ac = _corners(ac_path, "AC")
-    op_env, op = _corners(op_path, "OP")
+def convert(ac_path, op_path, specs, out=sys.stdout):
+    ac_env, ac = _corners(ac_path, "AC", specs[0])
+    op_env, op = _corners(op_path, "OP", specs[1])
     if set(ac) != set(op) or not ac:
         sys.exit(f"klt_measure: AC and OP envelopes cover different corners ({len(ac)} vs {len(op)})")
     corners = []
@@ -294,9 +303,9 @@ def convert(ac_path, op_path, out=sys.stdout):
 if __name__ == "__main__":
     if len(sys.argv) == 4 and sys.argv[1] == "build":
         build(sys.argv[2], sys.argv[3])
-    elif len(sys.argv) == 4 and sys.argv[1] == "accept":
-        accept(sys.argv[2], sys.argv[3])
-    elif len(sys.argv) == 4 and sys.argv[1] == "convert":
-        convert(sys.argv[2], sys.argv[3])
+    elif len(sys.argv) == 5 and sys.argv[1] == "accept":
+        accept(sys.argv[2], sys.argv[4], request_spec(sys.argv[3]))
+    elif len(sys.argv) == 6 and sys.argv[1] == "convert":
+        convert(sys.argv[4], sys.argv[5], [request_spec(p) for p in sys.argv[2:4]])
     else:
         sys.exit(__doc__)

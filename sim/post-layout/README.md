@@ -22,8 +22,8 @@ by name).
 - `klt_measure.py` -- builds the per-DUT requests and converts the two
   envelopes (AC + OP; `klt sim` runs one analysis per corner) into the
   measurement document. Loud, never partial: an `error` or unknown corner
-  status, a missing or non-finite graded value, a duplicate, a corner-count
-  mismatch or a non-regulating DC point exits 1 with no document. The one
+  status, a missing or non-finite graded value, a duplicate, corners that differ
+  from the generated request's grid or a non-regulating DC point exits 1 with no document. The one
   status carried is `inconclusive` (issue #768): a corner `klt sim` graded
   inconclusive (its `fail_on_diagnostic` fired, e.g. a DC point that only
   source stepping reached after gmin stepping failed) gives no number even

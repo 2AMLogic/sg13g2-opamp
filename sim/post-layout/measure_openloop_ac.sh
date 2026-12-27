@@ -36,7 +36,7 @@
 # probe). KLT selects the klt executable (default `klt`).
 #
 # Loud, never partial: an `error` or unknown corner status, a missing value, a
-# corner-count mismatch, a refused or failed submit, an envelope-level error,
+# corner or measurement the generated request asks for that is absent, a refused or failed submit, an envelope-level error,
 # or a non-regulating DC point exits 1 with NO document on stdout -- an
 # unmeasured leg must not read as a measured one. The one exception (issue
 # #768) is a corner `klt sim` graded `inconclusive` (exit 4; e.g. a DC point
@@ -88,7 +88,8 @@ for kind in ac op; do
   case "${KLT_SIM_RC}" in
     0|3) continue ;;
     4)
-      if python3 -I "${SCRIPT_DIR}/klt_measure.py" accept "${kind}" "${envelope}" >&2; then
+      if python3 -I "${SCRIPT_DIR}/klt_measure.py" accept "${kind}" \
+          "${ART}/openloop_${kind}.request.json" "${envelope}" >&2; then
         echo "${NAME}: klt sim (${kind}) envelope carried -- inconclusive corners go to the document as null rows (issue #768)." >&2
         continue
       fi
@@ -110,4 +111,6 @@ PY
   exit 1
 done
 
-python3 -I "${SCRIPT_DIR}/klt_measure.py" convert "${ART}/ac.envelope.json" "${ART}/op.envelope.json"
+python3 -I "${SCRIPT_DIR}/klt_measure.py" convert \
+  "${ART}/openloop_ac.request.json" "${ART}/openloop_op.request.json" \
+  "${ART}/ac.envelope.json" "${ART}/op.envelope.json"
