@@ -9,6 +9,20 @@
 
 ## Entries
 
+### 2026-12-28
+
+- **PR #774**: chore(loom): resync installed Loom to v0.20.196
+
+### 2026-12-27
+
+- **PR #773**: post-layout: first complete klt pex report on the drawn netlist fails PM at ff/1.32 V/125 C; item 7 stays uncited (#86)
+- **PR #772**: refactor(post-layout): inline slew_leg into _slew and drop insert_gear (#771)
+- **PR #770**: fix(post-layout): carry an inconclusive corner as null rows so klt pex writes its report (#768)
+- **PR #769**: post-layout: first klt pex run on the drawn netlist fails PM at ff/1.32 V/125 C; item 7 stays uncited (#86)
+- **Issue #86** (closed): signoff: first `klt pex` post-layout run on opamp_core.gds (T1 item 7)
+- **Issue #771** (closed): Fold the retired solver’s slew helper into the Rz candidate generator
+- **Issue #768** (closed): post-layout harness: an inconclusive corner aborts the leg with no klt pex report (extracted tt/1.08 V/27 C: dynamic gmin stepping failed, source stepping recovered)
+
 ### 2026-12-26
 
 - **PR #764**: refactor(signoff): derive a named audit's required pins from their registrations
@@ -443,10 +457,4 @@
 ### 2026-10-29
 
 - **Issue #238** (closed): T1 grading: attest items 1, 9, 10 with klt signoff --attest and re-grade against the current tiers doc
-
-### 2026-10-28
-
-- **PR #318**: docs: make cmrr-psrr shard-bridge klt 0.5.0 pin statement historical
-- **Issue #317** (closed): docs: sim/cmrr-psrr/README.md:343 still says the fleet runner pins klt 0.5.0
-- **PR #316**: docs: point cmrr-psrr shard-mode client at klayout-tools 0.8.0
 

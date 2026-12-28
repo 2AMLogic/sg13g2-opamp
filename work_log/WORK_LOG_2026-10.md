@@ -2,6 +2,12 @@
 
 Sections moved byte-for-byte from [WORK_LOG.md](../WORK_LOG.md) by `loom-daemon work-docs archive`.
 
+### 2026-10-28
+
+- **PR #318**: docs: make cmrr-psrr shard-bridge klt 0.5.0 pin statement historical
+- **Issue #317** (closed): docs: sim/cmrr-psrr/README.md:343 still says the fleet runner pins klt 0.5.0
+- **PR #316**: docs: point cmrr-psrr shard-mode client at klayout-tools 0.8.0
+
 ### 2026-10-27
 
 - **PR #315**: docs: point cmrr-psrr forward-looking klt client instructions at 0.8.0
@@ -318,7 +324,6 @@ Sections moved byte-for-byte from [WORK_LOG.md](../WORK_LOG.md) by `loom-daemon 
 - **Issue #79** (closed): Auditor: refine unresolved-variable confinement guard for temporary LVS diagnostics
 - **Issue #80** (closed): signoff: enforce the partial-layout scope guard before accepting met block rows
 - **Issue #88** (closed): ci: check the committed netlist's device inventory against design/lna.sch, and drop the leaked local sch_path
-- **Issue #86** (closed): ci: layout evidence freshness gate (GDS hash vs provenance, regenerated LVS reference vs committed)
 - **Issue #83** (closed): ci: replay the committed core-envelope derivation against retained RF data
 - **Issue #67** (closed): ci: enforce the sim/ append-only rule mechanically (fail PRs that modify or delete committed records)
 - **Issue #66** (closed): Dedupe PVT corner->section tables repeated across sim run scripts
