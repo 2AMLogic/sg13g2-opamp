@@ -19,6 +19,7 @@
 - **PR #772**: refactor(post-layout): inline slew_leg into _slew and drop insert_gear (#771)
 - **PR #770**: fix(post-layout): carry an inconclusive corner as null rows so klt pex writes its report (#768)
 - **PR #769**: post-layout: first klt pex run on the drawn netlist fails PM at ff/1.32 V/125 C; item 7 stays uncited (#86)
+- **Issue #86** (closed): signoff: first `klt pex` post-layout run on opamp_core.gds (T1 item 7)
 - **Issue #771** (closed): Fold the retired solver’s slew helper into the Rz candidate generator
 - **Issue #768** (closed): post-layout harness: an inconclusive corner aborts the leg with no klt pex report (extracted tt/1.08 V/27 C: dynamic gmin stepping failed, source stepping recovered)
 
