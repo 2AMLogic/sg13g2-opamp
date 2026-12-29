@@ -9,6 +9,14 @@
 
 ## Entries
 
+### 2026-12-29
+
+- **PR #780**: chore(loom): resync installed Loom to v0.20.203
+- **PR #779**: test(cmrr-psrr): drop shard-body comparison from the retired PSRR bridge test
+- **PR #777**: chore(loom): resync installed Loom to v0.20.200
+- **PR #776**: chore(loom): resync installed Loom to v0.20.199
+- **Issue #711** (closed): Remove the shard regeneration test that ties the retired PSRR bridge to the live DUT netlist
+
 ### 2026-12-28
 
 - **PR #774**: chore(loom): resync installed Loom to v0.20.196
