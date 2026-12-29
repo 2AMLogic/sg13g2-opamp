@@ -188,9 +188,10 @@ dB`) at the cost of the bias-generator scope this pass avoids. See
 
 ### Cc — Miller compensation capacitor
 
-`cap_cmim`, connected from `out` to `d2` (the node `M6`'s gate sits on),
-the standard two-stage Miller placement across the second (inverting,
-`gm6`) stage.
+`cap_cmim`, connected from `out` to `cc_rz` and through `Rz` (next
+section) on to `d2` (the node `M6`'s gate sits on) — the standard two-stage
+Miller placement across the second (inverting, `gm6`) stage, with the
+nulling resistor inserted on the `d2` side.
 
 **Sizing target**: the classic two-stage 60° phase-margin rule of thumb —
 non-dominant pole `p2 = gm6 / (2*pi*CL)` at least `2.2x` the unity-gain
@@ -231,15 +232,26 @@ at 25.3 um the nine `{res} x {cap}` combinations at `mos_ss / 1.08 V /
 `sim/post-layout/rz-layout-430/README.md` §6). Slew scales as `1/C`, so
 the square shrank one further step, to **24.3 um**: `C(24.3 um) =
 1.5 * 24.3^2 + 0.16 * 24.3 = 889.62 fF`, 92.27 % of `C(25.3 um)`, which
-puts the `cap_wcs` falling edge at the measured **7.6352 V/us**
-(schematic leg; body-on-hub extraction control 7.5846 V/us) while the
-worst passive AC leg, `res_bcs + cap_bcs` fast/hot, keeps **61.6649°**
-(the drawn candidate's own grid and every section are in
-`sim/post-layout/rz-trim-430/README.md`). Phase margin still rises with
-`Cc` (about 0.25° per 1 %), so the trim spends 1.82° of the 25.3 um
-candidate's 3.49° passive-section margin and lands with 1.66° to spare —
-both ratified bounds hold at one size. The bottom plate stays on `out`
-and the series node `cc_rz` sits between the top plate and `Rz`.
+puts the `cap_wcs` falling edge at the measured **7.6352 V/us** on the
+schematic leg and 7.5846 V/us on the body-on-hub extraction control — two
+controls that bracket the row without grading it. The extracted-leg slew
+row itself is **ungraded**: the klt 0.9.0 extraction puts the drawn
+resistor's body terminal on its own parasitic star leaf, which aborts the
+committed transient bench at 37 of 45 corners, so
+[DR-0013](../spec/decision-records/0013-extracted-resistor-body-star-solver-abort.md)
+leaves the row ungraded until a pinned extractor release re-homes body
+terminals and the grid is re-run. Phase margin reads differently at the
+two scopes. The 45-corner grid's worst point is **64.6954°**
+(`mos_ff / 1.32 V / Vinp 0.66 V / 125 °C`, `res_typ + cap_typ`), 4.70°
+above the 60° bound; the worst of DR-0012's nine passive sections is
+**61.6649°**, at `res_bcs + cap_bcs` fast/hot, 1.66° above the bound, and
+that is the number that sizes the trim (the drawn candidate's grid and
+every section are in `sim/post-layout/rz-trim-430/README.md`). Phase
+margin still rises with `Cc` (about 0.25° per 1 %), so the trim spends
+1.82° of the 25.3 um candidate's 3.49° passive-section margin and lands
+with 1.66° to spare — both ratified bounds hold at one size. The bottom
+plate stays on `out` and the series node `cc_rz` sits between the top
+plate and `Rz`.
 
 ### Rz — nulling resistor: populated for issue #430
 
@@ -260,14 +272,17 @@ body, **2000.6 Ω**. Sizing rests on the measured resistance sweep of PR #445
 on the extracted layout, not on the 1/gm6 estimate alone:
 
 - Fast/hot phase margin rises monotonically with `Rz`, about 3.3–3.7° per
-  kΩ at this design's `gm6`, and clears 60° from 250 Ω to 10 kΩ; 2 kΩ
-  leaves about 6.5° in hand after the capacitor is shrunk.
+  kΩ at this design's `gm6`, and clears 60° from 250 Ω to 10 kΩ. At 2 kΩ
+  it leaves 6.46° in hand at the 25.3 um capacitor (66.4616°) and 4.70° at
+  the landed 24.3 um (64.6954°).
 - The PDK's own spread is narrow against that window: `rsh_rppd` is 234
   (`res_bcs`) to 286 Ω/sq (`res_wcs`), ±10%, which moves the part only to
-  about 1.8–2.2 kΩ. The nine passive combinations of DR-0012 confirm it
-  (`sim/post-layout/rz-layout-430/README.md`): the lowest phase margin over
-  `{res_bcs, res_typ, res_wcs} × {cap_bcs, cap_typ, cap_wcs}` at the binding
-  corner is 63.49°, at `res_bcs` with `cap_bcs`.
+  about 1.8–2.2 kΩ. The nine passive combinations of DR-0012 confirm it:
+  the lowest phase margin over `{res_bcs, res_typ, res_wcs} × {cap_bcs,
+  cap_typ, cap_wcs}` at the binding corner is 63.49° at the 25.3 um
+  capacitor (`sim/post-layout/rz-layout-430/README.md`) and 61.6649° at the
+  landed 24.3 um (`sim/post-layout/rz-trim-430/README.md`), both at
+  `res_bcs` with `cap_bcs`.
 - The resistor costs no gain and no supply current (it sits behind a
   capacitor, so the operating point cannot move) and under 0.4% of GBW
   against the bare capacitor (PR #445).
@@ -276,20 +291,25 @@ on the extracted layout, not on the 1/gm6 estimate alone:
   and is inside the window above.
 
 The resistor's body pin is tied to `vss`, as every other body in this block
-is; the extraction resolves the drawn body to the same net. In transient
-analysis the PDK model's thermal node makes the committed slew bench fail
-to converge at most corners; that is a bench finding recorded in
-`sim/post-layout/rz-layout-430/README.md`, not a sizing one.
+is; the layout resolves the drawn body to the same net. The extraction is
+where it separates: the klt 0.9.0 extractor places the `rppd` card's body
+terminal on its own parasitic star leaf (`vss__t23`), and the committed
+transient slew bench aborts there at 37 of 45 corners
+(`sim/post-layout/rz-solver-451/`). [DR-0013](../spec/decision-records/0013-extracted-resistor-body-star-solver-abort.md)
+decides that the default solver settings stand and the extracted-leg slew
+row stays `ungraded` until a pinned extractor release re-homes body
+terminals and the grid is re-run. That is an extractor finding, not a
+sizing one.
 
 ## First-order expected performance
 
 | Quantity | Formula | Value |
 |---|---|---|
 | `Av0` (open-loop DC gain) | `Av1 * Av2 = 17.4 * 16.1` | `≈ 280` (`≈ 49.0 dB`) |
-| `GBW` (into `CL = 2 pF` [DR-1]) | `gm1 / (2*pi*Cc)` | `110.6 uS / (2*pi*1 pF) ≈ 17.6 MHz` (`≈ 18.2 MHz` at the drawn 0.964 pF) |
+| `GBW` (into `CL = 2 pF` [DR-1]) | `gm1 / (2*pi*Cc)` | `110.6 uS / (2*pi*1 pF) ≈ 17.6 MHz` (`≈ 19.8 MHz` at the drawn 0.890 pF) |
 | Non-dominant pole `p2` | `gm6 / (2*pi*CL)` | `486.2 uS / (2*pi*2 pF) ≈ 38.7 MHz` |
-| `p2 / GBW` ratio | — | `≈ 2.2` (60° rule-of-thumb target, no `Rz`) |
-| `SR` (slew rate) | `I_tail / Cc` | `10 uA / 1 pF = 10 V/us` (`10.4 V/us` at the drawn 0.964 pF) |
+| `p2 / GBW` ratio | — | `≈ 2.2` at the 1 pF sizing point (`≈ 1.95` at the drawn 0.890 pF); `Rz` is populated, so this no-`Rz` rule of thumb is not the governing bound (see "Cc" and "Rz") |
+| `SR` (slew rate) | `I_tail / Cc` | `10 uA / 1 pF = 10 V/us` (`11.2 V/us` at the drawn 0.890 pF) |
 | `Rz` | `1 / gm6` | `≈ 2.06 kΩ` candidate; drawn `rppd` nominal 2.00 kΩ (#430) |
 | `Iq`, signal-path branches | `I_tail + I_D6` | `10 uA + 54.2 uA ≈ 64.2 uA` |
 | `Iq`, incl. `ibias` reference | `+ I(ibias)` | `≈ 74.2 uA` (see note below) |
