@@ -59,7 +59,7 @@ class ReferenceFreshnessTest(unittest.TestCase):
         expected = (
             sum(gen.UNITS_PER_DEVICE * 2 for _pair in gen.PAIRS)
             + sum(dev.fingers for dev in gen.FOLDED)
-            + 1  # the Miller cap
+            + 2  # the Miller cap and the nulling resistor
         )
         self.assertEqual(len(cards), expected)
 
@@ -119,9 +119,10 @@ class ReferenceFreshnessTest(unittest.TestCase):
     def test_reference_expands_each_card_s_own_ng_and_m(self):
         text = lr.build_reference()
         cards = [ln for ln in text.splitlines() if ln.startswith("M")]
-        # 32 devices = 31 MOS cards (12 pair units, 19 fingers) + Cc; the
+        # 33 devices = 31 MOS cards (12 pair units, 19 fingers) + Cc + Rz; the
         # arrays' dummy columns are not listed (klt drops them at extraction)
-        self.assertEqual(len(cards) + sum(ln.startswith("Cc ") for ln in text.splitlines()), 32)
+        passives = sum(ln.startswith(("Cc ", "Rz ")) for ln in text.splitlines())
+        self.assertEqual(len(cards) + passives, 33)
         self.assertEqual([c for c in cards if "_dummy" in c], [])
         for inst, length, width, count in (
             ("M5", "0.52", "1.1", 2), ("Mb", "0.52", "1.1", 2),
