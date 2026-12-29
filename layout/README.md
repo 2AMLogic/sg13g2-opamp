@@ -330,7 +330,7 @@ The netlist writes `XCc out cc_rz`, with `XRz` from `cc_rz` to `d2` (#430;
 before it the capacitor went straight to `d2`). Which terminal becomes
 which plate is the layout's decision, and the layout makes it
 deliberately: **the `Metal5` bottom plate carries `out`, and the `MIM` top
-plate carries `cc_rz`.** The bottom plate is a 26.3 µm square sitting over
+plate carries `cc_rz`.** The bottom plate is a 25.5 µm square sitting over
 the substrate, so it has far more parasitic capacitance to ground than the
 MIM plate above it; that parasitic belongs on `out`, stage 2's
 low-impedance output, not on the series node behind the resistor and XM6's
@@ -443,13 +443,15 @@ claim, so the holes are disclosed here, quoted verbatim from the report's own
 the deck has **no rule of any kind** for:
 
 ```
-["30/25", "63/0", "99/50", "129/0", "189/0"]
+["28/0", "30/25", "63/0", "99/50", "111/0", "128/0", "129/0", "189/0"]
 ```
 
-i.e. `Metal3.text` (30/25), `TEXT` (63/0), the matched arrays' dummy-column
-marker (99/50), `Vmim` (129/0) and `prBoundary` (189/0). Read plainly: **the
-clean verdict says nothing about the Miller capacitor's `Vmim` cut**. The
-text layers and the placement boundary are documentation layers and
+i.e. `SalBlock` (28/0), `Metal3.text` (30/25), `TEXT` (63/0), the matched
+arrays' dummy-column marker (99/50), `EXTBlock` (111/0), `PolyRes` (128/0),
+`Vmim` (129/0) and `prBoundary` (189/0). Read plainly: **the clean verdict
+says nothing about the nulling resistor's salicide-block, extension-block and
+poly-resistor marker layers, nor about the Miller capacitor's `Vmim` cut**.
+The text layers and the placement boundary are documentation layers and
 legitimately carry no rules, and the dummy marker is a device-identification
 layer.
 
