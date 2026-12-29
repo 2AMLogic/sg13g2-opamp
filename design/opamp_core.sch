@@ -38,9 +38,10 @@ v {xschem version=3.4.8RC file_version=1.3
 *   M7       sg13_lv_nmos output current sink, drain = out, gate = ibias
 *            (mirrors Mbias, same L, scaled W), source = vss.
 *   Cc       cap_cmim Miller compensation cap, w = l = 24.3 um, from out to
-*            cc_rz. The 24.3 um trim clears DR-0012's nine passive slew
-*            sections at the binding slow corner (sim/post-layout/
-*            rz-trim-430); the first-cut 25.7 um square is superseded.
+*            cc_rz. The earlier lumped-MOS schematic cleared the nine
+*            passive slew sections at the binding slow corner with this
+*            trim (sim/post-layout/rz-trim-430). #312 qualifies it on
+*            the drawn MOS fingering used here.
 *   Rz       rppd nulling resistor from cc_rz to d2, w = 1 um, l = 7.47 um,
 *            in series with Cc on the d2 side (the M6 gate). Added for
 *            issue #430: the drawn klt 0.9.0 extraction measured 59.8136 deg

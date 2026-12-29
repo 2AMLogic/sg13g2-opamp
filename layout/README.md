@@ -15,10 +15,12 @@ drawing/routing **scaffold** it is drawn with.
   a cited SG13G2 layer table, a `klayout.db` builder with routing / via / tap
   primitives, and `klt gen` wrappers for the four device flavours the
   netlist needs.
-- **What still does not exist**: no pad ring, and no passing post-layout
-  result: the `klt pex` report beside the GDS (`layout/opamp_core/
-  pex_report.json`, issue #86) fails phase margin on the extracted leg and is
-  not cited (`sim/post-layout/README.md`, "Status").
+- **Post-layout evidence.** The December 27 PEX report beside the GDS
+  measures the 25.7 µm bare-capacitor baseline. Its extracted phase margin
+  reached 59.81° at fast/hot, and the low-supply TT corner was inconclusive.
+  The 24.3 µm layout with the nulling resistor awaits its own PEX report
+  under #312. Item 7 remains uncited. The layout has no pad ring.
+  [Baseline report and conditions](../sim/post-layout/README.md#status-issue-86)
 
 ## Files
 
@@ -97,10 +99,10 @@ python3 layout/opamp_core/generate.py --drc-negative-control
 | Thing | Value |
 |---|---|
 | `klt` (for `opamp_core/`) | `0.9.0` — read back from `opamp_core/drc_report.json`'s own `provenance.klt_version` rather than transcribed, so this row cannot drift from the committed bytes it describes. The LVS report records the same value. [`klt-pin.txt`](klt-pin.txt) names the `v0.9.0` tag commit (`5dbbad05ff42265c92a6f3d2f20d1bbcd2957d49`), which CI installs — in its own environment, separate from the job interpreter's `klayout` package — for the `layout-regen` regeneration gate, where a clean checkout at exactly this revision reproduces the committed bytes. It replaces the `v0.6.0` tag commit (`c622e8addb362491664d44ba4d717f354ca88bbd`), the revision through #201. |
-| `klt` (for `opamp_core/erc_report.json`) | `0.9.0` — the same build as the DRC and LVS rows; that report's own `provenance.klt_version` says so. Through `v0.6.0` this row was deliberately a newer build (`0.6.0+g5265f1a27e8f`) than the DRC/LVS one, because the two `ties[]` entries need the tie-isolation fix (klayout-tools#2169 — without it a correct tie declaration reports a false `erc.supply_short` on any routed design) and the asserted-substrate form (`well_layer: null` + `well_boxes`, klayout-tools#2255) that SG13G2's undrawn p-substrate leaves as the only truthful way to declare the `vss` tie. Both ship in `0.9.0`, so one pin now produces all three reports. `0.9.0` also accepts only `_comment` as an annotation key in a supply spec: the spec's prose blocks carry that name, and the former `_ties_decision` block was moved into the spec `_comment` word for word, apart from its LVS device count, updated (38/38 to 32/32) for the regenerated stream. |
+| `klt` (for `opamp_core/erc_report.json`) | `0.9.0` — the same build as the DRC and LVS rows; that report's own `provenance.klt_version` says so. Through `v0.6.0` this row was deliberately a newer build (`0.6.0+g5265f1a27e8f`) than the DRC/LVS one, because the two `ties[]` entries need the tie-isolation fix (klayout-tools#2169 — without it a correct tie declaration reports a false `erc.supply_short` on any routed design) and the asserted-substrate form (`well_layer: null` + `well_boxes`, klayout-tools#2255) that SG13G2's undrawn p-substrate leaves as the only truthful way to declare the `vss` tie. Both ship in `0.9.0`, so one pin now produces all three reports. `0.9.0` also accepts only `_comment` as an annotation key in a supply spec: the spec's prose blocks carry that name. The ties discussion cites the LVS match on all 33 devices and 10 nets. |
 | Curated `sg13g2` deck | `sha256:1c95db40596afc5412e216009bcf0b775d1d74895b32738447eccbc76336dd15`, 62 rules, `released: true` (`klt deck hash --deck sg13g2`). It replaced `sha256:894326a4e37fb24fef2f7ffc6ae1da55a0e262b0f0bc1c09adc4862909278fda` (43 rules) at `klt 0.8.0`; the 19 added rules are transcribed in `sg13g2_layers.DECK_MIN_UM` and `DECK_MIN_AREA_UM2`, and none of the 43 earlier values moved. |
-| KLayout inside `klt` | `0.30.14`, which the report flags as `provenance.klayout_version_mismatch: true` — that `klt` build was tested against `klayout==0.30.10`. Per `klt`'s own warning the *verdict* is unaffected; report counts could in principle differ on the tested engine. |
-| KLayout used by `builder.py` | `0.30.10` (the host `python3`'s `klayout` package), i.e. the tested version |
+| KLayout inside `klt` | `0.30.14`. The layout pin was tested with `0.30.12`, so the reports flag `provenance.klayout_version_mismatch: true`. The tool warns that counts can differ between engines. |
+| KLayout used by `builder.py` | `0.30.10` (the layout-generation interpreter's `klayout` package) |
 | PDK | IHP-Open-PDK `v0.3.0`, variant `ihp-sg13g2` — the release `sim/pdk.json` pins for this repo's evidence records |
 
 **These are deliberately not `signoff/klt-pin.txt`.** That pin
@@ -556,8 +558,9 @@ checked by DRC and by the byte-for-byte regeneration gate instead.
   miswire.
 - **What the reference is**: `opamp_core.lvs_reference.spice`
   (`lvs_reference.py` output) — the schematic's ten instances expanded to
-  the 33 compared units, because the layout draws interdigitated arrays and
-  folded fingers while the schematic lumps, and `options.combine_devices`
+  the 33 compared units. The schematic represents the interdigitated arrays
+  with `m` and the folded fingers with `ng`. The extracted layout represents
+  those units individually. The `options.combine_devices` setting
   cannot close that gap on this block (KLayout `combine_devices()` internal
   error on the matched-vs-dummy partial-match groups, klayout-tools #1185 —
   #57's measured finding 3). The expansion mirrors klt's own `nf` finger
@@ -571,7 +574,7 @@ checked by DRC and by the byte-for-byte regeneration gate instead.
   curated `sg13g2` deck
   (`sha256:1c95db40…`, `released: true`); the report records
   `provenance.klayout_version_mismatch: true` (that `klt` build was tested
-  against `klayout==0.30.10`) — same disclosure as the DRC report's row in
+  against `klayout==0.30.12`) — same disclosure as the DRC report's row in
   the revisions table above. The report pins its layout input at
   `sha256:a1f1377a…` — the committed `opamp_core.gds` — and its reference at
   the committed `opamp_core.lvs_reference.spice` hash, which is what

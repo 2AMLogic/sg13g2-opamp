@@ -4,6 +4,7 @@
   rz_candidate.py bench   <dut-netlist> <out-dir>
   rz_candidate.py control <dut-netlist> <schematic-netlist> <out-dir>
   rz_candidate.py bracket <dut-netlist> <schematic-netlist> <out-dir>
+  rz_candidate.py passives <request.json> <mos> <temperature-C> <vdd-V>
   rz_candidate.py grade   <dir>
 
 `bench` builds the committed-bench legs for the extracted netlist of the
@@ -40,6 +41,8 @@ import math
 import os
 import re
 import sys
+import tempfile
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
@@ -97,6 +100,42 @@ PROBE_MEASUREMENTS = (
     {"name": "vout_final_v", "spice": ".meas tran vout_final_v find v(out) at=800n", "unit": "V"},
     {"name": "t_10_90_s", "spice": ".meas tran t_10_90_s trig v(out) val=0.1 rise=1 targ v(out) val=0.9 rise=1", "unit": "s"},
 )
+
+
+def passive_sweep(source, mos, temperature, vdd):
+    """Build one nine-corner DR-0012 batch request at a point of the source grid."""
+    req = json.loads(source.read_text())
+    req.pop("_comment", None)  # the standing request describes a different grid
+    corners = req["corners"]
+    process = next((p for p in corners["process"] if p["name"] == mos), None)
+    supplies = corners["supply_v"]
+    if process is None or temperature not in corners["temperature_c"] or vdd not in supplies["vdd"]:
+        raise ValueError(f"{mos}/{temperature:g} C/{vdd:g} V is outside the source grid")
+
+    def sections(res, cap):
+        return [mos, {"lib": CAP_LIB, "section": cap}, {"lib": RES_LIB, "section": res}]
+
+    if process["sections"] != sections("res_typ", "cap_typ"):
+        raise ValueError("expected the standing MOS, cap_typ and res_typ section bundle")
+    corners["process"] = [
+        {**process, "name": f"{mos}_{res}_{cap}", "sections": sections(res, cap)}
+        for res in RES_SECTIONS for cap in CAP_SECTIONS
+    ]
+    corners["temperature_c"] = [temperature]
+    # The bench pairs vinp (or vcm) with vdd by index.
+    index = supplies["vdd"].index(vdd)
+    corners["supply_v"] = {name: [values[index]] for name, values in supplies.items()}
+    req["backend"] = "batch"
+    req.setdefault("batch", {})["capacity_wait_s"] = 600
+
+    # Siblings retain the original bench's relative netlist and include paths.
+    out = source.with_name(f"{source.stem}.{mos}.{temperature:g}C.{vdd:g}V.passives.json")
+    with tempfile.NamedTemporaryFile(mode="w", dir=source.parent) as stream:
+        json.dump(req, stream, indent=2)
+        stream.write("\n")
+        stream.flush()
+        os.link(stream.name, out)  # publish the complete request without clobbering a prior run
+    return out
 
 
 def set_passives(req, res, cap):
@@ -443,7 +482,18 @@ def main(argv=None):
     p.add_argument("out")
     p = sub.add_parser("grade")
     p.add_argument("directory")
+    p = sub.add_parser("passives", help="build all nine passive sections at one measured PVT point")
+    p.add_argument("request", type=Path)
+    p.add_argument("mos")
+    p.add_argument("temperature", type=float)
+    p.add_argument("vdd", type=float)
     args = ap.parse_args(argv)
+    if args.cmd == "passives":
+        try:
+            print(passive_sweep(args.request, args.mos, args.temperature, args.vdd))
+        except (ValueError, OSError) as exc:
+            ap.exit(1, f"{ap.prog}: {exc}\n")
+        return 0
     os.environ.setdefault("KLT_PEX_SIM_BACKEND", "batch")
     if args.cmd == "bench":
         manifest = bench(args.dut, args.out)

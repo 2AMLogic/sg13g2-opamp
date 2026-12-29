@@ -207,10 +207,13 @@ perimeter capacitance formula in `cap_cmim.sym`
 `1.5e-3 * w^2 + 160e-12*w - 1.0e-12 = 0` for a square plate gives
 `w = l ≈ 25.7 um`. **`w = l = 25.7 um`, `m = 1`.**
 
-**Revised for issue #430 (2026-11-22, trimmed 2026-11-24): `w = l = 24.3 um`,
-`m = 1`, in series with `Rz` (next section).** The first-cut rule of thumb
-above is a schematic-level estimate; on drawn devices it does not hold with
-margin. The klt 0.9.0 extraction of the retained 25.7 um layout measured
+**Historical sizing study (#430, November 2026).** The study paired a
+lumped-MOS schematic with a drawn layout. It selected a 24.3 um square
+(`m = 1`) in series with the 2 kΩ resistor. The current schematic uses
+the drawn MOS fingering from DR-0008. Qualification of this combination
+requires its own batch records under #312.
+
+The klt 0.9.0 extraction of the 25.7 um bare-capacitor layout measured
 **59.8136°** phase margin at `mos_ff / 1.32 V / Vinp 0.66 V / 125 °C`
 against the 60° bound (PR #431), and the trials filed under #430 sized
 the fix:
@@ -230,28 +233,22 @@ at 25.3 um the nine `{res} x {cap}` combinations at `mos_ss / 1.08 V /
 -40 °C` passed at `cap_bcs`/`cap_typ` but read **7.0739 V/us** falling at
 `cap_wcs`, 5.8 % under the 7.51 V/us bound (PR #452,
 `sim/post-layout/rz-layout-430/README.md` §6). Slew scales as `1/C`, so
-the square shrank one further step, to **24.3 um**: `C(24.3 um) =
-1.5 * 24.3^2 + 0.16 * 24.3 = 889.62 fF`, 92.27 % of `C(25.3 um)`, which
-puts the `cap_wcs` falling edge at the measured **7.6352 V/us** on the
-schematic leg and 7.5846 V/us on the body-on-hub extraction control — two
-controls that bracket the row without grading it. The extracted-leg slew
-row itself is **ungraded**: the klt 0.9.0 extraction puts the drawn
-resistor's body terminal on its own parasitic star leaf, which aborts the
-committed transient bench at 37 of 45 corners, so
-[DR-0013](../spec/decision-records/0013-extracted-resistor-body-star-solver-abort.md)
-leaves the row ungraded until a pinned extractor release re-homes body
-terminals and the grid is re-run. Phase margin reads differently at the
-two scopes. The 45-corner grid's worst point is **64.6954°**
-(`mos_ff / 1.32 V / Vinp 0.66 V / 125 °C`, `res_typ + cap_typ`), 4.70°
-above the 60° bound; the worst of DR-0012's nine passive sections is
-**61.6649°**, at `res_bcs + cap_bcs` fast/hot, 1.66° above the bound, and
-that is the number that sizes the trim (the drawn candidate's grid and
-every section are in `sim/post-layout/rz-trim-430/README.md`). Phase
-margin still rises with `Cc` (about 0.25° per 1 %), so the trim spends
-1.82° of the 25.3 um candidate's 3.49° passive-section margin and lands
-with 1.66° to spare — both ratified bounds hold at one size. The bottom
-plate stays on `out` and the series node `cc_rz` sits between the top
-plate and `Rz`.
+the study reduced the square to **24.3 um**. Its capacitance is
+`1.5 * 24.3^2 + 0.16 * 24.3 = 889.62 fF`, 92.27 % of `C(25.3 um)`.
+At the binding slow corner, the minimum falling slew across the nine
+sections was 7.6351 V/µs on the schematic and 7.5844 V/µs on the
+body-on-hub control, both into 2 pF. On the unmodified extraction the
+resistor body sat on a parasitic star leaf. Only 7 of 45 slew corners
+completed. DR-0013 leaves extracted slew **ungraded** in this case
+and retains the two other legs as controls. [Trim study, §§4–6](../sim/post-layout/rz-trim-430/README.md)
+
+With a 2 pF load, the historical extraction's minimum phase margin on
+the 45-corner `res_typ + cap_typ` grid was **64.6954°** at
+`mos_ff / 1.32 V / 125 °C`. The supplementary passive sweep reached
+**61.6649°** at that same corner with `res_bcs + cap_bcs`, leaving 1.66°
+above the 60° bound. This smaller margin set the trim. The bottom plate
+connects to `out` and the top plate connects to `Rz` through `cc_rz`.
+[Passive-section measurements](../sim/post-layout/rz-trim-430/README.md#6-dr-0012s-nine-passive-sections)
 
 ### Rz — nulling resistor: populated for issue #430
 
@@ -274,14 +271,14 @@ on the extracted layout, not on the 1/gm6 estimate alone:
 - Fast/hot phase margin rises monotonically with `Rz`, about 3.3–3.7° per
   kΩ at this design's `gm6`, and clears 60° from 250 Ω to 10 kΩ. At 2 kΩ
   it leaves 6.46° in hand at the 25.3 um capacitor (66.4616°) and 4.70° at
-  the landed 24.3 um (64.6954°).
+  the 24.3 um trim in the historical study (64.6954°).
 - The PDK's own spread is narrow against that window: `rsh_rppd` is 234
   (`res_bcs`) to 286 Ω/sq (`res_wcs`), ±10%, which moves the part only to
   about 1.8–2.2 kΩ. The nine passive combinations of DR-0012 confirm it:
   the lowest phase margin over `{res_bcs, res_typ, res_wcs} × {cap_bcs,
   cap_typ, cap_wcs}` at the binding corner is 63.49° at the 25.3 um
   capacitor (`sim/post-layout/rz-layout-430/README.md`) and 61.6649° at the
-  landed 24.3 um (`sim/post-layout/rz-trim-430/README.md`), both at
+  24.3 um trim (`sim/post-layout/rz-trim-430/README.md`), both at
   `res_bcs` with `cap_bcs`.
 - The resistor costs no gain and no supply current (it sits behind a
   capacitor, so the operating point cannot move) and under 0.4% of GBW
@@ -290,16 +287,18 @@ on the extracted layout, not on the 1/gm6 estimate alone:
   1% per sigma at this width); sheet-rho mismatch (1.5% per sigma) dominates
   and is inside the window above.
 
-The resistor's body pin is tied to `vss`, as every other body in this block
-is; the layout resolves the drawn body to the same net. The extraction is
-where it separates: the klt 0.9.0 extractor places the `rppd` card's body
-terminal on its own parasitic star leaf (`vss__t23`), and the committed
-transient slew bench aborts there at 37 of 45 corners
-(`sim/post-layout/rz-solver-451/`). [DR-0013](../spec/decision-records/0013-extracted-resistor-body-star-solver-abort.md)
-decides that the default solver settings stand and the extracted-leg slew
-row stays `ungraded` until a pinned extractor release re-homes body
-terminals and the grid is re-run. That is an extractor finding, not a
-sizing one.
+The resistor body connects to `vss`. In the 25.3 um layout study, klt
+0.9.0 placed its body terminal on a parasitic star leaf (`vss__t23`), and
+37 of 45 transient corners aborted. DR-0013 retains the default solver
+settings and requires a fresh slew grid when the extractor places the
+body on the rail hub. [Solver study](../sim/post-layout/rz-solver-451/README.md) · [DR-0013](../spec/decision-records/0013-extracted-resistor-body-star-solver-abort.md)
+
+On the current GDS (`a1f1377a…`), an extract-only run with the December 27
+PEX client (`3f4527183c56`) places the `X$33` resistor body on
+`vss__t11`, connected to `vss` by `Rvss_t11` (8.6562 Ω). DR-0013
+therefore leaves the current extracted slew row **ungraded**. Its
+schematic and body-on-hub controls require batch measurements on this
+design.
 
 ## First-order expected performance
 
@@ -407,12 +406,9 @@ the re-open trigger are in
 [`spec/decision-records/0003-input-pair-flicker-noise.md`](../spec/decision-records/0003-input-pair-flicker-noise.md).
 The device table above is unchanged by that decision.
 
-## Follow-up candidates (not performed here)
+## Follow-up candidates
 
 - Replace `M7`'s length family with a dedicated `L = 1.04 um` bias branch
   (recovering `Av2 ≈ 33`, `Av0 ≈ 574`, `≈55.2 dB`) if the measured `Av0`
   needs the extra ~6 dB and a bias-generator follow-on issue is opened to
   own the second reference branch this would need.
-- A nulling `Rz` (candidate value `≈1/gm6 ≈ 2.06 kOhm`, PDK `rppd`) if
-  measured phase margin comes in short of a future target. **Done for
-  #430**: see "Rz" above.

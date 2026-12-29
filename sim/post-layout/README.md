@@ -70,7 +70,7 @@ OP including the external 10 uA ibias.
 
 ## Status (issue #86)
 
-**The first complete run on the drawn netlist (2026-12-27) fails phase
+**The first complete run on the drawn-fingering, 25.7 µm bare-capacitor baseline (2026-12-27) fails phase
 margin on the extracted leg; item 7 stays uncited.** `bash
 layout/opamp_core/run_pex.sh` from `e235e5e9` (host `klt
 0.10.14.dev1248`, fleet runner `klt 0.10.0`, PDK 0.3.0) had all four of its
@@ -178,6 +178,29 @@ klt's `outdir_locked`: `klt pex` locks the tree holding `KLT_PEX_ARTIFACTS_DIR`,
 and `klt sim` defaulted its `.klt/sim` output next to the request inside it.
 `measure_openloop_ac.sh` now passes `-o` to a scratch directory outside that
 tree.
+
+## Passive-section measurements for the first drawn resistor
+
+Use the candidate's 45-corner results to identify the binding MOS section,
+temperature and supply for each affected row. At nominal and at each such
+point, `rz_candidate.py passives` expands that bench's standing request into
+one batch request with all nine resistor/capacitor combinations. The command
+prints the new path beside the source request so both resolve the same bench
+and DUT. For example, to measure schematic slew at nominal into 2 pF, run
+
+```sh
+req=$(python3 sim/post-layout/rz_candidate.py passives \
+    sim/slew-rate/klt/slew.request.json mos_tt 27 1.20) &&
+    klt sim "$req" --backend batch --wait-for-capacity 600 \
+        --report-out "${req%.json}.sim.json" --format json
+```
+
+Retain the request and returned envelope with its batch job ID and load.
+Each corner ID names the MOS and both passive sections. Use the original
+row limits to grade the measurements. For an extracted or body-on-hub leg,
+pass the grid request built for that netlist. While the body remains on a
+star leaf, report extracted slew as `ungraded` and identify the schematic
+and body-on-hub measurements as controls. [DR-0012](../../spec/decision-records/0012-passive-resistor-corner-pairing.md) · [DR-0013](../../spec/decision-records/0013-extracted-resistor-body-star-solver-abort.md)
 
 ## Verifying a committed envelope's deck (issue #460)
 

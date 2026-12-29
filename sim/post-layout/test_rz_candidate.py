@@ -11,6 +11,7 @@ import os
 import shutil
 import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -127,6 +128,35 @@ class PassivesTest(unittest.TestCase):
         before = json.loads(json.dumps(req))
         rc.set_passives(req, "res_bcs", "cap_wcs")
         self.assertEqual(req["corners"]["process"][0]["sections"][1]["lib"], before["corners"]["process"][0]["sections"][1]["lib"])
+
+
+class PassiveSweepTest(unittest.TestCase):
+    def test_supplementary_grid_keeps_the_bench_and_the_selected_bias(self):
+        base = Path(HERE).parent / "input-cmr/klt/icmr.request.json"
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / base.name
+            shutil.copy(base, source)
+            out = rc.passive_sweep(source, "mos_ss", -40, 1.08)
+            grid, original = load_json(out), load_json(source)
+            corners = grid["corners"]
+            self.assertEqual(corners["temperature_c"], [-40])
+            self.assertEqual(corners["supply_v"], {"vdd": [1.08], "vcm": [0.54]})
+            for key in ("netlist", "analysis", "measurements", "models", "options"):
+                self.assertEqual(grid[key], original[key])
+            self.assertEqual(grid["backend"], "batch")
+            self.assertEqual(grid["batch"]["capacity_wait_s"], 600)
+            expected = {
+                f"mos_ss_{res}_{cap}": ["mos_ss", {"lib": rc.CAP_LIB, "section": cap},
+                                        {"lib": rc.RES_LIB, "section": res}]
+                for res in rc.RES_SECTIONS for cap in rc.CAP_SECTIONS
+            }
+            self.assertEqual(len(corners["process"]), 9)
+            self.assertEqual({p["name"]: p["sections"] for p in corners["process"]}, expected)
+            with self.assertRaises(FileExistsError):
+                rc.passive_sweep(source, "mos_ss", -40, 1.08)
+            with self.assertRaises(ValueError):
+                rc.passive_sweep(source, "mos_ss", -40, 1.18)
+            self.assertEqual(source.read_bytes(), base.read_bytes())
 
 
 class RewritesTest(unittest.TestCase):
