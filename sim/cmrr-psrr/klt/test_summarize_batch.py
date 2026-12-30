@@ -537,8 +537,9 @@ esac
         self.assertEqual(reports["cmrr"]["out_of_tolerance"], [])
         self.assertTrue(reports["cmrr"]["not_compared"][0]["baseline_circuit"].endswith(SNAPSHOT_REL))
         self.assertNotIn("harness_shift_db", reports["cmrr"]["row"])
-        self.assertIn("NOT compared with the two-envelope join", result.stdout)
-        self.assertNotIn("agrees with the two-envelope join", result.stdout)
+        self.assertIn("compare: no point compared, status not_compared", result.stdout)
+        self.assertIn("NOT COMPARED: psrr_db, av0_db and avs0_db against the two-envelope join", result.stdout)
+        self.assertIn(".direct.compare.json (see the comparison status above)", result.stdout)
         self.assertIn("joins the PSRR direct envelope at all 45 points", result.stdout)
         for report in reports.values():
             self.assertNotIn("agree", json.dumps(report["status"]))
@@ -575,7 +576,8 @@ esac
         self.assertEqual({deck: rep["status"] for deck, rep in reports.items()}, {"direct": "agree", "cmrr": "agree"})
         self.assertNotIn("not_compared", reports["direct"])
         self.assertNotIn("not_compared", reports["cmrr"])
-        self.assertIn("(direct PSRR agrees with the two-envelope join at all 45 points)", result.stdout)
+        self.assertIn("compare: 45 points, status agree", result.stdout)
+        self.assertIn(".direct.compare.json (see the comparison status above)", result.stdout)
         self.assertIn("(direct CMRR joins the PSRR direct envelope at all 45 points)", result.stdout)
 
     def test_comment_only_edit_keeps_the_decisions_of_the_pinned_record(self):
@@ -608,7 +610,7 @@ esac
         result = self.replay(RECORD_ID="orphan", PSRR_JOIN_RECORD=str(orphan))
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("netlist snapshot", result.stderr)
-        self.assertIn("20261125-103814-7fb5ff0/opamp_core.spice is missing", result.stderr)
+        self.assertEqual(result.stderr.count("20261125-103814-7fb5ff0/opamp_core.spice is missing"), 1)
         self.assertEqual(list(self.out.iterdir()), [])
         self.assertEqual(self.snapshot_names(), ["20260921-151815-707b34c"])
 
