@@ -20,7 +20,8 @@
 # The join record is a regression control for its own circuit only (issue
 # #716): a changed design netlist is not compared with it. The compare record
 # then says so (`not_compared`, status `not_compared`) and carries the bound as
-# klt sim graded it in the envelope; this runner's exit-0 note says the same.
+# klt sim graded it in the envelope. The comparator's summary states which it
+# was; this runner's exit-0 note points there.
 #
 # Backend: the request declares `"backend": "batch"`: 45 AC corners is a grid,
 # and grids do not run on shared dispatch hosts. If the submit fails, report
@@ -66,11 +67,7 @@ klt_require_complete
 klt_write_envelope "${out}"
 
 KLT_PROVENANCE_EXTRA=("submit_mode=single")
-if python3 "${SCRIPT_DIR}/compare_direct.py" applies --envelope "${out}" --join-record "${JOIN_RECORD}"; then
-  KLT_OK_NOTE="direct PSRR agrees with the two-envelope join at all 45 points"
-else
-  KLT_OK_NOTE="direct PSRR NOT compared with the two-envelope join, which simulated another circuit; PSRR is graded in the envelope"
-fi
+KLT_OK_NOTE="see the comparison status above"
 klt_compare_and_finish --join-record "${JOIN_RECORD}"
 if [[ -n "${KLT_ENVELOPE_PATH_FILE:-}" ]]; then
   set -o noclobber

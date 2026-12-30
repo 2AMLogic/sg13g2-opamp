@@ -189,20 +189,10 @@ class CompareDirect(unittest.TestCase):
         self.assertEqual({k: v for k, v in saved.items() if k not in ("inputs", "provenance")},
                          self._compare(_env()))
 
-    def test_applies_says_whether_the_join_record_is_a_control(self):
-        rc, out, err = self._main(["applies", "--envelope", ENVELOPE, "--join-record", JOIN])
-        self.assertEqual((rc, err), (0, ""))
-        self.assertIn("compared: ", out)
-        netlist, _, path = self._changed(RESIZED)
-        with mock.patch.object(CD, "CURRENT_DUT", netlist):
-            rc, out, err = self._main(["applies", "--envelope", str(path), "--join-record", JOIN])
-        self.assertEqual((rc, err), (1, ""))
-        self.assertIn("not compared: ", out)
-        self.assertIn(CD.SNAPSHOT.as_posix(), out)
-        unknown = simulate_netlist(_env(), "a" * 64)
-        orphan = Path(path).with_name("unknown.sim.json")
-        orphan.write_text(json.dumps(unknown))
-        rc, out, err = self._main(["applies", "--envelope", str(orphan), "--join-record", JOIN])
+    def test_unknown_dut_is_refused(self):
+        orphan = Path(tempfile.mkdtemp()) / "unknown.sim.json"
+        orphan.write_text(json.dumps(simulate_netlist(_env(), "a" * 64)))
+        rc, out, err = self._main(["compare", "--envelope", str(orphan), "--join-record", JOIN])
         self.assertEqual((rc, out), (2, ""))
         self.assertIn("neither the current", err)
 

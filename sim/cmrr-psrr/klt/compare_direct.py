@@ -6,7 +6,6 @@ Usage:
     compare_direct.py validate <direct.sim.json>
     compare_direct.py compare --envelope <direct.sim.json> --join-record <records/*.compare.json> \
         [--json-out <report.json>] [--provenance key=value ...]
-    compare_direct.py applies --envelope <direct.sim.json> --join-record <records/*.compare.json>
 
 Offline and stdlib-only. psrr_direct.request.json measures PSRR = Av0 - Avs0
 as ONE derived measurement (two DUT copies in one deck) and grades the
@@ -22,8 +21,7 @@ through its netlist snapshot, and the envelope's DUT must be an identified
 netlist (compare_cmrr_direct.simulated_netlist). For another circuit no point
 is compared with the join: the report says so under `not_compared` with status
 `not_compared` (exit 0) and carries the bound as klt sim graded it in the
-envelope. `applies` answers the same question for the runner's exit-0 note:
-0 the join is a control, 1 it is not, 2 the inputs cannot tell.
+envelope.
 
 Exit status: 0 agree, or not compared; 1 outside tolerance / verdict disagrees;
 2 inputs unusable.
@@ -187,27 +185,8 @@ def _run(a, tool, env) -> dict:
     return compare(tool, load_join(a.join_record))
 
 
-def applies(argv: List[str]) -> int:
-    """Tell a runner whether the join record is a control for its envelope's circuit."""
-    ap = argparse.ArgumentParser(
-        description="say whether the join record is a control for the envelope's circuit: 0 it is, 1 it is not, 2 unusable")
-    ap.add_argument("--envelope", required=True)
-    ap.add_argument("--join-record", required=True)
-    a = ap.parse_args(argv)
-    try:
-        control = join_control(a.join_record, E.read_envelope(a.envelope), "direct envelope")
-    except InputError as exc:
-        print(f"compare.py: {exc}", file=sys.stderr)
-        return 2
-    print(f"{'compared' if control['same_circuit'] else 'not compared'}: the join record {a.join_record} is a record of "
-          f"the circuit of {_shown(control['circuit'])}; this envelope simulated {_shown(control['simulated'])}")
-    return 0 if control["same_circuit"] else 1
-
-
 def main(argv: Optional[List[str]] = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
-    if argv and argv[0] == "applies":
-        return applies(argv[1:])
     return E.run_cli(argv, description=__doc__.split("\n\n")[0], compare_help="cross-check against the two-envelope join",
                      harness_args=(("--join-record", {"required": True}),), index_fn=index_envelope, run=_run,
                      inputs=(("join_record", "join_record", True),), summary=_summary,
