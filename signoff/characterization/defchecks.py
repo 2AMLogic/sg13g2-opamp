@@ -292,13 +292,8 @@ def _check_slew_klt(point: dict, pop: dict | None) -> str | None:
     for name, want in fracs.items():
         if not near(v[name], want, 1e-6, 1e-9):
             problems.append(f"{name}: envelope reports {v[name]!r} but the raw supply/node voltage gives {want:.9g}")
-    worst = min(d["sr_rise_v_per_us"], d["sr_fall_v_per_us"])
-    want_cells = {
-        "sr_rise_v_per_us": d["sr_rise_v_per_us"], "sr_fall_v_per_us": d["sr_fall_v_per_us"],
-        "sr_worst_v_per_us": worst,
-        "sr_rise_inner_v_per_us": d["sr_rise_inner_v_per_us"], "sr_fall_inner_v_per_us": d["sr_fall_inner_v_per_us"],
-    }
-    for field, want in want_cells.items():
+    for field in slew_post.KLT_RATE_FIELDS:
+        want = d[field]
         cell, why = parse_decimal(point.get(field))
         if cell is None:
             problems.append(f"{field}: {why}")

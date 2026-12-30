@@ -195,13 +195,17 @@ KLT_MEASUREMENTS = (
     *(t for _, t in KLT_RATE_SPANS.values()), *KLT_RATE_SPANS, *KLT_DC_CELLS, *KLT_INTEGRITY,
 )
 KLT_FLAGS = ("op_pass", "linearity_pass", "traverse_pass", "drive_pass")
+# The crossing-derived rates klt_rates returns, in record column order.
+KLT_RATE_FIELDS = (
+    "sr_rise_v_per_us", "sr_fall_v_per_us", "sr_worst_v_per_us",
+    "sr_rise_inner_v_per_us", "sr_fall_inner_v_per_us",
+)
 # The summary record's columns: the harness header minus what the envelope
 # cannot derive (the waveform extrema and window limits only slew_raw audits,
 # the supply currents the request does not measure) plus nothing it does not.
 KLT_COLUMNS = (
     "point_id", "corner", "temp_c", "vdd_v", "vcm_v", *KLT_FLAGS, *KLT_DC_CELLS,
-    "sr_rise_v_per_us", "sr_fall_v_per_us", "sr_worst_v_per_us",
-    "sr_rise_inner_v_per_us", "sr_fall_inner_v_per_us",
+    *KLT_RATE_FIELDS,
 )
 # The limits the four flags are derived from, by the names the request gives
 # them; a request that does not carry every one of them cannot yield a record
@@ -282,8 +286,7 @@ def klt_csv_text(points: dict) -> str:
             "point_id": pid, "corner": p["corner"], "temp_c": str(p["temp_c"]), "vdd_v": f"{p['vdd']:.2f}",
             "vcm_v": _serialize(p["vcm_v"]), **{f: str(p[f]) for f in KLT_FLAGS},
             **{c: _serialize(p[c]) for c in KLT_DC_CELLS},
-            **{r: _serialize(p[r]) for r in ("sr_rise_v_per_us", "sr_fall_v_per_us", "sr_worst_v_per_us",
-                                              "sr_rise_inner_v_per_us", "sr_fall_inner_v_per_us")},
+            **{r: _serialize(p[r]) for r in KLT_RATE_FIELDS},
         }
         out.append(",".join(cells[c] for c in KLT_COLUMNS))
     return "\n".join(out) + "\n"
