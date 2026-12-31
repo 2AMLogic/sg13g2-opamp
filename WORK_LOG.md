@@ -9,6 +9,13 @@
 
 ## Entries
 
+### 2026-12-30
+
+- **PR #783**: refactor(cmrr-psrr): retire the redundant direct PSRR baseline probe
+- **PR #782**: refactor(slew-rate): share the batch rate field list with the signoff audit
+- **Issue #760** (closed): Retire the redundant direct PSRR baseline probe
+- **Issue #778** (closed): Share the batch slew-rate columns between CSV output and signoff audit
+
 ### 2026-12-29
 
 - **PR #780**: chore(loom): resync installed Loom to v0.20.203
@@ -461,8 +468,4 @@
 - **Issue #100** (closed): sim: express the output-swing bench as a klt sim request (T1 item 5 coverage, follow-up to #85)
 - **PR #249**: feat(sim): add matched-DUT variant to the LNA PVT variant campaign
 - **PR #247**: feat(design): add lp_noise matching network to the LNA (nominal-cell, not final)
-
-### 2026-10-29
-
-- **Issue #238** (closed): T1 grading: attest items 1, 9, 10 with klt signoff --attest and re-grade against the current tiers doc
 
