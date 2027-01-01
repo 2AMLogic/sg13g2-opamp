@@ -1,16 +1,31 @@
-# 0011: Fresh ratification request for the unchanged DR-0002 requirements (issue #101)
+# 0011: Fresh ratification request for the DR-0002 requirements, as revised (issue #101)
 
-- **Status**: `submitted for fresh ratification` — **preparation only**. This
-  record supplies **neither** the EE key nor the market key, ratifies **no**
-  number, and changes **no** limit, comparison rule, rounding convention,
-  grade, `spec/target-spec.md` row, `spec/integrator.json` value or `sim/` /
-  `signoff/` record. It is a request that the independent two-key mechanism
-  of [DR-0002](0002-target-spec-ratification.md) review the *unchanged*
-  DR-0002 requirements now, because the original approval trail on PR #27
-  could not be located (see below). Until real `RATIFY-KEY: ee` and
-  `RATIFY-KEY: market` verdicts from non-author reviewers are posted on the
-  PR that carries this record, the provenance gate stays **open** and the
-  limits remain only the conservative working limits.
+- **Status**: **Held for redesign. Ratification pending.** On PR #303 at
+  `c569844c` the EE key approved the six submitted rows and the market key
+  found PSRR+ uncompetitive. The operator sent the design back on 2026-11-08
+  (r9-q17) and retained the hold on 2026-12-03 and 2027-01-01. Keep #303
+  open until the replacement topology (#332) and its measurements (#342)
+  support a fresh submission. The proposed 26.9 dB floor remains unratified.
+  This request changes no working limit, comparison rule, grade or evidence.
+- **Review history**:
+  **Revision 2** (operator send-back after the two-key review of head
+  `44d9e7ec`, round 20261031-r5): the three rows whose own records fail their
+  working limit (noise, systematic offset, tracking span) are no longer
+  submitted as bounds, only as measured values with status; the PSRR+ row
+  cites the current record; and the record states what the block is for at
+  these numbers. Both keys reviewed that revision.
+  **Revision 3** (operator ruling r5-q75 option 3 on the market-key
+  escalation at head `e14ccdc2`: restate the bounds): the PSRR+ row is
+  restated to >= 26.9 dB and the two documentation fixes land. The CMRR,
+  gain and swing rows are **not yet restated**; they need re-derivation or a
+  design change and are tracked separately. Both keys reviewed that revision.
+  **Revision 4** (operator send-back r5-q89 option 2, items A-C): open-loop
+  DC gain (>= 37.8 dB), mismatch-inclusive CMRR (>= 26.68 dB) and the swing
+  headroom rows (>= 251 / >= 141 mV) are moved out of the submitted table
+  into "Rows not submitted as bounds", as Revision 2 did for noise, offset
+  and span; their restatement (#332, #333) is not landed on this branch.
+  **Revision 5** records the market rejection and the evidence needed for
+  resubmission. The six candidate bounds below stay on hold together.
 - **Date**: 2026-10-20
 - **Decided by**: operator direction (attended fleet-decide 2026-10-19,
   option 1: prepare a focused documentation-only fresh-ratification PR,
@@ -39,25 +54,22 @@ this record does not either.
 
 This record does **not** reconstruct, infer or backdate any approval. It
 does not cite the PR #27 merge, the Judge evaluation or the operator
-direction as a key. It asks for new, real verdicts on the unchanged
-requirements.
+direction as a key. It asks for new, real verdicts on the requirements
+as revised here.
 
-## What is submitted for review (unchanged)
+## What is submitted for review
 
-The requirements are DR-0002's table, verbatim, plus DR-0004's
-mismatch-inclusive CMRR bound. Nothing is added, relaxed or re-rounded.
+The table preserves the six proposals reviewed at Revision 4. The other
+six rows remain measured values only. The 1.87 dB DR-0002 floor continues
+to govern existing checks. Neither passing that floor nor clearing the
+26.9 dB proposal establishes catalog competitiveness.
 
-| Row | Requirement (unchanged) | Source |
+| Row | Requirement | Source |
 |---|---|---|
-| Open-loop DC gain | >= 37.8 dB worst case | DR-0002 |
 | GBW (CL = 2 pF) | >= 4.74 MHz worst case | DR-0002 |
 | Phase margin | >= 60 deg | DR-0002 |
 | Slew rate (CL = 2 pF) | >= 7.51 V/us worst edge | DR-0002 |
-| Input-referred noise, 100 Hz - 1 MHz | <= 108.9 uVrms | DR-0002 |
-| Input offset, systematic | <= 21.9 mV | DR-0002 |
-| CMRR, mismatch-inclusive (+3 sigma of Acm, linear) | >= 26.68 dB | DR-0004 |
-| PSRR+ (DC shelf) | >= 1.87 dB | DR-0002 |
-| Output swing, CL = 2 pF, unloaded | headroom >= 251 mV (VDD), >= 141 mV (VSS); tracking span >= 0.571 V | DR-0002 |
+| PSRR+ (DC shelf) | >= 26.9 dB worst case (held after market review) | Revision 3, r5-q75 option 3 |
 | Quiescent power | <= 119.7 uA total VDD current | DR-0002 |
 | Supply / temperature | 1.2 V +/-10 %, -40...+125 C | DR-0002 |
 
@@ -65,9 +77,75 @@ The reviewers should also see the operating conditions, loads and the
 45-point `mos_tt/ss/ff/sf/fs` x `{-40, 27, 125} C` x `{1.08, 1.2, 1.32} V`
 grid exactly as DR-0002 states them.
 
+## Rows not submitted as bounds (measured value and status only)
+
+The EE key found that the DR-0002 noise, offset and span limits are
+rounded for display from the very extremum that fails them,
+with no derivation independent of the measurement. Revision 4 adds open-loop
+DC gain, mismatch-inclusive CMRR and the swing headroom rows, which the
+operator sent back (r5-q75, r5-q89) pending restatement. This record
+therefore does **not** ask either key to ratify a bound for any of these
+rows. They are
+presented as measured values with their status; they stay unratified
+working limits (`[P]`) until the DR-0009 design-margin path
+([`design/margin-plan.md`](../../design/margin-plan.md)) or a separate
+restated-bound record reviewed on its own selects a bound with margin. This
+record picks no margin amount, tolerance or rounding convention and relaxes
+nothing: the DR-0002 working limits and the literal comparison rule are
+untouched.
+
+| Row | Measured worst case | Status |
+|---|---|---|
+| Open-loop DC gain | 38.2293 dB (`mos_fs_125C_1.08V`) | PASS against the 37.8 dB working limit; no bound submitted (restatement pending, #332) |
+| CMRR, mismatch-inclusive (+3 sigma of Acm, linear; DR-0004) | 26.6826 dB (`mos_ss_-40C_1.08V`) | meets the 26.68 dB working limit by 0.0026 dB; no bound submitted (derivation-or-design choice pending, #332) |
+| Output swing, headroom from VDD / VSS | Worst rail reach (largest headroom): 319.059800 mV / 223.073866 mV (both `mos_ss_125C_1.32V`). Minima used for the historical DR-0002 `>=` grade: 251.491128 mV / 141.167273 mV (`mos_fs_-40C_1.08V` / `mos_ff_-40C_1.08V`) | The minima PASS the 251 / 141 mV working limits as recorded; row withdrawn, no bound submitted (restatement as an output range pending, #333) |
+| Input-referred noise, 100 Hz - 1 MHz | 108.949 uVrms (`mos_fs_125C_1.08V`) | FAIL against the 108.9 uVrms working limit; no bound submitted |
+| Input offset, systematic | 21.9273527 mV (`mos_fs_125C_1.08V`) | FAIL against the 21.9 mV working limit; no bound submitted |
+| Output swing, tracking span | 0.570957773 V (`mos_ss_125C_1.08V`) | FAIL against the 0.571 V working limit; no bound submitted |
+
+All of these remain unratified working limits (`[P]`) with no ratified bound.
+
+## PSRR+ evidence by circuit
+
+The floating-`inn` bench (`707b34c`, #241) produced the apparent 1.5 Hz
+supply zero. On the reviewed circuit at `mos_fs_125C_1.08V`, the corrected
+`sim/cmrr-psrr/klt/records/20261015-103521-0f41068.compare.json` gives
+26.90102966011 dB worst case using rounded open-loop gain. The direct bench
+`20261027-011449-f8ef0ba.direct.compare.json` gives 26.9010753234 dB
+directly and 26.9010753681 dB by joining the gains at that same corner.
+Both methods clear the proposal by about 0.001 dB.
+
+The later 45-point batch at main commit `9098f428` used a changed circuit.
+Its worst case was **43.2641753 dB** in
+`sim/cmrr-psrr/records/20261224-224019-47ee3d29.csv`
+at `mos_ss_-40C_1.08V` at the 10 mHz shelf. The bench
+checks the plateau at 0.1 Hz. It supplies neither the 100 Hz to 10 kHz
+response nor evidence for the replacement topology in #332.
+
+## What the block is for at these numbers
+
+The amplifier targets embedded loads of 2 pF on a shared 1.2 V core rail.
+At 26.9 dB, a 10 mV supply disturbance on the DC shelf produces about
+452 uV of input-referred error. The [market review](https://github.com/2AMLogic/sg13g2-opamp/pull/303)
+compared the proposal with these guaranteed minima at 25 C. The parts use higher
+supplies and different loads, so the comparison concerns supply rejection
+and does not establish operation at 1.08 V.
+
+| Part | DC PSRR minimum | Gap to 26.9 dB proposal | Gap to December worst case |
+|---|---:|---:|---:|
+| TI LMV321A (SBOS923I) | 78 dB | 51.1 dB | 34.7 dB |
+| TI TLV9001 (SBOS833R) | 80 dB | 53.1 dB | 36.7 dB |
+| TI TLV9061 (SBOS839N) | 81.9 dB (80 uV/V maximum) | 55.0 dB | 38.6 dB |
+
+Under r5-q75 the amplifier must earn catalog standing on its own performance.
+Even the December result falls short of all three minima. The operator
+requires a circuit improvement before resubmission. The comparison values
+are benchmarks. Setting a new limit from the measured minimum would leave
+the market finding unresolved.
+
 ## Disclosed failures (raw values against the literal limits)
 
-Current evidence is the newest characterization report,
+The three failures below come from the reviewed circuit’s characterization report,
 `signoff/characterization/reports/20261020-052800-9a4a35d.{md,json}` (PR
 #292), which grades raw values against the literal bounds with no rounding
 or tolerance. As recorded there:
@@ -91,9 +169,10 @@ not move and no rounding was applied; the prior report with the 37.7812 dB
 FAIL remains in `signoff/characterization/reports/` unedited. The same
 re-selection also moves the GBW, phase-margin and quiescent-current readings
 (now 8.06239 MHz, 61.9872 deg, 119.655 uA), all of which still clear their
-unchanged bounds. This is a change of evidence, not of requirement.
+bounds. This is a change of evidence, not of requirement.
 
-The three remaining FAILs stay FAIL. No display-rounding convention is
+The three remaining FAILs stay FAIL and, per the section above, are not
+submitted as bounds (nor are the PASSing gain, CMRR and headroom rows). No display-rounding convention is
 proposed here; the raw worst cases round onto the bounds, but that is not a
 pass under the literal comparison rule, and choosing a convention would be a
 spec change that needs its own review.
@@ -112,29 +191,42 @@ These are stated so the reviewers do not mistake this request for closure:
    Any dependency that needs new evidence requires separately authorized
    simulation; none is authorized or run here.
 3. **Offset statistical basis (DR-0002 residual (b)).** The systematic offset
-   limit is submitted; the statistical basis is outstanding and is the
+   limit is not submitted (measured value with status only, see "Rows not
+   submitted as bounds"); the statistical basis is outstanding and is the
    subject of the DR-0010 proposal, which is itself unratified.
 4. **Other DR-0002 residuals**: Area (`[TBD-12]`, needs layout), loaded
    output swing, and the HV stretch row remain un-ratified and out of scope.
 5. **Design margin.** The three FAIL rows have no design fix. The
    coordinated plan is [`design/margin-plan.md`](../../design/margin-plan.md);
    it selects no circuit change.
-6. **No new simulation.** Everything above is offline reading of committed
+6. **PSRR carry-through (#342).** Once the new design has a defensible
+   bound, reconcile `spec/target-spec.md`, `spec/integrator.json`,
+   `signoff/characterization/selection.json` and a newly generated report
+   with the same circuit and limit. The October report grades the original
+   circuit against 1.87 dB using the superseded bench.
+7. **No new simulation.** Everything above is offline reading of committed
    records. No bench was re-run for this request.
 
 ## What the reviewers are asked to do
 
-Through the existing ratification protocol (`ratification/ee-key/` and
-`ratification/market-key/`), on this PR:
+Before requesting both keys again, re-run every row on the #332 design
+across all 45 points. Report the binding PSRR+ corner, the DC shelf and
+100 Hz to 10 kHz rejection (#342), and any trade in GBW, phase margin,
+slew or supply current at the specified loads and rails. If the design
+cannot close the gap, document the evidence and seek an operator ruling.
+Keep the hold through Judge review.
 
-- The **EE key** assesses whether the unchanged requirements are supported
-  by the cited evidence, including the corrected open-loop record, and the
-  disclosed FAILs.
-- The **market key** assesses whether the unchanged requirements are
+On the head carrying that evidence, request fresh independent verdicts
+through `ratification/ee-key/` and `ratification/market-key/`:
+
+- The **EE key** assesses whether the submitted requirements are supported
+  by the cited evidence, including the corrected open-loop record and the
+  current PSRR record, and the measured-value-only rows.
+- The **market key** assesses whether the submitted requirements are
   competitive; per DR-0002 and #372, any bound weaker than a previously
   ratified one is found competitive or escalated.
 - Neither reviewer may be this PR's author or the design's author.
-- If either key concludes that the unchanged requirements or the three
+- If either key concludes that the submitted requirements or the three
   disclosed FAILs need an operator tradeoff (for example a restated bound or
   a rounding convention), it follows the protocol's escalation path to the
   operator. A requirement change is a new proposal reviewed on its own, not
@@ -142,19 +234,18 @@ Through the existing ratification protocol (`ratification/ee-key/` and
 
 ## Decision
 
-None. This record takes no decision on any number. It is complete as
-preparation once merged, and its merge is **not** the ratification event.
-The ratification event is a pair of real, non-author, approving key verdicts
-on this PR (or on a successor the keys name). Status and provenance
-citations elsewhere should say "fresh-ratification requested" until those
-verdicts exist, and must not mark the PR #27 gap closed on the strength of
-this record alone.
+Ratification pending. Both independent keys must approve the same revised
+head on the carrying PR under [#372](https://github.com/2AMLogic/2am/issues/372).
+The operator then ratifies and the merge commit records the decision.
+The prior EE approval applies only to its reviewed head. The PR #27
+provenance gap stays open until ratification.
 
 ## Out of scope
 
 - Supplying either key, or treating the operator direction, the Judge, the
   Champion or the fleet bot as a key.
-- Changing any limit, the comparison rule, rounding, or any grade.
+- Changing any limit, the comparison
+  rule, rounding, or any grade.
 - Editing or regenerating any historical report, record or FAIL.
 - Any simulation, EDA campaign, spending, provisioning, circuit change,
   merge authority or closure of #101.
