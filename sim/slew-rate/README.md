@@ -251,7 +251,7 @@ new bench. It follows the pattern of `../open-loop-ac/klt/` (issue #85).
 |---|---|
 | [`klt/tb_slew.body.spice`](klt/tb_slew.body.spice) | The test circuit as a `klt sim` circuit body: the circuit in `testbench/tb_slew.spice.tmpl` (flat DUT include, `Lbreak = 1e18 H`, `Cinj = 1 µF`, `CL = 2 pF`, 10 µA `ibias`, the same antiphase schedule, `.options interp`), with exactly one `.include` of `design/netlist/opamp_core.spice` and no `.control` block. One deliberate re-expression of the `inp` drive, below. |
 | [`klt/slew.request.json`](klt/slew.request.json) | The request: `tran 1n 800n 0 0.05n` (the template's own print step, stop time and max step) over the 45-point grid; one slew measurement per edge carrying the ratified bound, plus the harness's integrity checks as tool-graded measurements. |
-| [`klt/run.sh`](klt/run.sh) | Runs the request, gates the envelope, writes it unmodified to `klt/records/<UTC>-<sha>.sim.json`, then writes the comparison `klt/records/<UTC>-<sha>.compare.json`. |
+| [`klt/run.sh`](klt/run.sh) | Runs the request, gates the envelope, writes it unmodified to `klt/records/<UTC>-<sha>.sim.json`, then derives the summary record `records/<UTC>-<sha>.{csv,md}` + `netlist-snapshots/<UTC>-<sha>/opamp_core.spice` + the selection entry `klt/records/<UTC>-<sha>.record.json` from it through [`slew_post.py`](slew_post.py) (issue #497), and only then writes the comparison `klt/records/<UTC>-<sha>.compare.json`. |
 | [`klt/compare.py`](klt/compare.py) | The validation gate and the comparison against this bench's harness record; tests in [`klt/test_compare.py`](klt/test_compare.py). |
 
 ### How the two paths relate, and which one is the record of evidence
@@ -273,10 +273,113 @@ client both klt 0.7.0, 45 unique points, status `pass`, nothing skipped),
 with `20261015-063443-80878d7.compare.json` joining it to the harness record. See "Status"
 below for the result and how the run got unblocked.
 
+### The summary record a batch run mints (issue #497)
+
+The envelope is the gradable form for T1 item 5, but the characterization
+report (item 8) could not select it: a `selection.json` entry needs a `csv`,
+an `md` and a `netlist_snapshot`, and nothing wrote them from a batch run. A
+dispatch worker may not re-run the local harness, so after a netlist change
+the slew row had no re-mintable evidence. `klt/run.sh` now closes that gap
+with `slew_post.py write-record`, which derives, from the envelope alone:
+
+- both edge rates and the inner rates from the four measured window-crossing
+  intervals (`klt_rates`: `span / t * 1e-6`, the request's own `param`
+  definitions), and the worse of the two edges;
+- the four validity flags (`op_pass`, `linearity_pass`, `traverse_pass`,
+  `drive_pass`) from the reported integrity quantities and the **request's**
+  limits (`klt_flags`) -- the harness's per-point sanity checks, re-expressed
+  on what the envelope reports, so a limit miss is a `0`, never a refusal;
+- the DC node voltages `vout_dc_v`, `vd1_dc_v`, `vd2_dc_v`, `vtail_dc_v`,
+  `vibias_dc_v` verbatim, at printf %.9g.
+
+These are the same two functions `signoff/characterization`'s `slew_klt_audit`
+applies, so the bench writer and the audit cannot diverge. The record is
+published **before** the harness comparison runs: a changed DUT whose numbers
+disagree with the old harness record still gets its record, and that
+disagreement is the comparison's exit 5, reported after the fact. The CSV
+carries no waveform extrema, window limits or supply currents (the envelope
+cannot derive them; `slew_raw` evidence would), and the Markdown names no
+simulator -- the envelope's environment block does. The writer refuses what
+the audit would refuse (an undecided, missing or duplicate corner, a corner
+carrying a diagnostic other than klt's `info` narration, a non-positive
+crossing interval, a reported rate off its own crossings, a request without a flag's limits, a DUT or bench body that is not
+the one the envelope simulated), and `run.sh` then publishes nothing (exit 4).
+
+Applied offline to the 2026-10-15 envelope, the writer's record reproduces
+the harness record's four flags at all 45 points and its rates within
+`compare.py`'s 2e-3 tolerance; `signoff/characterization`'s `SlewKltAudit`
+selects that record in a fixture copy.
+
+`klt/run.sh` takes the batch identity path of its siblings (issue #428): on
+the batch backend the submitting host needs neither built OSDI models nor
+ngspice, only the PDK path klt resolves models through, and the record's
+PDK/OSDI identity is the fleet runner's own report in the envelope.
+
+### Status (2026-12-24): the first batch slew record is committed
+
+`klt/run.sh` ran on the Spot fleet and exited 0: job `klt-sim-a754b7d89e9b`
+(c7i.4xlarge spot, runner klt 0.10.0, ngspice-47; client klt 0.10.11;
+capacity wait 150 s over 3 launch attempts; 106 s on the runner). It
+published record `20261224-015657-817c55fb`, unmodified:
+
+- the envelope
+  [`klt/records/20261224-015657-817c55fb.sim.json`](klt/records/20261224-015657-817c55fb.sim.json)
+  (45 corners, all decided and `pass`) with its `.env.json` identity
+  sidecar;
+- the summary record
+  [`records/20261224-015657-817c55fb.csv`](records/20261224-015657-817c55fb.csv)
+  and [`.md`](records/20261224-015657-817c55fb.md), with the DUT snapshot
+  [`netlist-snapshots/20261224-015657-817c55fb/opamp_core.spice`](netlist-snapshots/20261224-015657-817c55fb/opamp_core.spice),
+  which is byte-identical to `design/netlist/opamp_core.spice`;
+- the selection entry
+  [`klt/records/20261224-015657-817c55fb.record.json`](klt/records/20261224-015657-817c55fb.record.json);
+- the join to the harness record,
+  [`klt/records/20261224-015657-817c55fb.compare.json`](klt/records/20261224-015657-817c55fb.compare.json).
+
+What the record shows:
+
+- **Ratified row:** both edges pass at all 45 corners. Worst is the falling
+  edge at `mos_ss_-40C_1.08V`, 7.51441 V/µs against ≥ 7.51 (margin 0.0044;
+  the rising edge is 7.53777 V/µs there): the harness record's binding
+  corner. All four validity flags are `1` at all 45 points.
+- **Against the harness record:** `compare.json` reports 45 points, status
+  `agree`, no out-of-tolerance point and no bound-verdict disagreement. The
+  four flags agree at all 45 points. Of the 45 x 17 numeric cells the two
+  CSVs share, 111 differ, none by more than 2.3 units in the harness CSV's
+  sixth significant digit: the largest relative difference is 4.7e-6
+  (`vtail_dc_v` at `mos_tt_27C_1.08V`) and the rates differ by at most
+  2.6e-6, against the 2e-3 tolerance.
+- **Against the 2026-10-15 envelope** (runner klt 0.7.0, ngspice-46, an
+  m7i instance): all 45 x 26 reported measurement values are identical.
+- **Diagnostics:** 44 corners carry klt's `info` `dc_homotopy_recovery`
+  narration, which the writer admits (issue #709); no corner carries an
+  error- or warning-severity record. The envelope carries the fleet's
+  standing `batch_ngspice_init_unverified` warning, as every committed
+  ngspice-47 fleet envelope does.
+
+Two submissions on 2026-12-23 (jobs `klt-sim-5d25891befd1` and
+`klt-sim-568491a73514`) were refused `batch_no_capacity` for their whole
+`--wait-for-capacity 600` wait, so `run.sh` exited 4 and published nothing:
+the runner's contract, not a defect. No local grid was run then, or for this
+record.
+
+**Not selected yet.** The default `selection.json` still selects the harness
+record, so the committed report is unchanged. Selecting the batch record is a
+two-file edit: paste the `record` object of the `.record.json` under
+`records` in `signoff/characterization/selection.json`, and repoint the
+`Slew rate (CL = 2 pF)` line of `signoff/evidence/testbenches.txt` at the new
+CSV. Checked on a scratch copy: with only the selection changed,
+`generate.py --selection <copy>` audits the record with no error (45 of 45
+points valid, `slew_klt` verified) but holds the row at `ERROR`, because the
+item 9 inventory still names the harness CSV. With both files changed, the
+row is `PASS` and the overall verdict stays `FAIL`: the three rows that miss
+their bounds are unchanged.
+
 ### Grid encoding
 
 - Process: one `corners.process` bundle per `cornerMOSlv.lib` section
-  (`mos_tt/ss/ff/sf/fs`), each also selecting `cornerCAP.lib` `cap_typ`, as in
+  (`mos_tt/ss/ff/sf/fs`), each also selecting
+  `cornerCAP.lib` `cap_typ` and `cornerRES.lib` `res_typ` (DR-0012), as in
   the template.
 - Supply: `corners.supply_v` sweeps `vdd` `{1.08, 1.20, 1.32}` and `vinp`
   `{0.54, 0.60, 0.66}` together by index, so `Vcm = VDD/2` at every corner.
@@ -432,3 +535,20 @@ Checks made before the real run, kept for the record:
 What the real run settled: the PSP-based DUT's transient converges at default
 tolerance under `klt sim`'s generated deck at all 45 corners.
 
+
+## Re-run on the drawn netlist (DR 0008, issue #237)
+
+`klt/run.sh` ran the 45-point grid on the drawn `design/netlist/opamp_core.spice`
+on 2026-12-24 and derived the batch record before the harness comparison:
+`records/20261224-223520-47ee3d29.{csv,md}`, `netlist-snapshots/20261224-223520-47ee3d29/`,
+`klt/records/20261224-223520-47ee3d29.sim.json` (job `klt-sim-2f232679ca44`, runner
+klt 0.10.0, ngspice-47, 45 of 45 pass) and its selection entry
+`klt/records/20261224-223520-47ee3d29.record.json` (`slew_klt`, audited by
+`slew_klt_audit`). The report selects it.
+
+Worst edge 7.513191 V/us at `mos_ss` / -40 C / 1.08 V against >= 7.51 V/us; all
+four validity flags are 1 at every point. `klt/records/20261224-223520-47ee3d29.compare.json`
+reports `disagree` against the harness record `20260918-210216-90844d2` (424
+comparisons out of tolerance, the largest `vd2_dc_v` at 125 C): that record
+simulated the lumped netlist, a different operating point (Iq about 25 % higher).
+No bound verdict disagrees.

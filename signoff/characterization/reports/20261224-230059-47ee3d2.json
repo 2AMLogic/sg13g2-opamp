@@ -1,0 +1,1986 @@
+{
+  "content": {
+    "block": "sg13g2-opamp",
+    "caveats": [
+      "Offset Monte Carlo (input-offset-mc) was run at a FIXED 1.20 V supply only: five <corner>_mismatch sections x {-40, 27, 125} degC. The supply axis (1.08 V / 1.32 V) is covered only by the deterministic systematic-offset record; no statistical figure here is a statement about 1.08 V or 1.32 V.",
+      "Systematic and statistical offset are distinct evidence: the ratified bound is the systematic (nominal-device) half [DR-2]; the mismatch-driven 3σ half is measured [P] and is not ratified (DR-0002 residual (b), pending its own two-key pass). This report does not combine them into a ratified total.",
+      "The CMRR row is ratified on its mismatch-inclusive figure [DR-4], whose definition (Av0 minus the +3σ point of the drawn-Acm distribution, mean + 3σ in the LINEAR domain, N = 300 + process corners) is part of the number. This report reads that per-point figure from the record and re-derives it from the record's own linear mean and σ (definition check cmrr_linear_3sigma); it never aggregates in the dB domain. The superseded systematic floor is shown as context only.",
+      "Output swing is unloaded (CL = 2 pF, no resistive load): an upper bound. PSRR+ is ratified at the DC shelf and is strongly frequency-dependent.",
+      "Every measured row comes from nominal-device deterministic benches except the two Monte Carlo records (offset, CMRR); no other row carries a statistical basis.",
+      "Bound precision is an open spec question, not settled by this report: three DR-0002 bounds (integrated noise <= 108.9 µVrms, systematic offset <= 21.9 mV, swing span >= 0.571 V) are stricter than the raw worst case of the very records DR-0002 cites, which only round onto them (108.949 µVrms, 21.927 mV, 0.570958 V). This report compares literally, so those rows FAIL. Whether to restate the bounds or ratify a comparison convention is for the keys in a decision record: 2AMLogic/sg13g2-opamp#101.",
+      "The four open-loop rows (DC gain, GBW, phase margin, Iq) read the corrected inn-AC-grounded record open-loop-ac (issue #241), which supersedes the inn-floating record open-loop-ac-floating-inn; the earlier DC-gain literal FAIL (37.7812 dB) was a reading of the superseded record and is preserved in the earlier reports, unedited. The corrected record's Iq column iq_a is the OP envelope's total VDD current, including the 10 µA ibias reference, and its Av0, GBW and PM are read from the AC envelope (PM = 180 + degrees(phase at the 0 dB crossing)).",
+      "The corrected open-loop record is validated from its pinned klt-sim envelopes (definition check open_loop_klt_audit), not from the legacy op_pass / gm_status columns it does not carry. The legacy internal-node saturation proxy (vd1, vd2, vtail) and the gain-margin status are NOT re-measured by the corrected bench: the report relies on the DC operating point being unchanged by the AC ground element and joins the superseded record's op_pass as stated, disclosed evidence for that, confirmed by Vout and total VDD current agreeing with it to 10 µV and 10 nA. Fresh internal-node evidence would need a separately authorized run.",
+      "The CMRR mismatch record (cmrr_mismatch) joined its Av0 from the superseded inn-floating open-loop record, and its summary still states those Av0 values; this report keeps that join on open-loop-ac-floating-inn (selected, hash-pinned) rather than silently re-stamping the CMRR mismatch result as recomputed against the corrected Av0. That caveat is scoped to cmrr_mismatch alone: the PSRR+ (DC shelf) and CMRR systematic nominal-device floor rows are read from the batch cmrr-psrr record, whose Av0 is the in-deck AC-grounded-inn gain of the same deck (not a join), so they do reflect the corrected construction. Recomputing the CMRR mismatch result against the corrected Av0 needs separately authorized new evidence.",
+      "The corrected open-loop envelopes ran on the batch fleet, whose worker could not read the PDK release stamp (pdk_stamp_comparison not_comparable): the model deck is identified by its sha256 and the engine by its version, but run-time PDK release identity is not verified for this record (PDK provenance stays legacy/unverified).",
+      "The PSRR+ (DC shelf) row's ratified bound (>= 1.87 dB, DR-2) was derived from the 1.87 dB worst-case of the superseded floating-inn harness record, the record this binding supersedes; against the batch record the row now measures 26.9010753 dB worst-case, passing by 25.0310753 dB of margin over a floor derived from a measurement the record no longer carries. This report does not change the bound: reconciling it needs a decision record (tracked in issue #539).",
+      "Historical (superseded) evidence, record `cmrr-mismatch`: the selection declares its figures as evidence of netlist sha256:c71347288feb7061b593eadf24a45c9c6dcc855c2b377c89e1e70da884029bd3. A valid declaration names a superseded netlist, NOT the committed design netlist design/netlist/opamp_core.spice (sha256:8aba1b6b4fbdb79e421020de94c50210877666cc8de6458d16b560cef916bd19). The selection pins this record as context only, superseded by spec/decision-records/0015-mc-rows-superseded-evidence-across-netlist-change.md (DR-0015). Rows reading it (cmrr_mismatch) are UNVERIFIED on the committed design: the figures this report shows for them are that superseded netlist's evidence, kept as labelled context, and no value of this record is compared with a bound on behalf of the committed design netlist. Release condition: re-graded only from drawn-netlist klt yield evidence (#105), through a deliberate selection edit.",
+      "Historical (superseded) evidence, record `cmrr-psrr-harness`: the selection declares its figures as evidence of netlist sha256:c71347288feb7061b593eadf24a45c9c6dcc855c2b377c89e1e70da884029bd3. A valid declaration names a superseded netlist, NOT the committed design netlist design/netlist/opamp_core.spice (sha256:8aba1b6b4fbdb79e421020de94c50210877666cc8de6458d16b560cef916bd19). The selection pins this record as context only, superseded by spec/decision-records/0015-mc-rows-superseded-evidence-across-netlist-change.md (DR-0015). No row reads it directly. It is joined by cmrr-psrr:cmrr_psrr_klt.control.",
+      "Historical (superseded) evidence, record `input-offset-mc`: the selection declares its figures as evidence of netlist sha256:c71347288feb7061b593eadf24a45c9c6dcc855c2b377c89e1e70da884029bd3. A valid declaration names a superseded netlist, NOT the committed design netlist design/netlist/opamp_core.spice (sha256:8aba1b6b4fbdb79e421020de94c50210877666cc8de6458d16b560cef916bd19). The selection pins this record as context only, superseded by spec/decision-records/0015-mc-rows-superseded-evidence-across-netlist-change.md (DR-0015). Rows reading it (offset_mc_3sigma, offset_mc_total) are UNVERIFIED on the committed design: the figures this report shows for them are that superseded netlist's evidence, kept as labelled context, and no value of this record is compared with a bound on behalf of the committed design netlist. Release condition: re-graded only from drawn-netlist klt yield evidence (#105), through a deliberate selection edit.",
+      "Historical (superseded) evidence, record `open-loop-ac-floating-inn`: the selection declares its figures as evidence of netlist sha256:c71347288feb7061b593eadf24a45c9c6dcc855c2b377c89e1e70da884029bd3. A valid declaration names a superseded netlist, NOT the committed design netlist design/netlist/opamp_core.spice (sha256:8aba1b6b4fbdb79e421020de94c50210877666cc8de6458d16b560cef916bd19). The selection pins this record as context only, superseded by spec/decision-records/0015-mc-rows-superseded-evidence-across-netlist-change.md (DR-0015). No row reads it directly. It is joined by cmrr-mismatch:mc_samples.av0_join."
+    ],
+    "cmrr_psrr_klt_audit_rule": "CMRR/PSRR batch-envelope audit (issue #514): a record that selects the batch `klt sim` evidence (`cmrr_psrr_klt`: for each of the CMRR and PSRR direct decks the sha256-pinned envelope, selected request and bench body) is audited offline against it. Each envelope must decide all 45 grid corners exactly once, come from a batch job, name one ngspice version shared by both envelopes and the record's prose, and have simulated the selected DUT snapshot and the pinned bench body at the same pinned model deck; each request must carry the documented measurement definitions and limits unrelaxed and each bench body one CL the record states. Each request specifies only the two documented print-precision settings. The audit checks recorded initialization lines and digests against the request. A matching file digest identifies the contents a worker reported. Simulator application remains unverified. Per point every cell is recomputed from the envelopes (CMRR = Av0 - Acm0 and PSRR+ = Av0 - Avs0, in dB, read at the 10 mHz shelf), the two decks' Av0 must agree (1e-4 dB), both plateau guards must hold (0.05 dB), and the CSV cells must match the writer's nine-significant-digit rendering. The report grades CMRR and PSRR directly from the pinned envelope decimals. Acm0 must agree with the selected harness record kept as regression control (`control`, 1e-3 dB; its Av0, CMRR and PSRR are the superseded floating-inn figures and are never used). A stale DUT or bench hash, an edited request, an envelope/record mismatch or a contradictory simulator version is an error naming the corner and field.",
+    "comparison_rule": "Each ratified bound is compared literally: every valid grid point's raw measured value, scaled to the bound's unit, must satisfy the bound exactly as written in spec/target-spec.md (e.g. >= 37.8 means 37.7999 fails). No rounding, tolerance or precision convention is applied: no ratification record defines one, and choosing one is a spec decision, not the report's. The worst value rounded to the bound's written decimals is shown for information only and never gates a verdict. A point that fails its record's validity flags never contributes an extremum: it is counted as missing coverage, so a failed simulation point can only make a row INCOMPLETE, never PASS.",
+    "draws_audit_rule": "Offset Monte Carlo statistics audit (issue #199): a record that selects a raw draws population (`draws_csv`, pinned by sha256 beside its summary) has every published per-point statistic recomputed from that population exactly as sim/input-offset/run_offset_mc.sh computes it -- accumulation in draw order, mean = sum/n_pass, sample sigma with the N-1 denominator, three-sigma = 3 sigma, min/max over the passing draws, and worst-case total = |vos_systematic_det_v| + three-sigma. A committed summary cell passes only when it is that recomputed value as the bench serializes it (printf %.9g, nine significant digits), i.e. within half a unit in the 9th significant digit (5e-9 relative); a cell that differs beyond its own serialization is an error naming the point and the offending field. The draws population itself must be complete and singular: missing, duplicated, mismatched or non-finite PASS draws fail the record rather than quietly shrinking it. The negative-control (negctrl) draws are a separate population: audited on their own draws like every other point's, never pooled into the mismatch statistics.",
+    "environment": {
+      "design_netlist": "design/netlist/opamp_core.spice",
+      "design_netlist_normalized_sha256": "sha256:8aba1b6b4fbdb79e421020de94c50210877666cc8de6458d16b560cef916bd19",
+      "ngspice_pin": "ngspice-46",
+      "note": "every selected record must name this ngspice; a record that is not declared historical must have simulated this netlist (comment/blank lines ignored) and a mismatch is an error, never a silent mix; a record declared historical simulated the superseded netlist its declaration names instead (see the historical-evidence caveats)",
+      "pdk_pin": "IHP-GmbH/IHP-Open-PDK v0.3.0",
+      "pdk_pin_file": "sim/pdk.json",
+      "pdk_provenance": {
+        "error": [],
+        "legacy_unverified": [
+          "cmrr-mismatch",
+          "cmrr-psrr",
+          "cmrr-psrr-harness",
+          "input-cmr",
+          "input-noise",
+          "input-offset",
+          "input-offset-mc",
+          "open-loop-ac",
+          "open-loop-ac-floating-inn",
+          "output-swing",
+          "slew-rate"
+        ],
+        "note": "The configured release shown above (sim/pdk.json) is the CONFIGURED release, not run-time evidence. A record is `verified` only when its selection pins an environment sidecar (sim/tools/env_identity.py) whose model-closure and OSDI identity checks pass and whose configured release matches the current pin; `legacy-unverified` records keep their numerical results and electrical verdicts but carry NO run-time PDK provenance (it is not invented retroactively -- new runs and new records are needed)",
+        "pdk_reproducibility_verified": false,
+        "verified": []
+      }
+    },
+    "errors": [],
+    "historical_rule": "Historical (superseded) evidence across a netlist change (issue #628, DR-0015): a record declared `historical` in the selection is evidence of the superseded netlist its declaration names (the normalized netlist hash the evidence describes, and the decision record that supersedes it). The declaration exempts it from the same-netlist comparison and from nothing else: its sha256 pins, simulator policy, PDK provenance, grid identity, validity flags and every definition check are audited exactly as for any other record; its snapshot must hash to the declared value, that value must differ from the committed design netlist, and it joins only records carrying the same declaration. A row reads it only through a matching declaration and is then UNVERIFIED: the row's class and bound are unchanged, its figures are shown as labelled context for the superseded netlist, and no value measured on that netlist is compared with the bound on behalf of the committed design (meets_bound is not asserted). UNVERIFIED ranks with INCOMPLETE in the overall verdict, so a binding row whose only selected evidence is historical can never PASS the report. Such a row is re-graded only by new evidence simulated on the committed design netlist, selected through a deliberate edit of the selection.",
+    "icmr_klt_audit_rule": "Input-common-mode-range batch-envelope audit (issue #237): the `input-cmr` record may select the batch `klt sim` grid (`icmr_klt`: the sha256-pinned envelope, the request it ran and the bench body) instead of the local harness CSV. The definition does not change with the evidence: DR-0006's input-stage range, lower bound the `v(tail) = Vdsat(M5)` crossing and upper bound the pair-saturation crossing at each sample's own body bias, the ICMR row still Measured (not yet ratified). The envelope must decide all 45 grid corners exactly once, pass the bench's own integrity gate (the request has no ratified limit, so a failed measurement is an error, not a failing row), come from a batch job, name one ngspice version admitted by the sim/pdk.json floor, and have simulated the selected DUT snapshot and the pinned bench body at the pinned model deck; the request must carry the documented sweep (`dc Vcsw 0 1.32 250u`), every published measurement and its integrity limits unrelaxed, and the bench body must declare the load its record states. Because both bounds are read off replica cards, each replica is held to the DUT card it stands in for on model, w, l, ng and m (the bench's own gate), so a redrawn DUT cannot be measured against another device's edge. Per point every bound and state cell must be the envelope's own measurement at the bench writer's printf %.9g serialization, and the three validity flags (`op_pass`, `lo_located`, `hi_converged`) the writer's derivation from the reported quantities and the request's limits. The pin also names the bench's regression reference, PR #680's same-DUT comparison of this `klt sim` form against the local harness that defined the bounds; it must still read `agree` over the 45 points. The summary record itself: sim/input-cmr/klt/record.py derives records/<id>.csv and .md from the run's envelope and publishes them with the DUT snapshot and a selection entry. The run's own comparison with the harness record is not a control for a different DUT and is reported, never hidden.",
+    "inventory_coverage": [
+      {
+        "covered": true,
+        "row": "CMRR (mismatch-inclusive)"
+      },
+      {
+        "covered": true,
+        "row": "CMRR (systematic floor)"
+      },
+      {
+        "covered": true,
+        "row": "GBW (CL = 2 pF)"
+      },
+      {
+        "covered": true,
+        "row": "Input common-mode range"
+      },
+      {
+        "covered": true,
+        "row": "Input offset (3 sigma, MC)"
+      },
+      {
+        "covered": true,
+        "row": "Input offset (systematic)"
+      },
+      {
+        "covered": true,
+        "row": "Input-referred noise"
+      },
+      {
+        "covered": true,
+        "row": "Open-loop DC gain"
+      },
+      {
+        "covered": true,
+        "row": "Output swing"
+      },
+      {
+        "covered": true,
+        "row": "PSRR (DC shelf)"
+      },
+      {
+        "covered": true,
+        "row": "Phase margin"
+      },
+      {
+        "covered": true,
+        "row": "Quiescent power"
+      },
+      {
+        "covered": true,
+        "row": "Slew rate (CL = 2 pF)"
+      }
+    ],
+    "klt_audit_rule": "Open-loop `klt sim` raw-evidence audit (issue #101): a record that selects `klt_raw` (the AC and OP `klt sim` envelopes, the `klt pex --measure-command` measurement document, both requests and the bench circuit body, each sha256-pinned) is audited offline against them in place of the legacy `op_pass` / `gm_status` validity columns it does not carry. Both envelopes must be status pass with 45 unique passing corners (a corner carrying an error or warning diagnostic, or any diagnostic record that is not declared `info`, is not a decided corner and is an error naming it; klt's info-severity records such as dc_homotopy_recovery are narration and are admitted) and agree on engine, model deck, PDK and the simulated circuit: the DUT snapshot hash recorded in the envelope must be the selected snapshot's, and the bench body must be the pinned one with exactly one CL, `Lbreak inn out 1e18`, `Cinn_acgnd inn vss 1` (inn AC-grounded), the 10 uA `Iibias` reference and a 1 V AC source on inp; CL must be a load the record's own prose states. Per point the four graded cells are recomputed from the raw envelopes -- Av0 and GBW verbatim from the AC envelope, PM as 180 + degrees(phase at the 0 dB crossing), Iq as the OP envelope's total VDD current (-i(vdd), which INCLUDES the 10 uA ibias reference) -- and must equal the committed cell as the converter serializes it (printf %.6g), and must also equal the measurement document. The operating-point sanity the legacy `op_pass` applied is recomputed from the raw OP values where they exist: Vcm = VDD/2 (within the bench's 1e-4 fraction), |Vout - VDD/2| <= 0.15 VDD, 0.02 VDD <= Vout <= 0.98 VDD. The legacy check on the internal nodes (vd1, vd2, vtail) and the gain-margin `gm_status` are NOT re-measured by the corrected bench: the DC operating point does not depend on the AC ground element, so the selected `dc_continuity` record is joined as the stated evidence for them -- its point must have op_pass=1 and its Vout and total VDD current must agree with the corrected OP envelope within 10 uV and 10 nA; that dependence is disclosed, never presented as a fresh internal-node measurement. A missing, changed, stale-pinned or inconsistent artifact is an error naming the point and file.",
+    "noise_audit_rule": "Input-noise raw-evidence audit (issue #213): a record that selects raw noise artifacts (`noise_raw`, one sha256-pinned ngspice log and one sha256-pinned in-band spectrum per grid point) is audited offline against them, with the post-processing in sim/input-noise/noise_post.py -- the module run_noise_sweep.sh itself runs. Two independent checks per point: (1) integrated-log: `vni_int_vrms` must be the single NOISE_INOISE_TOTAL token of the pinned log, which the bench copies verbatim (so equality is exact, not toleranced); (2) spectrum-derived: the five spot densities, the flicker (A/f) and thermal (B) weighted-least-squares split, the flicker corner and flicker fraction, and the trapezoidal cross-check ratio against the logged total are recomputed from the pinned spectrum and each cell must equal the recomputed value as the bench serializes it (printf %.6g, six significant digits; `nan` where undefined). The trapezoidal spectrum integral is the bench's cross-check of the logged figure, never a substitute for it: neither check can mask the other. The spectrum must be the documented band (100 Hz - 1 MHz, 81 points, dec 20, strictly increasing) with finite positive samples; a missing, duplicated, malformed, non-finite or stale-pinned artifact is an error naming the point and file. A summary edited with its own hash refreshed still fails while the pinned raw artifacts disagree.",
+    "noise_klt_audit_rule": "Batch noise evidence (issue #502): when `noise_raw` names `batch` -- the envelope, the request it ran and the bench body -- the per-corner logs and spectra are the ones that `klt sim` run brought home, and they are bound to it before the audit above reads them: each log's integrated token is the number the envelope reports for that corner (exact) and each spot density is the envelope's within the rawfile's printed precision (1e-12 relative), so a pair filed under the wrong corner or edited after the run and re-pinned is refused. The envelope must be a complete batch run over the 45 points (a corner missing, duplicated, outside the grid, errored or inconclusive, or carrying an error or warning diagnostic, is an error naming it; klt's info-severity records such as dc_homotopy_recovery are narration and are admitted) that simulated the selected DUT snapshot and the pinned bench body on an identified ngspice admitted by the sim/pdk.json floor policy and agreeing with the summary's prose, and the request must still declare the documented band (`noise v(out) Vinp dec 20 100 1meg`), every measurement expression and the ratified 108.9 uVrms bound (a limit is never relaxed). The bench body's Cload must be a CL the record states. The cells themselves are audited exactly as for the local harness evidence: unchanged checks, unchanged tolerances. Operating-point source (issue #497): `klt sim` runs one noise analysis per corner, so the record carries no op_pass of its own; `noise_raw.batch.op_join` names another selected record of the same DUT (its netlist snapshot must hash-match this record's -- an operating point from another circuit is never joined silently) whose per-point vout_dc_v, vd1_dc_v, vd2_dc_v and vtail_dc_v re-derive the harness's operating-point gate (the shared sim/tools/op_sanity.py rule: |Vout - VDD/2| <= 0.15 VDD and every node within [0.02, 0.98] VDD). A source row missing, non-finite or failing that gate is an error naming the point; a batch noise record is never graded without its source. The harness's closed-loop-gain guard (0.9 to 1.1 at 100 Hz and 1 MHz) has no batch measurement and is not reproduced.",
+    "not_claimed": [
+      "Not item 5 or item 6 evidence: it is a generic, offline aggregation of harness-native records, not a `klt sim` or `klt yield` envelope, and the signoff manifest cites it for item 8 only.",
+      "Not a re-run: regenerating this report re-reads committed records; it does not re-simulate anything. Re-running the benches is the separate cold-start procedure in each sim/ bench README.",
+      "Not a claim that every T1 item is satisfied; post-layout (PEX) re-simulation does not exist yet, so every number here is pre-layout."
+    ],
+    "offset_klt_audit_rule": "Input-offset `klt sim` raw-evidence audit (issue #504): a record that selects `offset_klt_raw` (the null-sweep and closed-loop `klt sim` envelopes, both requests and both circuit bodies of sim/input-offset/klt/, each sha256-pinned, plus the selected same-DUT open-loop record the closed-loop referral joins Av0 from) is audited offline against them with the derivation in sim/input-offset/klt/offset_post.py -- the SAME module the bench's run.sh mints the record with. Both envelopes must cover the 45-point grid uniquely with no errored or inconclusive corner (a corner whose LIMIT check failed is evidence: a ratified bound miss is a result the row grades, never a reason to refuse the envelope; a corner carrying an error or warning diagnostic, or any diagnostic record that is not declared `info`, is not a decided corner and is an error naming it, while klt's info-severity records such as dc_homotopy_recovery are narration and are admitted), and must agree on engine, model deck, PDK and the simulated circuit: the DUT snapshot hash recorded in each envelope's netlist_closure must be the selected snapshot's, and each simulated bench body must be the pinned one -- the null body with its differential B-source drive and no feedback, the closed-loop body with `Lbreak inn out 1e18` and inp at Vcm -- each carrying exactly one CL the record's own prose states and the 10 uA `Iibias` reference. The requests must declare exactly the pinned measurement definitions and limits (the ratified +/- 21.9 mV [DR-2] bound lives in the null request). The simulator version is the envelopes' own engine identity, held to sim/pdk.json's toolchain floor (ngspice_min_major) when one is stated -- the fleet policy sim/tools/env_identity.py defines (#348) -- and to the exact pin otherwise. Av0 is joined per corner from the explicitly selected, hash-pinned open-loop record (`av0_join`): its own columns must spell each row's point_id (an Av0 bound to a foreign corner is an error naming the point), every grid point must have a finite Av0, and the join record's netlist snapshot must hash-match this record's (an Av0 from a different DUT is never joined silently). Per point every published cell is recomputed from the raw envelopes -- the signed null verbatim, vos_abs_v = |vos_null_v|, the local gain in dB, the rail-window node voltages, vout_cl_v, the closed-loop referral vos_cl = -(vout_cl - Vcm)*(1 + Av0)/Av0 and its method delta -- and must equal the committed cell as the converter serializes it (printf %.9g, nine significant digits; `nan` where undefined), with the validity flags op_pass / xcheck_pass re-derived by the harness's own rules (sim/tools/op_sanity.py rail window over Vd1, Vd2, Vtail and the output at the null, local gain >= 10 V/V, exactly one Vout = Vcm crossing; two-method agreement within max(200 uV, 5% |Vos|)). A missing, changed, stale-pinned or inconsistent artifact is an error naming the point and file; a genuine bound miss stays visible in the row, never masked by the validity cells.",
+    "overall": {
+      "fail_only_beyond_written_decimals": [],
+      "ratified_pass": 9,
+      "ratified_rows": 12,
+      "rule": "ERROR if any input is in error; else FAIL if any ratified (binding) row fails its bound; else INCOMPLETE if any non-pending row lacks full valid grid coverage; else PASS. Superseded rows are context and never FAIL the report; measured rows carry no bound; Area is PENDING. A row whose only selected evidence is a historical record of a superseded netlist is UNVERIFIED -- never PASS or FAIL on behalf of the committed design -- and ranks with INCOMPLETE.",
+      "unverified_rows": [
+        "cmrr_mismatch",
+        "offset_mc_3sigma",
+        "offset_mc_total"
+      ],
+      "verdict": "FAIL",
+      "verdict_counts": {
+        "FAIL": 3,
+        "MEASURED": 3,
+        "PASS": 9,
+        "PENDING": 1,
+        "UNVERIFIED": 3
+      }
+    },
+    "rows": [
+      {
+        "binding": true,
+        "bound": {
+          "op": ">=",
+          "unit": "dB",
+          "value": "37.8",
+          "written_decimals": 1
+        },
+        "class": "ratified",
+        "conditions": "open-loop AC, Vcm = VDD/2; Av0 read at the low-frequency shelf",
+        "conditions_provenance": "descriptive: selection text, not validated against the source record",
+        "coverage": {
+          "complete": true,
+          "expected": 45,
+          "grid": "pvt45",
+          "invalid": {},
+          "missing": [],
+          "observed": 45,
+          "valid": 45
+        },
+        "decision_record": "spec/decision-records/0002-target-spec-ratification.md",
+        "errors": [],
+        "extremum": "min",
+        "fails_only_beyond_written_decimals": false,
+        "id": "dc_gain",
+        "load": "CL = 2 pF [DR-1] (verified: ratified spec section 1 and the selected record both state it; record says 2e-12 F); no resistive load",
+        "load_check": {
+          "applicability": "applies",
+          "ratified_cl": "2 pF",
+          "selected_cl": "2 pF",
+          "source_states": [
+            "2e-12 F"
+          ],
+          "status": "verified"
+        },
+        "measured_best": {
+          "point": "mos_ss_-40C_1.32V",
+          "value": "50.5931"
+        },
+        "measured_worst": {
+          "point": "mos_fs_125C_1.08V",
+          "raw_margin": "4.8755",
+          "rounded_to_bound_decimals": "42.7",
+          "value": "42.6755"
+        },
+        "meets_bound": true,
+        "source": {
+          "column": "av0_db",
+          "csv": "sim/open-loop-ac/records/20261224-224038-47ee3d29.csv",
+          "csv_sha256": "sha256:654d5a5581120aa8aa04409b14ddcc9f213f3e94c18fe7af1cbefa452b0ddd2c",
+          "record": "open-loop-ac",
+          "scale_to_unit": "1"
+        },
+        "spec_row": "Open-loop DC gain",
+        "tag": "DR-2",
+        "unit": "dB",
+        "verdict": "PASS",
+        "violating_points": []
+      },
+      {
+        "binding": true,
+        "bound": {
+          "op": ">=",
+          "unit": "MHz",
+          "value": "4.74",
+          "written_decimals": 2
+        },
+        "class": "ratified",
+        "conditions": "open-loop AC, Vcm = VDD/2; unity-gain crossing of the open-loop response",
+        "conditions_provenance": "descriptive: selection text, not validated against the source record",
+        "coverage": {
+          "complete": true,
+          "expected": 45,
+          "grid": "pvt45",
+          "invalid": {},
+          "missing": [],
+          "observed": 45,
+          "valid": 45
+        },
+        "decision_record": "spec/decision-records/0002-target-spec-ratification.md",
+        "errors": [],
+        "extremum": "min",
+        "fails_only_beyond_written_decimals": false,
+        "id": "gbw",
+        "load": "CL = 2 pF [DR-1] (verified: ratified spec section 1 and the selected record both state it; record says 2e-12 F); no resistive load",
+        "load_check": {
+          "applicability": "applies",
+          "ratified_cl": "2 pF",
+          "selected_cl": "2 pF",
+          "source_states": [
+            "2e-12 F"
+          ],
+          "status": "verified"
+        },
+        "measured_best": {
+          "point": "mos_ff_-40C_1.32V",
+          "value": "13.7199"
+        },
+        "measured_worst": {
+          "point": "mos_ss_-40C_1.08V",
+          "raw_margin": "3.48819",
+          "rounded_to_bound_decimals": "8.23",
+          "value": "8.22819"
+        },
+        "meets_bound": true,
+        "source": {
+          "column": "gbw_hz",
+          "csv": "sim/open-loop-ac/records/20261224-224038-47ee3d29.csv",
+          "csv_sha256": "sha256:654d5a5581120aa8aa04409b14ddcc9f213f3e94c18fe7af1cbefa452b0ddd2c",
+          "record": "open-loop-ac",
+          "scale_to_unit": "1e-6"
+        },
+        "spec_row": "GBW (into stated CL = 2 pF)",
+        "tag": "DR-2",
+        "unit": "MHz",
+        "verdict": "PASS",
+        "violating_points": []
+      },
+      {
+        "binding": true,
+        "bound": {
+          "op": ">=",
+          "unit": "deg",
+          "value": "60",
+          "written_decimals": 0
+        },
+        "class": "ratified",
+        "conditions": "open-loop AC, Vcm = VDD/2; phase margin at the GBW crossing",
+        "conditions_provenance": "descriptive: selection text, not validated against the source record",
+        "coverage": {
+          "complete": true,
+          "expected": 45,
+          "grid": "pvt45",
+          "invalid": {},
+          "missing": [],
+          "observed": 45,
+          "valid": 45
+        },
+        "decision_record": "spec/decision-records/0002-target-spec-ratification.md",
+        "errors": [],
+        "extremum": "min",
+        "fails_only_beyond_written_decimals": false,
+        "id": "phase_margin",
+        "load": "CL = 2 pF [DR-1] (verified: ratified spec section 1 and the selected record both state it; record says 2e-12 F); no resistive load",
+        "load_check": {
+          "applicability": "applies",
+          "ratified_cl": "2 pF",
+          "selected_cl": "2 pF",
+          "source_states": [
+            "2e-12 F"
+          ],
+          "status": "verified"
+        },
+        "measured_best": {
+          "point": "mos_ss_-40C_1.08V",
+          "value": "72.2576"
+        },
+        "measured_worst": {
+          "point": "mos_ff_125C_1.32V",
+          "raw_margin": "0.4569",
+          "rounded_to_bound_decimals": "60",
+          "value": "60.4569"
+        },
+        "meets_bound": true,
+        "source": {
+          "column": "pm_deg",
+          "csv": "sim/open-loop-ac/records/20261224-224038-47ee3d29.csv",
+          "csv_sha256": "sha256:654d5a5581120aa8aa04409b14ddcc9f213f3e94c18fe7af1cbefa452b0ddd2c",
+          "record": "open-loop-ac",
+          "scale_to_unit": "1"
+        },
+        "spec_row": "Phase margin (at GBW, same CL)",
+        "tag": "DR-2",
+        "unit": "deg",
+        "verdict": "PASS",
+        "violating_points": []
+      },
+      {
+        "binding": true,
+        "bound": {
+          "op": ">=",
+          "unit": "V/µs",
+          "value": "7.51",
+          "written_decimals": 2
+        },
+        "class": "ratified",
+        "conditions": "large-signal step, input common mode Vcm = VDD/2, ±0.3 V-per-input antiphase drive, measured in the VDD/2 ± 0.15 V window; worse of the rising and falling edge per point",
+        "conditions_provenance": "descriptive: selection text, not validated against the source record",
+        "context": [
+          {
+            "label": "rising edge alone, worst",
+            "point": "mos_ss_-40C_1.08V",
+            "unit": "V/µs",
+            "value": "7.89061203"
+          },
+          {
+            "label": "falling edge alone, worst",
+            "point": "mos_ss_-40C_1.08V",
+            "unit": "V/µs",
+            "value": "7.51319133"
+          }
+        ],
+        "coverage": {
+          "complete": true,
+          "expected": 45,
+          "grid": "pvt45",
+          "invalid": {},
+          "missing": [],
+          "observed": 45,
+          "valid": 45
+        },
+        "decision_record": "spec/decision-records/0002-target-spec-ratification.md",
+        "errors": [],
+        "extremum": "min",
+        "fails_only_beyond_written_decimals": false,
+        "id": "slew_rate",
+        "load": "CL = 2 pF [DR-1] (verified: ratified spec section 1 and the selected record both state it; record says 2e-12 F); no resistive load",
+        "load_check": {
+          "applicability": "applies",
+          "ratified_cl": "2 pF",
+          "selected_cl": "2 pF",
+          "source_states": [
+            "2e-12 F"
+          ],
+          "status": "verified"
+        },
+        "measured_best": {
+          "point": "mos_ff_125C_1.32V",
+          "value": "9.73944154"
+        },
+        "measured_worst": {
+          "point": "mos_ss_-40C_1.08V",
+          "raw_margin": "0.00319133",
+          "rounded_to_bound_decimals": "7.51",
+          "value": "7.51319133"
+        },
+        "meets_bound": true,
+        "source": {
+          "column": "sr_worst_v_per_us",
+          "csv": "sim/slew-rate/records/20261224-223520-47ee3d29.csv",
+          "csv_sha256": "sha256:1ad50c1d6e33af7740e93dcf1c1e94193b3dc3d6a78428e871b9f52735025dbd",
+          "record": "slew-rate",
+          "scale_to_unit": "1"
+        },
+        "spec_row": "Slew rate (into stated CL = 2 pF)",
+        "tag": "DR-2",
+        "unit": "V/µs",
+        "verdict": "PASS",
+        "violating_points": []
+      },
+      {
+        "binding": true,
+        "bound": {
+          "op": "<=",
+          "unit": "µVrms",
+          "value": "108.9",
+          "written_decimals": 1
+        },
+        "class": "ratified",
+        "conditions": "unity-gain closed-loop .noise analysis, integrated over 100 Hz – 1 MHz (the band is part of the number); nominal devices, ideal ibias contributes no noise",
+        "conditions_provenance": "descriptive: selection text, not validated against the source record",
+        "context": [
+          {
+            "label": "spot density @ 100 Hz, worst",
+            "point": "mos_fs_125C_1.08V",
+            "unit": "µV/√Hz",
+            "value": "3.3667"
+          },
+          {
+            "label": "spot density @ 1 kHz, worst",
+            "point": "mos_fs_125C_1.08V",
+            "unit": "nV/√Hz",
+            "value": "1064.94"
+          },
+          {
+            "label": "spot density @ 1 MHz, worst",
+            "point": "mos_ss_125C_1.08V",
+            "unit": "nV/√Hz",
+            "value": "43.0629"
+          }
+        ],
+        "coverage": {
+          "complete": true,
+          "expected": 45,
+          "grid": "pvt45",
+          "invalid": {},
+          "missing": [],
+          "observed": 45,
+          "valid": 45
+        },
+        "decision_record": "spec/decision-records/0002-target-spec-ratification.md",
+        "errors": [],
+        "extremum": "max",
+        "fails_only_beyond_written_decimals": false,
+        "id": "input_noise",
+        "load": "CL = 2 pF [DR-1] (verified: ratified spec section 1 and the selected record both state it; record says 2e-12 F); no resistive load",
+        "load_check": {
+          "applicability": "applies",
+          "ratified_cl": "2 pF",
+          "selected_cl": "2 pF",
+          "source_states": [
+            "2e-12 F"
+          ],
+          "status": "verified"
+        },
+        "measured_best": {
+          "point": "mos_ff_-40C_1.32V",
+          "value": "72.95298058389"
+        },
+        "measured_worst": {
+          "point": "mos_fs_125C_1.08V",
+          "raw_margin": "3.3668484124",
+          "rounded_to_bound_decimals": "105.5",
+          "value": "105.5331515876"
+        },
+        "meets_bound": true,
+        "source": {
+          "column": "vni_int_vrms",
+          "csv": "sim/input-noise/records/20261224-223520-47ee3d29.csv",
+          "csv_sha256": "sha256:63db6ae48bab10bff9b84654f6ec507a8c39510d663bb26bb9b0d5e7c32ed27e",
+          "record": "input-noise",
+          "scale_to_unit": "1e6"
+        },
+        "spec_row": "Input-referred noise (100 Hz – 1 MHz integrated)",
+        "tag": "DR-2",
+        "unit": "µVrms",
+        "verdict": "PASS",
+        "violating_points": []
+      },
+      {
+        "binding": true,
+        "bound": {
+          "op": "<=",
+          "unit": "mV",
+          "value": "21.9",
+          "written_decimals": 1
+        },
+        "class": "ratified",
+        "conditions": "DC, Vcm = VDD/2, perfectly matched (nominal) devices; magnitude of the null-method offset, cross-checked per point by a closed-loop method (xcheck_pass)",
+        "conditions_provenance": "descriptive: selection text, not validated against the source record",
+        "context": [
+          {
+            "label": "largest disagreement between the two methods",
+            "point": "mos_ss_-40C_1.08V",
+            "unit": "mV",
+            "value": "-0.0605882517"
+          }
+        ],
+        "coverage": {
+          "complete": true,
+          "expected": 45,
+          "grid": "pvt45",
+          "invalid": {},
+          "missing": [],
+          "observed": 45,
+          "valid": 45
+        },
+        "decision_record": "spec/decision-records/0002-target-spec-ratification.md",
+        "errors": [],
+        "extremum": "absmax",
+        "fails_only_beyond_written_decimals": false,
+        "id": "offset_systematic",
+        "load": "CL = 2 pF [DR-1] attached; a DC analysis is independent of it (applicability: DC, not a load claim); no resistive load",
+        "load_check": {
+          "applicability": "dc_ignored",
+          "ratified_cl": "2 pF",
+          "selected_cl": "2 pF",
+          "source_states": [
+            "2e-12 F"
+          ],
+          "status": "not_applicable"
+        },
+        "measured_best": {
+          "point": "mos_sf_-40C_1.32V",
+          "value": "0.0294189012"
+        },
+        "measured_worst": {
+          "point": "mos_ss_-40C_1.08V",
+          "raw_margin": "19.08882319",
+          "rounded_to_bound_decimals": "2.8",
+          "value": "2.81117681"
+        },
+        "meets_bound": true,
+        "source": {
+          "column": "vos_null_v",
+          "csv": "sim/input-offset/records/20261224-225009-47ee3d29.csv",
+          "csv_sha256": "sha256:cfa2c1230d2da272f432bbf8c3675479098105d7da2c6dfee44426f701262d02",
+          "record": "input-offset",
+          "scale_to_unit": "1e3"
+        },
+        "spec_row": "Input-referred offset — systematic (deterministic, corner-only)",
+        "tag": "DR-2",
+        "unit": "mV",
+        "verdict": "PASS",
+        "violating_points": []
+      },
+      {
+        "binding": true,
+        "bound": {
+          "op": ">=",
+          "unit": "dB",
+          "value": "26.68",
+          "written_decimals": 2
+        },
+        "class": "ratified",
+        "conditions": "per point: joined open-loop Av0 minus the +3σ point of the 300-draw common-mode-gain distribution, mean + 3σ taken in the LINEAR domain (DR-0004); SG13G2 per-corner mismatch decks + process corners; DC shelf",
+        "conditions_provenance": "descriptive: selection text, not validated against the source record",
+        "context": [
+          {
+            "label": "worst single drawn sample (dB-domain minimum, not the ratified statistic)",
+            "point": "mos_ss_-40C_1.08V",
+            "unit": "dB",
+            "value": "25.942"
+          },
+          {
+            "label": "worst +3σ figure at 1 kHz",
+            "point": "mos_ss_-40C_1.08V",
+            "unit": "dB",
+            "value": "26.6844"
+          }
+        ],
+        "coverage": {
+          "complete": true,
+          "expected": 45,
+          "grid": "pvt45",
+          "invalid": {},
+          "missing": [],
+          "observed": 45,
+          "valid": 45
+        },
+        "decision_record": "spec/decision-records/0004-cmrr-mismatch-inclusive-ratification.md",
+        "errors": [],
+        "extremum": "min",
+        "historical": {
+          "netlist_normalized_sha256": "sha256:c71347288feb7061b593eadf24a45c9c6dcc855c2b377c89e1e70da884029bd3",
+          "release_condition": "re-graded only from drawn-netlist klt yield evidence (#105), through a deliberate selection edit",
+          "superseded_by": "spec/decision-records/0015-mc-rows-superseded-evidence-across-netlist-change.md"
+        },
+        "id": "cmrr_mismatch",
+        "load": "CL = 2 pF [DR-1] (verified: ratified spec section 1 and the selected record both state it; record says 2e-12 F); no resistive load",
+        "load_check": {
+          "applicability": "applies",
+          "ratified_cl": "2 pF",
+          "selected_cl": "2 pF",
+          "source_states": [
+            "2e-12 F"
+          ],
+          "status": "verified"
+        },
+        "measured_best": {
+          "point": "mos_ss_125C_1.08V",
+          "value": "37.57"
+        },
+        "measured_worst": {
+          "point": "mos_ss_-40C_1.08V",
+          "value": "26.6826"
+        },
+        "source": {
+          "column": "cmrr_3sigma_db",
+          "csv": "sim/cmrr-mismatch/records/20260921-172304-65f5fb4.csv",
+          "csv_sha256": "sha256:d64d9b3a39b9ac82cef4c4ce94be29390f4e33b3bc9295c48601c7ea1c2f8875",
+          "record": "cmrr-mismatch",
+          "scale_to_unit": "1"
+        },
+        "spec_row": "CMRR — mismatch-inclusive (+3σ of Acm, linear domain)",
+        "tag": "DR-4",
+        "unit": "dB",
+        "verdict": "UNVERIFIED"
+      },
+      {
+        "binding": false,
+        "bound": {
+          "op": ">=",
+          "unit": "dB",
+          "value": "30.75",
+          "written_decimals": 2
+        },
+        "class": "superseded",
+        "conditions": "perfectly matched devices; Av0 - Acm0 in dB from one batch deck (two DUT copies, Av0 with inn AC-grounded, in-phase common-mode gain on the other); DC shelf (10 mHz read), plateau guard 0.05 dB; Acm0 cross-checked against the harness regression control",
+        "conditions_provenance": "descriptive: selection text, not validated against the source record",
+        "coverage": {
+          "complete": true,
+          "expected": 45,
+          "grid": "pvt45",
+          "invalid": {},
+          "missing": [],
+          "observed": 45,
+          "valid": 45
+        },
+        "decision_record": "spec/decision-records/0002-target-spec-ratification.md",
+        "errors": [],
+        "extremum": "min",
+        "fails_only_beyond_written_decimals": false,
+        "id": "cmrr_systematic",
+        "load": "CL = 2 pF [DR-1] (verified: ratified spec section 1 and the selected record both state it; record says 2 pF); no resistive load",
+        "load_check": {
+          "applicability": "applies",
+          "ratified_cl": "2 pF",
+          "selected_cl": "2 pF",
+          "source_states": [
+            "2 pF"
+          ],
+          "status": "verified"
+        },
+        "measured_best": {
+          "point": "mos_sf_-40C_1.32V",
+          "value": "47.04634668565"
+        },
+        "measured_worst": {
+          "point": "mos_ss_-40C_1.08V",
+          "raw_margin": "-3.1640870369",
+          "rounded_to_bound_decimals": "27.59",
+          "value": "27.5859129631"
+        },
+        "meets_bound": false,
+        "source": {
+          "column": "cmrr_db",
+          "csv": "sim/cmrr-psrr/records/20261224-224019-47ee3d29.csv",
+          "csv_sha256": "sha256:517dbddc37bcc891ce0c2d37aea691d7693fb291d5cf9cda1074291e3c82274f",
+          "envelope": {
+            "path": "sim/cmrr-psrr/klt/records/20261224-224019-47ee3d29.cmrr.sim.json",
+            "sha256": "sha256:d061100b07cc3ce82f2b98439bed12ee25ee4baee552e7266d3eab0758eb31eb"
+          },
+          "record": "cmrr-psrr",
+          "scale_to_unit": "1"
+        },
+        "spec_row": "CMRR — systematic nominal-device floor (superseded by DR-4, context)",
+        "tag": "DR-2, superseded by DR-4",
+        "unit": "dB",
+        "verdict": "FAIL",
+        "violating_points": [
+          "mos_sf_-40C_1.08V",
+          "mos_ss_-40C_1.08V",
+          "mos_ss_125C_1.08V",
+          "mos_ss_27C_1.08V"
+        ]
+      },
+      {
+        "binding": true,
+        "bound": {
+          "op": ">=",
+          "unit": "dB",
+          "value": "1.87",
+          "written_decimals": 2
+        },
+        "class": "ratified",
+        "conditions": "Av0 - Avs0 in dB from one batch deck (two DUT copies, Av0 with inn AC-grounded, VDD-to-output gain on the other; PSRR+, vss is ground), DC shelf (10 mHz read), plateau guard 0.05 dB; ideal external 10 µA ibias contributes no supply ripple. The selected November direct deck reports the DC shelf and its plateau guard. The October AC-grounded batch record 20261015-103521-0f41068 reports 1 kHz PSRR with Av0 joined from a separate open-loop run. The row uses only measurements from the selected direct deck.",
+        "conditions_provenance": "descriptive: selection text, not validated against the source record",
+        "coverage": {
+          "complete": true,
+          "expected": 45,
+          "grid": "pvt45",
+          "invalid": {},
+          "missing": [],
+          "observed": 45,
+          "valid": 45
+        },
+        "decision_record": "spec/decision-records/0002-target-spec-ratification.md",
+        "errors": [],
+        "extremum": "min",
+        "fails_only_beyond_written_decimals": false,
+        "id": "psrr",
+        "load": "CL = 2 pF [DR-1] (verified: ratified spec section 1 and the selected record both state it; record says 2 pF); no resistive load",
+        "load_check": {
+          "applicability": "applies",
+          "ratified_cl": "2 pF",
+          "selected_cl": "2 pF",
+          "source_states": [
+            "2 pF"
+          ],
+          "status": "verified"
+        },
+        "measured_best": {
+          "point": "mos_ff_-40C_1.32V",
+          "value": "108.7057139085"
+        },
+        "measured_worst": {
+          "point": "mos_ss_-40C_1.08V",
+          "raw_margin": "41.39417532105",
+          "rounded_to_bound_decimals": "43.26",
+          "value": "43.26417532105"
+        },
+        "meets_bound": true,
+        "source": {
+          "column": "psrr_db",
+          "csv": "sim/cmrr-psrr/records/20261224-224019-47ee3d29.csv",
+          "csv_sha256": "sha256:517dbddc37bcc891ce0c2d37aea691d7693fb291d5cf9cda1074291e3c82274f",
+          "envelope": {
+            "path": "sim/cmrr-psrr/klt/records/20261224-223555-47ee3d29.direct.sim.json",
+            "sha256": "sha256:c4abfbf6032f86de6e107164b6fe494126cfc22e0136b3776a89723f6effd2d5"
+          },
+          "record": "cmrr-psrr",
+          "scale_to_unit": "1"
+        },
+        "spec_row": "PSRR+ (DC shelf)",
+        "tag": "DR-2",
+        "unit": "dB",
+        "verdict": "PASS",
+        "violating_points": []
+      },
+      {
+        "binding": true,
+        "bound": {
+          "op": ">=",
+          "unit": "mV",
+          "value": "251",
+          "written_decimals": 0
+        },
+        "class": "ratified",
+        "conditions": "open-loop differential DC transfer curve, −6 dB incremental-gain criterion",
+        "conditions_provenance": "descriptive: selection text, not validated against the source record",
+        "coverage": {
+          "complete": true,
+          "expected": 45,
+          "grid": "pvt45",
+          "invalid": {},
+          "missing": [],
+          "observed": 45,
+          "valid": 45
+        },
+        "decision_record": "spec/decision-records/0002-target-spec-ratification.md",
+        "errors": [],
+        "extremum": "min",
+        "fails_only_beyond_written_decimals": false,
+        "id": "swing_headroom_vdd",
+        "load": "CL = 2 pF [DR-1] (verified: ratified spec section 1 and the selected record both state it; record says 2 pF); NO resistive load (an upper bound; a loaded-row decision is separate)",
+        "load_check": {
+          "applicability": "applies",
+          "ratified_cl": "2 pF",
+          "selected_cl": "2 pF",
+          "source_states": [
+            "2 pF"
+          ],
+          "status": "verified"
+        },
+        "measured_best": {
+          "point": "mos_ss_125C_1.32V",
+          "value": "272.279314"
+        },
+        "measured_worst": {
+          "point": "mos_ff_-40C_1.08V",
+          "raw_margin": "-50.657686",
+          "rounded_to_bound_decimals": "200",
+          "value": "200.342314"
+        },
+        "meets_bound": false,
+        "source": {
+          "column": "headroom_hi_v",
+          "csv": "sim/output-swing/records/20261224-223555-47ee3d29.csv",
+          "csv_sha256": "sha256:10af320012a32f88bf8a1641809ea2a57d7800b3adce2c108b6dc241eea84975",
+          "record": "output-swing",
+          "scale_to_unit": "1e3"
+        },
+        "spec_row": "Output swing — headroom from VDD",
+        "tag": "DR-2",
+        "unit": "mV",
+        "verdict": "FAIL",
+        "violating_points": [
+          "mos_ff_-40C_1.08V",
+          "mos_ff_-40C_1.20V",
+          "mos_ff_-40C_1.32V",
+          "mos_ff_27C_1.08V",
+          "mos_ff_27C_1.20V",
+          "mos_ff_27C_1.32V",
+          "mos_fs_-40C_1.08V",
+          "mos_fs_-40C_1.20V",
+          "mos_fs_-40C_1.32V",
+          "mos_fs_27C_1.08V",
+          "mos_fs_27C_1.20V",
+          "mos_fs_27C_1.32V",
+          "mos_sf_-40C_1.08V",
+          "mos_sf_-40C_1.20V",
+          "mos_sf_-40C_1.32V",
+          "mos_sf_27C_1.08V",
+          "mos_sf_27C_1.20V",
+          "mos_sf_27C_1.32V",
+          "mos_ss_-40C_1.08V",
+          "mos_ss_-40C_1.20V",
+          "mos_ss_-40C_1.32V",
+          "mos_ss_27C_1.08V",
+          "mos_ss_27C_1.20V",
+          "mos_ss_27C_1.32V",
+          "mos_tt_-40C_1.08V",
+          "mos_tt_-40C_1.20V",
+          "mos_tt_-40C_1.32V",
+          "mos_tt_27C_1.08V",
+          "mos_tt_27C_1.20V",
+          "mos_tt_27C_1.32V"
+        ]
+      },
+      {
+        "binding": true,
+        "bound": {
+          "op": ">=",
+          "unit": "mV",
+          "value": "141",
+          "written_decimals": 0
+        },
+        "class": "ratified",
+        "conditions": "open-loop differential DC transfer curve, −6 dB incremental-gain criterion",
+        "conditions_provenance": "descriptive: selection text, not validated against the source record",
+        "coverage": {
+          "complete": true,
+          "expected": 45,
+          "grid": "pvt45",
+          "invalid": {},
+          "missing": [],
+          "observed": 45,
+          "valid": 45
+        },
+        "decision_record": "spec/decision-records/0002-target-spec-ratification.md",
+        "errors": [],
+        "extremum": "min",
+        "fails_only_beyond_written_decimals": false,
+        "id": "swing_headroom_vss",
+        "load": "CL = 2 pF [DR-1] (verified: ratified spec section 1 and the selected record both state it; record says 2 pF); NO resistive load (an upper bound; a loaded-row decision is separate)",
+        "load_check": {
+          "applicability": "applies",
+          "ratified_cl": "2 pF",
+          "selected_cl": "2 pF",
+          "source_states": [
+            "2 pF"
+          ],
+          "status": "verified"
+        },
+        "measured_best": {
+          "point": "mos_sf_125C_1.32V",
+          "value": "206.840519"
+        },
+        "measured_worst": {
+          "point": "mos_fs_-40C_1.08V",
+          "raw_margin": "-15.194103",
+          "rounded_to_bound_decimals": "126",
+          "value": "125.805897"
+        },
+        "meets_bound": false,
+        "source": {
+          "column": "headroom_lo_v",
+          "csv": "sim/output-swing/records/20261224-223555-47ee3d29.csv",
+          "csv_sha256": "sha256:10af320012a32f88bf8a1641809ea2a57d7800b3adce2c108b6dc241eea84975",
+          "record": "output-swing",
+          "scale_to_unit": "1e3"
+        },
+        "spec_row": "Output swing — headroom from VSS",
+        "tag": "DR-2",
+        "unit": "mV",
+        "verdict": "FAIL",
+        "violating_points": [
+          "mos_ff_-40C_1.08V",
+          "mos_ff_-40C_1.20V",
+          "mos_ff_-40C_1.32V",
+          "mos_fs_-40C_1.08V",
+          "mos_fs_-40C_1.20V",
+          "mos_fs_-40C_1.32V",
+          "mos_sf_-40C_1.08V",
+          "mos_sf_-40C_1.20V",
+          "mos_sf_-40C_1.32V",
+          "mos_ss_-40C_1.08V",
+          "mos_ss_-40C_1.20V",
+          "mos_ss_-40C_1.32V",
+          "mos_tt_-40C_1.08V",
+          "mos_tt_-40C_1.20V",
+          "mos_tt_-40C_1.32V"
+        ]
+      },
+      {
+        "binding": true,
+        "bound": {
+          "op": ">=",
+          "unit": "V",
+          "value": "0.571",
+          "written_decimals": 3
+        },
+        "class": "ratified",
+        "conditions": "open-loop differential DC transfer curve, −6 dB incremental-gain criterion",
+        "conditions_provenance": "descriptive: selection text, not validated against the source record",
+        "coverage": {
+          "complete": true,
+          "expected": 45,
+          "grid": "pvt45",
+          "invalid": {},
+          "missing": [],
+          "observed": 45,
+          "valid": 45
+        },
+        "decision_record": "spec/decision-records/0002-target-spec-ratification.md",
+        "errors": [],
+        "extremum": "min",
+        "fails_only_beyond_written_decimals": false,
+        "id": "swing_span",
+        "load": "CL = 2 pF [DR-1] (verified: ratified spec section 1 and the selected record both state it; record says 2 pF); NO resistive load (an upper bound; a loaded-row decision is separate)",
+        "load_check": {
+          "applicability": "applies",
+          "ratified_cl": "2 pF",
+          "selected_cl": "2 pF",
+          "source_states": [
+            "2 pF"
+          ],
+          "status": "verified"
+        },
+        "measured_best": {
+          "point": "mos_ff_-40C_1.32V",
+          "value": "0.970377808"
+        },
+        "measured_worst": {
+          "point": "mos_ss_125C_1.08V",
+          "raw_margin": "0.062473102",
+          "rounded_to_bound_decimals": "0.633",
+          "value": "0.633473102"
+        },
+        "meets_bound": true,
+        "source": {
+          "column": "swing_span_v",
+          "csv": "sim/output-swing/records/20261224-223555-47ee3d29.csv",
+          "csv_sha256": "sha256:10af320012a32f88bf8a1641809ea2a57d7800b3adce2c108b6dc241eea84975",
+          "record": "output-swing",
+          "scale_to_unit": "1"
+        },
+        "spec_row": "Output swing — tracking span",
+        "tag": "DR-2",
+        "unit": "V",
+        "verdict": "PASS",
+        "violating_points": []
+      },
+      {
+        "binding": true,
+        "bound": {
+          "op": "<=",
+          "unit": "µA",
+          "value": "119.7",
+          "written_decimals": 1
+        },
+        "class": "ratified",
+        "conditions": "total VDD current (-i(vdd)) at the open-loop bench's DC operating point, INCLUDING the external 10 µA ibias reference (the bench's Iibias element, checked in the pinned bench body); the corrected record carries no separate signal-path-only column",
+        "conditions_provenance": "descriptive: selection text, not validated against the source record",
+        "coverage": {
+          "complete": true,
+          "expected": 45,
+          "grid": "pvt45",
+          "invalid": {},
+          "missing": [],
+          "observed": 45,
+          "valid": 45
+        },
+        "decision_record": "spec/decision-records/0002-target-spec-ratification.md",
+        "errors": [],
+        "extremum": "max",
+        "fails_only_beyond_written_decimals": false,
+        "id": "quiescent_current",
+        "load": "CL = 2 pF [DR-1] attached; a DC analysis is independent of it (applicability: DC, not a load claim); no resistive load",
+        "load_check": {
+          "applicability": "dc_ignored",
+          "ratified_cl": "2 pF",
+          "selected_cl": "2 pF",
+          "source_states": [
+            "2e-12 F"
+          ],
+          "status": "not_applicable"
+        },
+        "measured_best": {
+          "point": "mos_ss_-40C_1.08V",
+          "value": "75.511"
+        },
+        "measured_worst": {
+          "point": "mos_ff_125C_1.32V",
+          "raw_margin": "34.8476",
+          "rounded_to_bound_decimals": "84.9",
+          "value": "84.8524"
+        },
+        "meets_bound": true,
+        "source": {
+          "column": "iq_a",
+          "csv": "sim/open-loop-ac/records/20261224-224038-47ee3d29.csv",
+          "csv_sha256": "sha256:654d5a5581120aa8aa04409b14ddcc9f213f3e94c18fe7af1cbefa452b0ddd2c",
+          "record": "open-loop-ac",
+          "scale_to_unit": "1e6"
+        },
+        "spec_row": "Quiescent power (total VDD current Iq)",
+        "tag": "DR-2",
+        "unit": "µA",
+        "verdict": "PASS",
+        "violating_points": []
+      },
+      {
+        "binding": false,
+        "class": "measured",
+        "conditions": "device-mismatch Monte Carlo, N = 300 draws per point, campaign seed 20260921; SG13G2 <corner>_mismatch sections layered on the process corners; FIXED 1.20 V supply",
+        "conditions_provenance": "descriptive: selection text, not validated against the source record",
+        "context": [
+          {
+            "label": "σ(Vos), smallest",
+            "point": "mos_ff_mismatch_-40C_1.20V",
+            "unit": "mV",
+            "value": "8.81067829"
+          },
+          {
+            "label": "σ(Vos), largest",
+            "point": "mos_ss_mismatch_125C_1.20V",
+            "unit": "mV",
+            "value": "9.13321623"
+          },
+          {
+            "label": "negative control (plain section, zero mismatch) σ(Vos)",
+            "point": "mos_tt_negctrl_27C_1.20V",
+            "unit": "mV",
+            "value": "1.73762193E-14"
+          }
+        ],
+        "coverage": {
+          "complete": true,
+          "expected": 16,
+          "grid": "offset_mc15",
+          "invalid": {},
+          "missing": [],
+          "observed": 16,
+          "valid": 16
+        },
+        "decision_record": "spec/decision-records/0002-target-spec-ratification.md",
+        "errors": [],
+        "extremum": "max",
+        "historical": {
+          "netlist_normalized_sha256": "sha256:c71347288feb7061b593eadf24a45c9c6dcc855c2b377c89e1e70da884029bd3",
+          "release_condition": "re-graded only from drawn-netlist klt yield evidence (#105), through a deliberate selection edit",
+          "superseded_by": "spec/decision-records/0015-mc-rows-superseded-evidence-across-netlist-change.md"
+        },
+        "id": "offset_mc_3sigma",
+        "load": "CL = 2 pF [DR-1] attached; a DC analysis is independent of it (applicability: DC, not a load claim); no resistive load",
+        "load_check": {
+          "applicability": "dc_ignored",
+          "ratified_cl": "2 pF",
+          "selected_cl": "2 pF",
+          "source_states": [],
+          "status": "not_applicable"
+        },
+        "measured_best": {
+          "point": "mos_ff_mismatch_-40C_1.20V",
+          "value": "26.4320349"
+        },
+        "measured_worst": {
+          "point": "mos_ss_mismatch_125C_1.20V",
+          "value": "27.3996487"
+        },
+        "source": {
+          "column": "three_sigma_v",
+          "csv": "sim/input-offset/records/mc-20260921-174056-0a509fb.csv",
+          "csv_sha256": "sha256:aaf45e4d1e6f45a4069bb057b774948a6dedaea47be6bc364f80e9d3d73b4434",
+          "record": "input-offset-mc",
+          "scale_to_unit": "1e3"
+        },
+        "spec_row": "Input-referred offset — mismatch-driven random 3σ (measured [P], not ratified)",
+        "tag": "P (DR-0002 residual (b), re-ratification pending)",
+        "unit": "mV",
+        "verdict": "UNVERIFIED"
+      },
+      {
+        "binding": false,
+        "class": "measured",
+        "conditions": "per point: |systematic offset at the same corner/temperature, 1.20 V| + 3σ of the drawn distribution; FIXED 1.20 V supply",
+        "conditions_provenance": "descriptive: selection text, not validated against the source record",
+        "coverage": {
+          "complete": true,
+          "expected": 16,
+          "grid": "offset_mc15",
+          "invalid": {},
+          "missing": [],
+          "observed": 16,
+          "valid": 16
+        },
+        "decision_record": "spec/decision-records/0002-target-spec-ratification.md",
+        "errors": [],
+        "extremum": "max",
+        "historical": {
+          "netlist_normalized_sha256": "sha256:c71347288feb7061b593eadf24a45c9c6dcc855c2b377c89e1e70da884029bd3",
+          "release_condition": "re-graded only from drawn-netlist klt yield evidence (#105), through a deliberate selection edit",
+          "superseded_by": "spec/decision-records/0015-mc-rows-superseded-evidence-across-netlist-change.md"
+        },
+        "id": "offset_mc_total",
+        "load": "CL = 2 pF [DR-1] attached; a DC analysis is independent of it (applicability: DC, not a load claim); no resistive load",
+        "load_check": {
+          "applicability": "dc_ignored",
+          "ratified_cl": "2 pF",
+          "selected_cl": "2 pF",
+          "source_states": [],
+          "status": "not_applicable"
+        },
+        "measured_best": {
+          "point": "mos_sf_mismatch_-40C_1.20V",
+          "value": "38.892429"
+        },
+        "measured_worst": {
+          "point": "mos_fs_mismatch_125C_1.20V",
+          "value": "46.6868332"
+        },
+        "source": {
+          "column": "vos_total_wc_det_plus_3sigma_v",
+          "csv": "sim/input-offset/records/mc-20260921-174056-0a509fb.csv",
+          "csv_sha256": "sha256:aaf45e4d1e6f45a4069bb057b774948a6dedaea47be6bc364f80e9d3d73b4434",
+          "record": "input-offset-mc",
+          "scale_to_unit": "1e3"
+        },
+        "spec_row": "Input-referred offset — worst single-PVT |systematic| + 3σ (measured [P], not ratified)",
+        "tag": "P (DR-0002 residual (b), re-ratification pending)",
+        "unit": "mV",
+        "verdict": "UNVERIFIED"
+      },
+      {
+        "binding": false,
+        "class": "measured",
+        "conditions": "open-loop common-mode sweep, differential input pinned at zero; lower bound at the measured Vdsat(M5) knee (m5_headroom), upper bound at pair saturation (pair_saturation); nominal matched devices",
+        "conditions_provenance": "descriptive: selection text, not validated against the source record",
+        "context": [
+          {
+            "count": 15,
+            "label": "points where the measured range excludes the nominal Vcm = VDD/2",
+            "of": 45
+          }
+        ],
+        "coverage": {
+          "complete": true,
+          "expected": 45,
+          "grid": "pvt45",
+          "invalid": {},
+          "missing": [],
+          "observed": 45,
+          "valid": 45
+        },
+        "decision_record": "spec/decision-records/0002-target-spec-ratification.md",
+        "errors": [],
+        "extremum": "min",
+        "id": "icmr_span",
+        "load": "CL = 2 pF [DR-1] (verified: ratified spec section 1 and the selected record both state it; record says 2e-12 F); no resistive load",
+        "load_check": {
+          "applicability": "applies",
+          "ratified_cl": "2 pF",
+          "selected_cl": "2 pF",
+          "source_states": [
+            "2e-12 F"
+          ],
+          "status": "verified"
+        },
+        "measured_best": {
+          "point": "mos_ff_-40C_1.32V",
+          "value": "0.692356793"
+        },
+        "measured_worst": {
+          "point": "mos_ss_125C_1.08V",
+          "value": "0.264202421"
+        },
+        "source": {
+          "column": "icmr_span_v",
+          "csv": "sim/input-cmr/records/20261224-225039-47ee3d29.csv",
+          "csv_sha256": "sha256:6735521764cc85a809f5e92459429843eaac903c535fe4aa206c7cb229bb64ad",
+          "record": "input-cmr",
+          "scale_to_unit": "1"
+        },
+        "spec_row": "Input common-mode range — span (measured, not ratified)",
+        "tag": "P (pre-dates ratification, not part of DR-2)",
+        "unit": "V",
+        "verdict": "MEASURED"
+      },
+      {
+        "binding": false,
+        "class": "measured",
+        "conditions": "worst (highest) lower common-mode bound, m5_headroom criterion",
+        "conditions_provenance": "descriptive: selection text, not validated against the source record",
+        "coverage": {
+          "complete": true,
+          "expected": 45,
+          "grid": "pvt45",
+          "invalid": {},
+          "missing": [],
+          "observed": 45,
+          "valid": 45
+        },
+        "decision_record": "spec/decision-records/0002-target-spec-ratification.md",
+        "errors": [],
+        "extremum": "max",
+        "id": "icmr_lower",
+        "load": "CL = 2 pF [DR-1] (verified: ratified spec section 1 and the selected record both state it; record says 2e-12 F); no resistive load",
+        "load_check": {
+          "applicability": "applies",
+          "ratified_cl": "2 pF",
+          "selected_cl": "2 pF",
+          "source_states": [
+            "2e-12 F"
+          ],
+          "status": "verified"
+        },
+        "measured_best": {
+          "point": "mos_ff_125C_1.32V",
+          "value": "0.476192805"
+        },
+        "measured_worst": {
+          "point": "mos_ss_-40C_1.08V",
+          "value": "0.649283973"
+        },
+        "source": {
+          "column": "icmr_lo_v",
+          "csv": "sim/input-cmr/records/20261224-225039-47ee3d29.csv",
+          "csv_sha256": "sha256:6735521764cc85a809f5e92459429843eaac903c535fe4aa206c7cb229bb64ad",
+          "record": "input-cmr",
+          "scale_to_unit": "1"
+        },
+        "spec_row": "Input common-mode range — lower bound (measured, not ratified)",
+        "tag": "P (pre-dates ratification, not part of DR-2)",
+        "unit": "V",
+        "verdict": "MEASURED"
+      },
+      {
+        "binding": false,
+        "class": "measured",
+        "conditions": "worst (lowest) upper common-mode bound, pair_saturation criterion",
+        "conditions_provenance": "descriptive: selection text, not validated against the source record",
+        "coverage": {
+          "complete": true,
+          "expected": 45,
+          "grid": "pvt45",
+          "invalid": {},
+          "missing": [],
+          "observed": 45,
+          "valid": 45
+        },
+        "decision_record": "spec/decision-records/0002-target-spec-ratification.md",
+        "errors": [],
+        "extremum": "min",
+        "id": "icmr_upper",
+        "load": "CL = 2 pF [DR-1] (verified: ratified spec section 1 and the selected record both state it; record says 2e-12 F); no resistive load",
+        "load_check": {
+          "applicability": "applies",
+          "ratified_cl": "2 pF",
+          "selected_cl": "2 pF",
+          "source_states": [
+            "2e-12 F"
+          ],
+          "status": "verified"
+        },
+        "measured_best": {
+          "point": "mos_sf_-40C_1.32V",
+          "value": "1.27396703"
+        },
+        "measured_worst": {
+          "point": "mos_fs_125C_1.08V",
+          "value": "0.814474659"
+        },
+        "source": {
+          "column": "icmr_hi_v",
+          "csv": "sim/input-cmr/records/20261224-225039-47ee3d29.csv",
+          "csv_sha256": "sha256:6735521764cc85a809f5e92459429843eaac903c535fe4aa206c7cb229bb64ad",
+          "record": "input-cmr",
+          "scale_to_unit": "1"
+        },
+        "spec_row": "Input common-mode range — upper bound (measured, not ratified)",
+        "tag": "P (pre-dates ratification, not part of DR-2)",
+        "unit": "V",
+        "verdict": "MEASURED"
+      },
+      {
+        "class": "pending",
+        "conditions": null,
+        "conditions_provenance": "descriptive: selection text, not validated against the source record",
+        "decision_record": "spec/decision-records/0002-target-spec-ratification.md",
+        "errors": [],
+        "id": "area",
+        "load": null,
+        "load_check": null,
+        "pending_reason": "a post-layout property with no ratified bound and no bench; stays pending until its own decision record (DR-0002 residual (a))",
+        "spec_row": "Area",
+        "tag": "TBD-12 (DR-0002 residual (a))",
+        "verdict": "PENDING"
+      }
+    ],
+    "samples_audit_rule": "CMRR mismatch statistics audit (issue #208): a record that selects raw sample files (`mc_samples`, one sha256-pinned `<point>_mc_samples.txt` per grid point) has every published per-point statistic recomputed offline from those samples by the SAME function the bench uses (sim/cmrr-mismatch/mc_samples.py point_stats): the strict parser (exactly one finite OP and one AC record per draw), the op_fail / plateau_fail acceptance rules with the pinned thresholds, the accepted/excluded counts, the LINEAR-domain Acm mean and N-1 sample sigma, and the DR-0004 bound Av0 - 20log10(mean + 3 sigma). Each committed cell must equal the recomputed value as the bench serializes it (printf %.6g, six significant digits). Av0 is joined from the explicitly selected, hash-pinned deterministic record (`av0_join`), never taken from the summary. A summary edited coherently (mean, sigma and CMRR together) while the pinned samples stay unchanged is an error naming the point and field, as is any unparseable, truncated, duplicated or stale-pinned population.",
+    "schema": "sg13g2-opamp/characterization-report/2",
+    "selection": {
+      "path": "signoff/characterization/selection.json",
+      "sha256": "sha256:f4133cdc3fdb4559d538f4fa109841ad849b33332d9d3150548ab7e47e09b8b0"
+    },
+    "slew_audit_rule": "Slew-rate raw-evidence audit (issue #227): a record that selects raw transient evidence (`slew_raw`, one sha256-pinned `wrdata` v(out) waveform and one sha256-pinned rendered bench netlist per grid point, plus the measurement configuration) is audited offline against it, with the measurement in sim/slew-rate/slew_post.py -- the module run_slew_sweep.sh itself runs. The configuration (edge intervals, outer and inner windows) must be exactly the bench's, and the supply, common-mode voltage, step schedule and stop time of each pinned rendered netlist must agree with it. Per point the four edge rates (first interpolated crossing of the window edges inside the edge interval), the worse edge, the waveform extrema, the window limits and the waveform-derived linearity and traverse flags are recomputed, and each committed cell must equal the recomputed value as the bench serializes it (printf %.6g, six significant digits; flags 0/1), with no tolerance beyond that serialization. A waveform that is missing, changed, assigned to another point, non-finite, out of time order or without the needed crossings cannot yield a passing measurement. A summary edited coherently (rise, fall and worst together, hash refreshed) still fails while the pinned waveforms disagree.",
+    "slew_klt_audit_rule": "Slew-rate batch-envelope audit (issue #501): a record that selects the batch `klt sim` evidence (`slew_klt`: the sha256-pinned envelope, the request it ran and the bench body) is audited offline against it without the local harness's waveforms. The envelope must decide all 45 grid corners exactly once (a corner that misses a limit is a failing row, never an error; an errored, inconclusive, duplicate, missing or out-of-grid corner is), come from a batch job, name one consistent ngspice version, and have simulated the selected DUT snapshot and the pinned bench body at the pinned model deck; the request must carry the documented crossing definitions and integrity limits unrelaxed. Per point both edge rates and the inner rates are recomputed from the measured window crossings (0.3 V outer, 0.15 V inner span), with the linearity ratios, the worse edge min(rise, fall) and the four validity flags derived from the reported quantities and the request's limits. Summary rates must match within the sim/slew-rate/klt/compare.py tolerance (2e-3 relative), DC node voltages within 1e-6 V + 1e-3 relative, and flags exactly; a missing or non-positive crossing, an edited worst edge, a stale DUT hash or a contradictory simulator version is an error naming the corner and field. The load is the bench body's single Cload, which must be one the record's prose states. The summary record itself (issue #497): sim/slew-rate/klt/run.sh mints records/<id>.csv and .md from the run's envelope through sim/slew-rate/slew_post.py -- the rates from the four measured crossings, the four validity flags from the reported quantities and the request's limits, the derivation this audit re-applies -- and publishes them with the DUT snapshot and a selection entry before the harness comparison runs, so a changed DUT that disagrees with the old harness record still gets its record.",
+    "sources": {
+      "cmrr-mismatch": {
+        "csv": "sim/cmrr-mismatch/records/20260921-172304-65f5fb4.csv",
+        "csv_sha256": "sha256:d64d9b3a39b9ac82cef4c4ce94be29390f4e33b3bc9295c48601c7ea1c2f8875",
+        "definition_checks": [
+          "cmrr_linear_3sigma",
+          "cmrr_mc_statistics"
+        ],
+        "expected_points": 45,
+        "filter": null,
+        "grid": "pvt45",
+        "historical": {
+          "netlist_normalized_sha256": "sha256:c71347288feb7061b593eadf24a45c9c6dcc855c2b377c89e1e70da884029bd3",
+          "superseded_by": "spec/decision-records/0015-mc-rows-superseded-evidence-across-netlist-change.md"
+        },
+        "invalid_points": {},
+        "md": "sim/cmrr-mismatch/records/20260921-172304-65f5fb4.md",
+        "md_sha256": "sha256:aa0a4104a5eb23d371d8199922166cef9a68824646734d9b67b04f8feb7e15fb",
+        "missing_points": [],
+        "netlist_snapshot": "sim/cmrr-mismatch/netlist-snapshots/20260921-172304-65f5fb4/opamp_core.spice",
+        "netlist_snapshot_sha256": "sha256:4cddebec6a043f682bb74a463ac3e72112f33ad341d19575a0606f276e18db37",
+        "ngspice": "ngspice-46",
+        "observed_points": 45,
+        "pdk_provenance": {
+          "status": "legacy-unverified"
+        },
+        "samples": {
+          "acceptance": {
+            "op_mid_frac": "0.15",
+            "op_rail_frac": "0.02",
+            "plateau_tol_db": "0.05"
+          },
+          "av0_join": "open-loop-ac-floating-inn",
+          "draws": 13500,
+          "files": 45,
+          "pins_sha256": "sha256:590ea76d7a81112916c92797092120eebbd03e0927cf49dd4c5a9cb232f2b0dc",
+          "status": "verified"
+        },
+        "valid_points": 45,
+        "valid_when": [
+          [
+            "mc_n_ok",
+            ">=",
+            "300"
+          ],
+          [
+            "mc_n_excluded",
+            "==",
+            "0"
+          ],
+          [
+            "op_fail",
+            "==",
+            "0"
+          ],
+          [
+            "plateau_fail",
+            "==",
+            "0"
+          ]
+        ]
+      },
+      "cmrr-psrr": {
+        "cmrr_psrr_klt": {
+          "cload_f": 2e-12,
+          "control": "cmrr-psrr-harness",
+          "control_note": "the harness control simulated another netlist, so its Acm0 is not this DUT's and is not compared: the same-DUT Acm0 regression check (wrong common-mode stimulus?) is lost for this record. Still checked: the pinned bench bodies' stimulus (unit AC magnitude), the two decks' shared Av0 and both plateau guards.",
+          "control_same_dut": false,
+          "jobs": {
+            "cmrr": [
+              "klt-sim-04503f215817",
+              "klt-sim-147300c46bd1",
+              "klt-sim-2ff7f13863dc",
+              "klt-sim-a6092202c651",
+              "klt-sim-f1f2e96e7dc2"
+            ],
+            "psrr": [
+              "klt-sim-28b23032a255",
+              "klt-sim-64d6eef0bff6",
+              "klt-sim-962b6b35f50d",
+              "klt-sim-e159722dc1ee",
+              "klt-sim-ec80163fd97e"
+            ]
+          },
+          "ngspice_init": {
+            "cmrr": {
+              "diagnostics": [
+                {
+                  "code": "batch_ngspice_init_unverified",
+                  "feature": "options.ngspice_init",
+                  "jobs": [
+                    {
+                      "fleet_index": 0,
+                      "job_id": "klt-sim-04503f215817",
+                      "request_identity": "digest_reported"
+                    },
+                    {
+                      "fleet_index": 1,
+                      "job_id": "klt-sim-2ff7f13863dc",
+                      "request_identity": "digest_reported"
+                    },
+                    {
+                      "fleet_index": 2,
+                      "job_id": "klt-sim-f1f2e96e7dc2",
+                      "request_identity": "digest_reported"
+                    },
+                    {
+                      "fleet_index": 3,
+                      "job_id": "klt-sim-a6092202c651",
+                      "request_identity": "digest_reported"
+                    },
+                    {
+                      "fleet_index": 4,
+                      "job_id": "klt-sim-147300c46bd1",
+                      "request_identity": "digest_reported"
+                    }
+                  ],
+                  "message": "Worker reports do not confirm that ngspice applied options.ngspice_init. Jobs marked digest_reported reported the requested init contents. For jobs marked unverified, the request identity is also unknown.",
+                  "severity": "warning",
+                  "simulator_application": "unverified"
+                }
+              ],
+              "jobs_with_matching_digest": [
+                "klt-sim-04503f215817",
+                "klt-sim-147300c46bd1",
+                "klt-sim-2ff7f13863dc",
+                "klt-sim-a6092202c651",
+                "klt-sim-f1f2e96e7dc2"
+              ],
+              "requested_lines": [
+                "set measureprec=12",
+                "set numdgt=12"
+              ],
+              "simulator_application": "unverified"
+            },
+            "psrr": {
+              "diagnostics": [
+                {
+                  "code": "batch_ngspice_init_unverified",
+                  "feature": "options.ngspice_init",
+                  "jobs": [
+                    {
+                      "fleet_index": 0,
+                      "job_id": "klt-sim-28b23032a255",
+                      "request_identity": "digest_reported"
+                    },
+                    {
+                      "fleet_index": 1,
+                      "job_id": "klt-sim-962b6b35f50d",
+                      "request_identity": "digest_reported"
+                    },
+                    {
+                      "fleet_index": 2,
+                      "job_id": "klt-sim-e159722dc1ee",
+                      "request_identity": "digest_reported"
+                    },
+                    {
+                      "fleet_index": 3,
+                      "job_id": "klt-sim-64d6eef0bff6",
+                      "request_identity": "digest_reported"
+                    },
+                    {
+                      "fleet_index": 4,
+                      "job_id": "klt-sim-ec80163fd97e",
+                      "request_identity": "digest_reported"
+                    }
+                  ],
+                  "message": "Worker reports do not confirm that ngspice applied options.ngspice_init. Jobs marked digest_reported reported the requested init contents. For jobs marked unverified, the request identity is also unknown.",
+                  "severity": "warning",
+                  "simulator_application": "unverified"
+                }
+              ],
+              "jobs_with_matching_digest": [
+                "klt-sim-28b23032a255",
+                "klt-sim-64d6eef0bff6",
+                "klt-sim-962b6b35f50d",
+                "klt-sim-e159722dc1ee",
+                "klt-sim-ec80163fd97e"
+              ],
+              "requested_lines": [
+                "set measureprec=12",
+                "set numdgt=12"
+              ],
+              "simulator_application": "unverified"
+            }
+          },
+          "pins_sha256": "sha256:a25c6ad61e2a36a5472995c88a58678dbf2306e54413727a6908d4714beb2871",
+          "points": 45,
+          "status": "verified"
+        },
+        "csv": "sim/cmrr-psrr/records/20261224-224019-47ee3d29.csv",
+        "csv_sha256": "sha256:517dbddc37bcc891ce0c2d37aea691d7693fb291d5cf9cda1074291e3c82274f",
+        "definition_checks": [
+          "cmrr_psrr_klt_audit"
+        ],
+        "expected_points": 45,
+        "filter": null,
+        "grid": "pvt45",
+        "invalid_points": {},
+        "md": "sim/cmrr-psrr/records/20261224-224019-47ee3d29.md",
+        "md_sha256": "sha256:0d891a7196f213e103de5d28e6d87613ed9c5b509be837f8b73174725bf2dcdc",
+        "missing_points": [],
+        "netlist_snapshot": "sim/cmrr-psrr/netlist-snapshots/20261224-224019-47ee3d29/opamp_core.spice",
+        "netlist_snapshot_sha256": "sha256:6f2107107ee9903a465d4e06ffe9333c97d0635bb01d33f74fcf568cc9d588cc",
+        "ngspice": "ngspice-47",
+        "observed_points": 45,
+        "pdk_provenance": {
+          "status": "legacy-unverified"
+        },
+        "valid_points": 45,
+        "valid_when": []
+      },
+      "cmrr-psrr-harness": {
+        "csv": "sim/cmrr-psrr/records/20260921-151815-707b34c.csv",
+        "csv_sha256": "sha256:ede23361c795e73e0476da9ea4f3f05140af1a6927fb6878fca2ee2c4f728c6a",
+        "definition_checks": [],
+        "expected_points": 45,
+        "filter": null,
+        "grid": "pvt45",
+        "historical": {
+          "netlist_normalized_sha256": "sha256:c71347288feb7061b593eadf24a45c9c6dcc855c2b377c89e1e70da884029bd3",
+          "superseded_by": "spec/decision-records/0015-mc-rows-superseded-evidence-across-netlist-change.md"
+        },
+        "invalid_points": {},
+        "md": "sim/cmrr-psrr/records/20260921-151815-707b34c.md",
+        "md_sha256": "sha256:c3a2755afbb6da8112d8fc87569bbd893d5a08e04f1a046c77f740a305022e36",
+        "missing_points": [],
+        "netlist_snapshot": "sim/cmrr-psrr/netlist-snapshots/20260921-151815-707b34c/opamp_core.spice",
+        "netlist_snapshot_sha256": "sha256:4cddebec6a043f682bb74a463ac3e72112f33ad341d19575a0606f276e18db37",
+        "ngspice": "ngspice-46",
+        "observed_points": 45,
+        "pdk_provenance": {
+          "status": "legacy-unverified"
+        },
+        "valid_points": 45,
+        "valid_when": [
+          [
+            "op_pass",
+            "==",
+            "1"
+          ]
+        ]
+      },
+      "input-cmr": {
+        "csv": "sim/input-cmr/records/20261224-225039-47ee3d29.csv",
+        "csv_sha256": "sha256:6735521764cc85a809f5e92459429843eaac903c535fe4aa206c7cb229bb64ad",
+        "definition_checks": [
+          "icmr_klt_audit"
+        ],
+        "expected_points": 45,
+        "filter": null,
+        "grid": "pvt45",
+        "icmr_klt": {
+          "cload_f": 2e-12,
+          "job": "klt-sim-87b61b2e51fa",
+          "pins_sha256": "sha256:b5f79f2fa205e63297d34afeba4383425dd85ee33d7dba8113f5a77157cd2862",
+          "points": 45,
+          "regression_reference": "sim/input-cmr/klt/records/20261215-040944-10113ba8.compare.json",
+          "status": "verified"
+        },
+        "invalid_points": {},
+        "md": "sim/input-cmr/records/20261224-225039-47ee3d29.md",
+        "md_sha256": "sha256:7600debe35fb265051ee96d81bb2534ee7adc9ccad7f5e26c3444d6442dc492e",
+        "missing_points": [],
+        "netlist_snapshot": "sim/input-cmr/netlist-snapshots/20261224-225039-47ee3d29/opamp_core.spice",
+        "netlist_snapshot_sha256": "sha256:6f2107107ee9903a465d4e06ffe9333c97d0635bb01d33f74fcf568cc9d588cc",
+        "ngspice": "ngspice-47",
+        "observed_points": 45,
+        "pdk_provenance": {
+          "status": "legacy-unverified"
+        },
+        "valid_points": 45,
+        "valid_when": [
+          [
+            "op_pass",
+            "==",
+            "1"
+          ],
+          [
+            "lo_located",
+            "==",
+            "1"
+          ],
+          [
+            "hi_converged",
+            "==",
+            "1"
+          ]
+        ]
+      },
+      "input-noise": {
+        "csv": "sim/input-noise/records/20261224-223520-47ee3d29.csv",
+        "csv_sha256": "sha256:63db6ae48bab10bff9b84654f6ec507a8c39510d663bb26bb9b0d5e7c32ed27e",
+        "definition_checks": [
+          "noise_raw_audit"
+        ],
+        "expected_points": 45,
+        "filter": null,
+        "grid": "pvt45",
+        "invalid_points": {},
+        "md": "sim/input-noise/records/20261224-223520-47ee3d29.md",
+        "md_sha256": "sha256:bbbae2ca84063266c32d9d2b8bdb73bcb8f0c3a812eac9eea8d82ae7cd413e63",
+        "missing_points": [],
+        "netlist_snapshot": "sim/input-noise/netlist-snapshots/20261224-223520-47ee3d29/opamp_core.spice",
+        "netlist_snapshot_sha256": "sha256:6f2107107ee9903a465d4e06ffe9333c97d0635bb01d33f74fcf568cc9d588cc",
+        "ngspice": "ngspice-47",
+        "noise_raw": {
+          "band": {
+            "hi_hz": "1e+06",
+            "lo_hz": "100",
+            "points": 81,
+            "points_per_decade": 20
+          },
+          "batch": {
+            "envelope": "sim/input-noise/klt/records/20261224-223520-47ee3d29.sim.json",
+            "job": "klt-sim-4dcea51ef444",
+            "op_join": {
+              "csv": "sim/open-loop-ac/records/20261224-224038-47ee3d29.csv",
+              "guards": {
+                "clgain": "not reproduced: klt sim runs one noise analysis per corner, so the harness's closed-loop-gain guard (0.9 <= clgain <= 1.1 at 100 Hz and at 1 MHz) has no batch measurement",
+                "op_pass": "reproduced: the shared sim/tools/op_sanity.py gate (|Vout - VDD/2| <= 0.15 VDD, and Vout, Vd1, Vd2, Vtail each within [0.02, 0.98] VDD) re-derived from the source record's per-point vout_dc_v, vd1_dc_v, vd2_dc_v and vtail_dc_v; a source row missing, non-finite or failing the gate is an error naming the point"
+              },
+              "record": "open-loop-ac",
+              "status": "verified"
+            },
+            "pins_sha256": "sha256:c153f31e6a2c444c3b7f645c1acb45e4b236e3a6a39792aacd229932670cf977",
+            "status": "verified"
+          },
+          "pins_sha256": "sha256:91ef3cedb19a3a89c938e64823013ce0d919c801d138fadf0fc13eca2f3e3952",
+          "points": 45,
+          "status": "verified"
+        },
+        "observed_points": 45,
+        "pdk_provenance": {
+          "status": "legacy-unverified"
+        },
+        "valid_points": 45,
+        "valid_when": []
+      },
+      "input-offset": {
+        "csv": "sim/input-offset/records/20261224-225009-47ee3d29.csv",
+        "csv_sha256": "sha256:cfa2c1230d2da272f432bbf8c3675479098105d7da2c6dfee44426f701262d02",
+        "definition_checks": [
+          "offset_magnitude",
+          "offset_klt_audit"
+        ],
+        "expected_points": 45,
+        "filter": null,
+        "grid": "pvt45",
+        "invalid_points": {},
+        "md": "sim/input-offset/records/20261224-225009-47ee3d29.md",
+        "md_sha256": "sha256:0e701c24513dc090381242d353269a8eb4aa45b3feec945ca1a3981b8e315e6b",
+        "missing_points": [],
+        "netlist_snapshot": "sim/input-offset/netlist-snapshots/20261224-225009-47ee3d29/opamp_core.spice",
+        "netlist_snapshot_sha256": "sha256:6f2107107ee9903a465d4e06ffe9333c97d0635bb01d33f74fcf568cc9d588cc",
+        "ngspice": "ngspice-47",
+        "observed_points": 45,
+        "offset_klt_raw": {
+          "av0_join": "open-loop-ac",
+          "av0_join_csv": "sim/open-loop-ac/records/20261224-224038-47ee3d29.csv",
+          "jobs": {
+            "cl": "klt-sim-ec75d16c5633",
+            "null": "klt-sim-7c56357919bd"
+          },
+          "pins_sha256": "sha256:927c4cacc34c520c8c5ce9c8c3d9ebdd417ccf9f93be1036d5cdc1489a5fa1ac",
+          "points": 45,
+          "status": "verified"
+        },
+        "pdk_provenance": {
+          "status": "legacy-unverified"
+        },
+        "valid_points": 45,
+        "valid_when": [
+          [
+            "op_pass",
+            "==",
+            "1"
+          ],
+          [
+            "xcheck_pass",
+            "==",
+            "1"
+          ]
+        ]
+      },
+      "input-offset-mc": {
+        "csv": "sim/input-offset/records/mc-20260921-174056-0a509fb.csv",
+        "csv_sha256": "sha256:aaf45e4d1e6f45a4069bb057b774948a6dedaea47be6bc364f80e9d3d73b4434",
+        "definition_checks": [
+          "offset_mc_statistics"
+        ],
+        "draws": {
+          "csv": "sim/input-offset/records/mc-20260921-174056-0a509fb-draws.csv",
+          "draws": 4800,
+          "passing_draws": 4800,
+          "points": 16,
+          "sha256": "sha256:70b7e0aa31016278eec1a949641fe14c7305f966be93bfd9b17c2ceadcb2a75a",
+          "status": "verified"
+        },
+        "expected_points": 16,
+        "filter": {
+          "column": "mode",
+          "equals": "mismatch"
+        },
+        "grid": "offset_mc15",
+        "historical": {
+          "netlist_normalized_sha256": "sha256:c71347288feb7061b593eadf24a45c9c6dcc855c2b377c89e1e70da884029bd3",
+          "superseded_by": "spec/decision-records/0015-mc-rows-superseded-evidence-across-netlist-change.md"
+        },
+        "invalid_points": {},
+        "md": "sim/input-offset/records/mc-20260921-174056-0a509fb.md",
+        "md_sha256": "sha256:b007656df04e546d666e31a3b602259c9efa46330a993e660ee7786b420206f8",
+        "missing_points": [],
+        "netlist_snapshot": "sim/input-offset/netlist-snapshots/mc-20260921-174056-0a509fb/opamp_core.spice",
+        "netlist_snapshot_sha256": "sha256:4cddebec6a043f682bb74a463ac3e72112f33ad341d19575a0606f276e18db37",
+        "ngspice": "ngspice-46",
+        "observed_points": 16,
+        "pdk_provenance": {
+          "status": "legacy-unverified"
+        },
+        "valid_points": 16,
+        "valid_when": [
+          [
+            "status",
+            "==",
+            "PASS"
+          ],
+          [
+            "n_draws",
+            ">=",
+            "300"
+          ],
+          [
+            "n_pass",
+            "==col",
+            "n_draws"
+          ]
+        ]
+      },
+      "open-loop-ac": {
+        "csv": "sim/open-loop-ac/records/20261224-224038-47ee3d29.csv",
+        "csv_sha256": "sha256:654d5a5581120aa8aa04409b14ddcc9f213f3e94c18fe7af1cbefa452b0ddd2c",
+        "definition_checks": [
+          "open_loop_klt_audit"
+        ],
+        "expected_points": 45,
+        "filter": null,
+        "grid": "pvt45",
+        "invalid_points": {},
+        "klt_raw": {
+          "cload_f": 2e-12,
+          "ibias_a": 1e-05,
+          "jobs": {
+            "ac": "klt-sim-e15f9ca50f24",
+            "op": "klt-sim-3aeb2942647c"
+          },
+          "pins_sha256": "sha256:0663764769b6b553691c0104e46a33c646c1754ddc3f0df7b59f5622341f7f7f",
+          "points": 45,
+          "schematic_op": true,
+          "status": "verified"
+        },
+        "md": "sim/open-loop-ac/records/20261224-224038-47ee3d29.md",
+        "md_sha256": "sha256:b7f7692ed068f437d1ddb88293ef7bc9412b46a74a99513aaaf724b70d965150",
+        "missing_points": [],
+        "netlist_snapshot": "sim/open-loop-ac/netlist-snapshots/20261224-224038-47ee3d29/opamp_core.spice",
+        "netlist_snapshot_sha256": "sha256:6f2107107ee9903a465d4e06ffe9333c97d0635bb01d33f74fcf568cc9d588cc",
+        "ngspice": "ngspice-47",
+        "observed_points": 45,
+        "pdk_provenance": {
+          "status": "legacy-unverified"
+        },
+        "valid_points": 45,
+        "valid_when": []
+      },
+      "open-loop-ac-floating-inn": {
+        "csv": "sim/open-loop-ac/records/20260910-221601-22feaba.csv",
+        "csv_sha256": "sha256:dd71064b760d418ecd0250441370dae46e8ea0ff10771af2dd4ac8f241777d0b",
+        "definition_checks": [],
+        "expected_points": 45,
+        "filter": null,
+        "grid": "pvt45",
+        "historical": {
+          "netlist_normalized_sha256": "sha256:c71347288feb7061b593eadf24a45c9c6dcc855c2b377c89e1e70da884029bd3",
+          "superseded_by": "spec/decision-records/0015-mc-rows-superseded-evidence-across-netlist-change.md"
+        },
+        "invalid_points": {},
+        "md": "sim/open-loop-ac/records/20260910-221601-22feaba.md",
+        "md_sha256": "sha256:01988711eec6320f7a5219fb231e5ecb0713fb9444ffd7121cb0a72dfb2483cf",
+        "missing_points": [],
+        "netlist_snapshot": "sim/open-loop-ac/netlist-snapshots/20260910-221601-22feaba/opamp_core.spice",
+        "netlist_snapshot_sha256": "sha256:d1526468a8e218ea43ee2b0f62913a06400d338e0d28f189348f3957da490ab4",
+        "ngspice": "ngspice-46",
+        "observed_points": 45,
+        "pdk_provenance": {
+          "status": "legacy-unverified"
+        },
+        "valid_points": 45,
+        "valid_when": [
+          [
+            "op_pass",
+            "==",
+            "1"
+          ],
+          [
+            "gm_status",
+            "==",
+            "measured"
+          ]
+        ]
+      },
+      "output-swing": {
+        "csv": "sim/output-swing/records/20261224-223555-47ee3d29.csv",
+        "csv_sha256": "sha256:10af320012a32f88bf8a1641809ea2a57d7800b3adce2c108b6dc241eea84975",
+        "definition_checks": [
+          "swing_raw_audit"
+        ],
+        "expected_points": 45,
+        "filter": null,
+        "grid": "pvt45",
+        "invalid_points": {},
+        "md": "sim/output-swing/records/20261224-223555-47ee3d29.md",
+        "md_sha256": "sha256:fbad63140d37c0aa639b54debf9da6fd91636a1a7d23d1c029a021a593fa7b3f",
+        "missing_points": [],
+        "netlist_snapshot": "sim/output-swing/netlist-snapshots/20261224-223555-47ee3d29/opamp_core.spice",
+        "netlist_snapshot_sha256": "sha256:6f2107107ee9903a465d4e06ffe9333c97d0635bb01d33f74fcf568cc9d588cc",
+        "ngspice": "ngspice-47",
+        "observed_points": 45,
+        "pdk_provenance": {
+          "status": "legacy-unverified"
+        },
+        "swing_two_pass": {
+          "pins_sha256": "sha256:43ef2023f579e229da4f66407e76c47880477eaddd04b9d4c7a990122b04f5b9",
+          "points": 45,
+          "status": "verified"
+        },
+        "valid_points": 45,
+        "valid_when": [
+          [
+            "op_pass",
+            "==",
+            "1"
+          ]
+        ]
+      },
+      "slew-rate": {
+        "csv": "sim/slew-rate/records/20261224-223520-47ee3d29.csv",
+        "csv_sha256": "sha256:1ad50c1d6e33af7740e93dcf1c1e94193b3dc3d6a78428e871b9f52735025dbd",
+        "definition_checks": [
+          "slew_worse_edge",
+          "slew_klt_audit"
+        ],
+        "expected_points": 45,
+        "filter": null,
+        "grid": "pvt45",
+        "invalid_points": {},
+        "md": "sim/slew-rate/records/20261224-223520-47ee3d29.md",
+        "md_sha256": "sha256:5a94d69937f013e948ca943062da45cc21d2f610e19580c312421a3f5cbb2c65",
+        "missing_points": [],
+        "netlist_snapshot": "sim/slew-rate/netlist-snapshots/20261224-223520-47ee3d29/opamp_core.spice",
+        "netlist_snapshot_sha256": "sha256:6f2107107ee9903a465d4e06ffe9333c97d0635bb01d33f74fcf568cc9d588cc",
+        "ngspice": "ngspice-47",
+        "observed_points": 45,
+        "pdk_provenance": {
+          "status": "legacy-unverified"
+        },
+        "slew_klt": {
+          "cload_f": 2e-12,
+          "job": "klt-sim-2f232679ca44",
+          "pins_sha256": "sha256:7400f4681c3902783df68572cd0cddcdaace1db512642c66f7d1291d96412c04",
+          "points": 45,
+          "status": "verified"
+        },
+        "valid_points": 45,
+        "valid_when": [
+          [
+            "op_pass",
+            "==",
+            "1"
+          ],
+          [
+            "linearity_pass",
+            "==",
+            "1"
+          ],
+          [
+            "traverse_pass",
+            "==",
+            "1"
+          ],
+          [
+            "drive_pass",
+            "==",
+            "1"
+          ]
+        ]
+      }
+    },
+    "spec_coverage": [
+      {
+        "covered": true,
+        "row": "Open-loop DC gain"
+      },
+      {
+        "covered": true,
+        "row": "GBW (into stated CL = 2 pF [DR-1], above)"
+      },
+      {
+        "covered": true,
+        "row": "Phase margin (at GBW, same CL)"
+      },
+      {
+        "covered": true,
+        "row": "Slew rate (into stated CL = 2 pF [DR-1], above)"
+      },
+      {
+        "covered": true,
+        "row": "Input-referred noise (band: **100 Hz – 1 MHz integrated**, plus spot densities; same stated CL = 2 pF [DR-1])"
+      },
+      {
+        "covered": true,
+        "row": "Input-referred offset"
+      },
+      {
+        "covered": true,
+        "row": "CMRR"
+      },
+      {
+        "covered": true,
+        "row": "PSRR"
+      },
+      {
+        "covered": true,
+        "row": "Input common-mode range (ICMR)"
+      },
+      {
+        "covered": true,
+        "row": "Output swing"
+      },
+      {
+        "covered": true,
+        "row": "Quiescent power"
+      },
+      {
+        "covered": true,
+        "row": "Area"
+      }
+    ],
+    "swing_audit_rule": "Output-swing raw-evidence audit (issues #230 and #503): a record that selects raw DC evidence (`swing_raw`, one sha256-pinned coarse and one fine transfer-curve wrdata file and one sha256-pinned rendered bench netlist per pass and grid point, plus the measurement configuration) is audited offline against it, with the measurement in sim/output-swing/swing_post.py -- the module run_swing_sweep.sh itself runs. The configuration (coarse window, fine half-span and step, the 0.5 x peak criterion) must be exactly the bench's, and each pinned rendered netlist must agree with it: supply, common mode (VDD/2), corner section, temperature, sweep window, recorded vectors, wrdata target and pass label -- the fine window centred on the coarse crossing recomputed from the pinned coarse curve, and each curve exactly as many samples as its netlist's sweep declares. The archived wrdata parser reports missing, truncated, malformed or non-finite samples, repeated or reversed sweep scales and mismatched wrdata scale columns as errors naming the point and file. A record that selects the batch two-pass evidence instead (`swing_two_pass`: per grid point one sha256-pinned coarse and one sha256-pinned fine pass-evidence JSON, each recording the simulated DUT and bench hashes, the simulator, the PVT key actually simulated, the Vid sweep actually run and the sampled Vid and Vout curves, with the supply current in the fine pass) is held to the same pinned configuration: the two passes must agree on DUT, bench, simulator and PVT key, the coarse sweep and the fine step must be the pinned ones, common mode must be VDD/2, the fine window must be the serialized coarse crossing +/- the configured half-span, and each curve exactly as many samples as its declared sweep. The first and last Vid samples must be within half a step of the declared endpoints. Each file must decode to a JSON object for its selected point. Missing, duplicate, unpinned or mismatched passes are errors naming the corner. For either evidence shape, multiple or missing coarse crossings and a fine window that truncates the accepted region are errors. Per point the unique-crossing and plateau checks, the tracking bounds at the sampled 0.5-times-peak region, both headrooms, the span, the fine interpolated crossing, the peak incremental gain and the mid-swing supply current are recomputed, and each committed cell must equal the recomputed value as the bench serializes it (printf %.9g, nine significant digits; op_pass 0/1), with no tolerance beyond that serialization. A valid measurement below a limit is a failing verdict. A summary edited coherently (bounds, headrooms and span together, hash refreshed) still fails while the pinned curves disagree. The record's cross-bench diagnostic columns (vos_offset_record_v, vos_delta_v, av0_ac_record_db, av0_ratio, ivdd_ac_record_a, ivdd_ratio) are logged, not gated (the bench README's \"Cross-checks\") and stay outside this audit."
+  },
+  "content_sha256": "sha256:e7d290cb10351df72b702a11db2e846086ededfd28a9738398b8b67ec7e3c44a",
+  "record_metadata": {
+    "_note": "The ONLY fields excluded from reproduction: --check compares `content` (and content_sha256) and nothing here.",
+    "generated_utc": "2026-12-24T23:00:59Z",
+    "generator": "signoff/characterization/generate.py",
+    "generator_modules": [
+      "signoff/characterization/common.py",
+      "signoff/characterization/defchecks.py",
+      "signoff/characterization/generate.py",
+      "signoff/characterization/klt_records.py",
+      "signoff/characterization/paths.py",
+      "signoff/characterization/raw_records.py",
+      "signoff/characterization/records.py",
+      "signoff/characterization/render.py",
+      "signoff/characterization/rows.py",
+      "signoff/characterization/selection.py"
+    ],
+    "generator_sha256": "sha256:ec3be8e442683e54d58661ae6e7bd58977cfcd0afab3b5e0c649a9740b09f27a",
+    "git_head": "47ee3d2",
+    "record_id": "20261224-230059-47ee3d2"
+  }
+}

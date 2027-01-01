@@ -7,9 +7,27 @@ schematic-vs-extracted deltas of the first post-layout run
 whether they come from parasitics or from the schematic leg simulating lumped
 devices that the layout does not draw.
 
-- `build_probe_netlists.py <out-dir>` writes the DUT netlists (stdlib + the
-  `layout/` tables; device sizes, unit counts and finger counts come from
-  `generate.PAIRS` / `generate.FOLDED` after `verify_against_netlist()`):
+## Scripts retired (#736)
+
+The probe answered its question, and its three scripts (`run_probe.sh`,
+`build_probe_netlists.py`, `summarize.py`) have been removed. Do not expect to
+re-run it from the current tree. The records, corners and netlist snapshots are
+unchanged. The scripts can be read at commit `d9ec089b`, for example:
+
+```
+git show d9ec089b:sim/fingering-probe/run_probe.sh
+```
+
+Anyone repeating the attribution would have to restore them and adapt them to
+the current netlist and bench: `lumped` copied
+`design/netlist/opamp_core.spice`, which now carries the drawn fingering, and
+the open-loop bench now AC-grounds `inn` itself (#241), which `_innac` also did.
+
+## Method (as recorded)
+
+- `build_probe_netlists.py` wrote the DUT netlists (device sizes, unit counts
+  and finger counts from the `layout/` tables). `design/` and `layout/` paths
+  below mean the files as they were when each record was taken:
 
   | variant | what it is |
   |---|---|
@@ -20,15 +38,14 @@ devices that the layout does not draw.
   | `extracted` | `layout/opamp_core/opamp_core_pex.spice` byte-for-byte (the #236 extracted leg) |
   | `<v>_innac` | `<v>` (lumped, drawn, extracted_nopar, extracted) plus `Cprobe_inn_acgnd inn vss 1`: inn AC-grounded. This diagnoses the bench's loop break (`Lbreak inn out 1e18`, nothing else on inn), not the amplifier |
 
-- `run_probe.sh` measures each variant with the committed post-layout open-loop
+- `run_probe.sh` measured each variant with the committed post-layout open-loop
   AC bench (`sim/post-layout/measure_openloop_ac.sh`, CL = 2 pF [DR-1],
-  10 uA external ibias, Iq = total Vdd current including ibias). It uses a reduced
+  10 uA external ibias, Iq = total Vdd current including ibias). It used a reduced
   grid: the five MOS process corners at 27 C and VDD = 1.20 V. Each variant
-  is two `klt sim` requests (AC + OP) on the batch fleet, and
-  `environment.remote.job_id` of every envelope is copied into the record.
-  The grid never runs locally. `PROBE_SET=innac` measures the four `_innac`
-  variants.
-- `summarize.py` joins the per-variant measurement documents into
+  was two `klt sim` requests (AC + OP) on the batch fleet, and
+  `environment.remote.job_id` of every envelope was copied into the record.
+  `PROBE_SET=innac` measured the four `_innac` variants.
+- `summarize.py` joined the per-variant measurement documents into
   `records/<id>.json` and `records/<id>.md`. Its step deltas use the same
   percent-change definition as `klt pex` `delta[]`.
 

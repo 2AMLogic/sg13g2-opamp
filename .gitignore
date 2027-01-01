@@ -10,10 +10,16 @@ bsim4v5.out
 # sim/ harness: per-corner ngspice logs under corners/ are committed evidence
 # (append-only record trail), so they escape the *.log rule.
 !sim/*/corners/**/*.log
+# The ngspice logs a batch `klt sim` run brings home and run.sh retains under
+# klt/records/<id>/ (issue #502) are evidence the same way.
+!sim/*/klt/records/**/*.log
 sim/build/
 # staging dir for sim/tools/store_evidence.py (raw run outputs on their way to the
 # artifact store; bytes never go in git, only manifests/ does)
 sim/.evidence-scratch/
+# klt's own per-invocation scratch state (e.g. .klt/sim/batch-receipt.json); a
+# receipt that is evidence is copied into its record bundle instead
+.klt/
 # per-record advisory flock files (issue #204); ownership state, not evidence
 sim/*/.record-locks/
 design/build/
@@ -87,6 +93,8 @@ node_modules/
 .loom/api-keys-*/
 .loom/account-health.json
 .loom/account-health.lock
+.loom/account-ranking.codex
+.loom/codex-quota-releases.json
 .loom/CANARY
 .loom/*.log
 .loom/*.sock
@@ -95,11 +103,22 @@ node_modules/
 .loom/.install.lock
 .loom/logs/
 .loom/.resync-in-progress
+.loom/.*-*-started
 .loom/gh-config/
 .loom/gh-config.*/
 .loom/gh-config-*/
 .loom/gh-config-by-owner/
 .loom/gh-config-by-owner.*/
 .loom/gh-config-by-owner-*/
-.loom-local/
+/.loom-local/
+/node_modules/
+/pnpm-lock.yaml
 # <<< loom-managed <<<
+# fleet-dispatcher account-ranking state (repo-local until Loom's default ignore set covers it)
+.loom/account-ranking.*
+
+# Repo Skills machine-local install metadata (absolute source path + timestamp)
+.claude/skills/repo/.install-local.json
+
+# Repo Skills Codex-side machine-local install metadata (never committed)
+.agents/skills/repo/.install-local.json

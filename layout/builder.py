@@ -80,9 +80,10 @@ class Placed:
     bounding boxes, all in microns and all in the assembly's coordinates.
 
     ``layer_bbox`` is what makes a placed generator stream reviewable against
-    a rule the curated deck does not carry: e.g. IHP's ``MIM.c`` (Metal5 must
-    enclose MIM by 0.60 um) can only be checked, or patched, if the caller can
-    ask where the placed cell's ``MIM`` and ``Metal5`` shapes actually landed.
+    a rule beyond the generator's own drawing: e.g. IHP's ``MIM.c`` (Metal5
+    must enclose MIM by 0.60 um) can only be checked, or patched, if the
+    caller can ask where the placed cell's ``MIM`` and ``Metal5`` shapes
+    actually landed.
     """
 
     name: str

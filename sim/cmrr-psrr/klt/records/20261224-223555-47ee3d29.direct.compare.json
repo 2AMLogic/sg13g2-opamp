@@ -1,0 +1,47 @@
+{
+  "points_compared": 0,
+  "not_compared": [
+    {
+      "check": "psrr_db, av0_db and avs0_db against the two-envelope join",
+      "baseline": "sim/cmrr-psrr/klt/records/20261016-171154-ff5ee9a.compare.json",
+      "baseline_circuit": "sim/cmrr-psrr/netlist-snapshots/20260921-151815-707b34c/opamp_core.spice",
+      "identified_by": "/home/ubuntu/GitHub/sg13g2-opamp/.loom/worktrees/issue-237/sim/cmrr-psrr/records/20260921-151815-707b34c.csv",
+      "simulated_circuit": "design/netlist/opamp_core.spice",
+      "tolerance_db": 0.02,
+      "reason": "the baseline simulated another circuit, so its gains are not this DUT's",
+      "stands_on": "klt sim limits.min on the derived psrr_db measurement, graded in the envelope"
+    }
+  ],
+  "row": {
+    "bound": {
+      "min": 1.87,
+      "unit": "dB"
+    },
+    "direct_worst": {
+      "point": "mos_ss_-40C_1.08V",
+      "value": 43.26417532105,
+      "verdict": "pass"
+    },
+    "plateau_delta_worst_db": 1.335950003067e-05,
+    "verdict_source": "klt sim limits.min on the derived psrr_db measurement"
+  },
+  "status": "not_compared",
+  "inputs": {
+    "envelope": {
+      "path": "sim/cmrr-psrr/klt/records/20261224-223555-47ee3d29.direct.sim.json",
+      "sha256": "c4abfbf6032f86de6e107164b6fe494126cfc22e0136b3776a89723f6effd2d5"
+    },
+    "join_record": {
+      "path": "sim/cmrr-psrr/klt/records/20261016-171154-ff5ee9a.compare.json",
+      "sha256": "792e5a06c634f81c91e945da4edd9b86b57a7bab6c69295b2ce19bded386e02f"
+    }
+  },
+  "provenance": {
+    "record_id": "20261224-223555-47ee3d29",
+    "repo_git_sha": "47ee3d29",
+    "klt_client_version": "klt 0.10.12.dev16+g9ff9a5764e1a",
+    "host_ngspice": "n/a (simulated on the batch fleet)",
+    "submit_mode": "single",
+    "pdk": "ihp-sg13g2 0.3.0"
+  }
+}
