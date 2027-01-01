@@ -41,6 +41,10 @@
   [DR-0004](0004-cmrr-mismatch-inclusive-ratification.md),
   [DR-0010](0010-statistical-row-yield-requirements-proposal.md),
   PR #292 (corrected open-loop evidence report),
+  [DR-0014](0014-psrr-cmrr-evidence-reconciliation.md) (Finding 4: the CMRR
+  mismatch record's joined `Av0`),
+  [DR-0015](0015-mc-rows-superseded-evidence-across-netlist-change.md)
+  (Decision 1: superseded MC records are not recomputed),
   [`design/margin-plan.md`](../../design/margin-plan.md),
   `ratification/ee-key/`, `ratification/market-key/`
 
@@ -117,7 +121,18 @@ The measured CMRR and gain fall below the carried, unverified catalog
 minima. The three-sigma mismatch term exceeds systematic common-mode gain
 at 11 of 45 points. At the binding CMRR point, the mean accounts for 56.5%
 of the mean plus three sigma. At `mos_fs_125C_1.08V`, systematic gain alone
-exceeds the budget for 50 dB CMRR at the recorded Av0 by a factor of 9.172.
+exceeds the budget for 50 dB CMRR by a factor of 9.172 at the Av0 the
+mismatch record carries — which is *joined*, not re-measured, from the
+pre-#241 floating-`inn` open-loop record `20260910-221601-22feaba.csv`, so
+Av0 and Acm come from one consistent deck. On the corrected #241 record
+`20261015-103057-895d555.csv` the same ratio is 8.711 and the worst
+mismatch-inclusive CMRR is 26.9025 dB rather than the 26.6826 dB restated in
+r8 above. The joined figures are the basis of record and are not recomputed:
+[DR-0014](0014-psrr-cmrr-evidence-reconciliation.md) Finding 4 owns the
+re-join and places it out of scope pending separate authorization, and
+[DR-0015](0015-mc-rows-superseded-evidence-across-netlist-change.md)
+Decision 1 pins the mismatch record with nothing "recomputed against a new
+`Av0`". The conclusion holds on either basis.
 The grid covers one sizing. Predicting
 Av0 and systematic gain after a resize requires new evidence. Ruling r5-q96
 selected a replacement topology. [Issue #332](https://github.com/2AMLogic/sg13g2-opamp/issues/332)
