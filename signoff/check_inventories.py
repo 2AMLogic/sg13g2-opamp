@@ -37,8 +37,9 @@ design-sources.txt, hygiene.txt -- every non-comment line is `key: value`.
   * Any other repo path (`a/b.ext`) in a non-path value must exist.
   * Key-specific: `license` naming Apache-2.0 requires LICENSE to carry the
     Apache License 2.0 header; `ci-workflow` requires the workflow to run on
-    push and pull_request, to run check_signoff.py offline and with
-    --run-klt, and to run this script.
+    push, pull_request and merge_group, to invoke the shared offline runner
+    (which runs check_signoff.py and this script), and to re-grade with
+    check_signoff.py --run-klt.
 testbenches.txt -- every non-comment line is
   `<spec row> | <bench dir> | <cold-start command> | <committed record>`.
   * bench dir exists under sim/; the command is a script inside it that
@@ -81,6 +82,7 @@ DESIGN_SOURCES = f"{EVIDENCE}/design-sources.txt"
 TESTBENCHES = f"{EVIDENCE}/testbenches.txt"
 HYGIENE = f"{EVIDENCE}/hygiene.txt"
 SELF = "signoff/check_inventories.py"
+OFFLINE_GATE = "scripts/check-offline.sh"
 
 # Keys whose value is `PATH [(...)]` segments (see the module docstring).
 PATH_KEYS = {
@@ -335,13 +337,27 @@ class Checker:
                 for needle, why in (
                     (r"(?m)^\s+push:", "a `push:` trigger"),
                     (r"(?m)^\s+pull_request:", "a `pull_request:` trigger"),
-                    (r"(?m)^\s+run: python3 signoff/check_signoff\.py\s*$", "the offline `check_signoff.py` step"),
-                    (r"check_signoff\.py --run-klt", "the `check_signoff.py --run-klt` re-grade"),
-                    (rf"(?m)^\s+run: python3 {re.escape(SELF)}\s*$", f"the `{SELF}` step"),
+                    (r"(?m)^\s+merge_group:", "a `merge_group:` trigger"),
+                    (rf"(?m)^\s+run: bash {re.escape(OFFLINE_GATE)}\s*$", f"the `{OFFLINE_GATE}` step"),
+                    (r"(?m)^\s+run: python3 signoff/check_signoff\.py --run-klt\s*$",
+                     "the `check_signoff.py --run-klt` re-grade"),
                 ):
                     self.checks += 1
                     if not re.search(needle, text):
                         self.fail(where, f"`{wf}` lacks {why}")
+                self.check_offline_gate(where)
+
+    def check_offline_gate(self, where: str) -> None:
+        if not self.need_runner(where, OFFLINE_GATE):
+            return
+        # Require standalone commands, so comments and the online re-grade
+        # cannot stand in for either offline validator.
+        lines = (self.root / OFFLINE_GATE).read_text(encoding="utf-8").splitlines()
+        commands = {line.strip() for line in lines}
+        for validator in ("signoff/check_signoff.py", SELF):
+            self.checks += 1
+            if f"python3 {validator}" not in commands:
+                self.fail(where, f"`{OFFLINE_GATE}` lacks `python3 {validator}`")
 
     def check_testbenches(self) -> list[str]:
         """Returns the bench directories named, for `<bench>` expansion."""

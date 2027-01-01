@@ -212,7 +212,7 @@ push, PR and merge-group (merge queue) run verifies:
 |---|---|
 | schematic, symbol, committed netlist, `xschemrc` and sizing basis exist; `netlist-origin` names the listed schematic; the `regenerate` command's `cd`/`--rcfile`/`-o`/schematic arguments resolve to the listed `xschemrc`, netlist directory and schematic, and the netlist file name is the schematic stem + `.spice`; `design/README.md` has the "Running xschem / regenerating the netlist" heading; `sim/pdk.json` exists | `design-sources.txt` |
 | per row: bench dir exists; the cold-start runner lives in it, exists, has the executable mode, and parses with `bash -n`; every `${EXPERIMENT_DIR}/testbench/…` template it references exists; the bench README has a "Cold-start invocation" section that names the runner; the cited record exists under `<bench>/records/`, is non-empty and has its `.md` companion. Shared harness files exist (`.sh` ones parse); `sim/tools/build-osdi.sh` is executable; the stated PDK pin agrees with `sim/pdk.json`'s `source`/`release_tag` | `testbenches.txt` |
-| `README.md` has the "Why this block, on this PDK", "Target specification", "Reproducing the results" and "License" headings; `spec/target-spec.md` has a section 2 heading; every bench README has "Cold-start invocation"; `design/README.md`, `signoff/README.md`, `LICENSE` (with its Apache License 2.0 header) and the workflow exist; the workflow triggers on push and pull_request and runs `check_signoff.py`, `check_signoff.py --run-klt` and this validator | `hygiene.txt` |
+| `README.md` has the "Why this block, on this PDK", "Target specification", "Reproducing the results" and "License" headings. `spec/target-spec.md` has a section 2 heading and every bench README has "Cold-start invocation". `design/README.md`, `signoff/README.md`, `LICENSE` (with its Apache License 2.0 header) and the workflow exist. The workflow triggers on push, pull_request and merge_group, invokes the shared offline runner (which runs `check_signoff.py` and this validator) and runs `check_signoff.py --run-klt`. | `hygiene.txt` |
 | in a git checkout: every path above is tracked, and every runner's *committed* mode is `100755` | all three |
 
 Negative controls ([`test_check_inventories.py`](test_check_inventories.py),
@@ -221,7 +221,7 @@ inventories name — never touching the real checkout — and assert the exact
 diagnostic for a deleted cited record, a runner without its executable bit
 (working tree and committed mode), invalid shell syntax, a missing design
 source, a missing hygiene artifact, a missing heading, template, shared
-harness file or workflow step, and a PDK pin that disagrees.
+harness file, workflow step or offline validator, and a PDK pin that disagrees.
 
 **Still dated manual audits (2026-10-08), not machine-checked:** that the
 committed netlist is what `xschem` generates from the schematic (the
@@ -637,26 +637,29 @@ quietly.
 
 ### Offline test discovery
 
-CI does not hand-list `signoff/` tests. One step, before `klt` is installed,
-finds every directory under `signoff/` holding a `test_*.py` and runs
-`python3 -m unittest discover -s <dir> -p 'test_*.py' -v` once per directory
-(today: `signoff/`, `signoff/characterization/`, `signoff/yield-inputs/`).
-Directories are discovered separately because `yield-inputs/` is not an
-importable package. A new module in an existing directory, or in a new nested
-directory, is picked up with no workflow edit. The step fails on any failing
-test, on a failed enumeration, and when no directory is found. The standalone
-validators (`check_signoff.py`, `check_inventories.py`,
-`sync_integrator.py --check`, `check_integrator_contract.py`,
-`offset_draws_to_sampleset.py --check`) remain separate steps.
+For the **full offline gate**, run `pnpm check:ci` (also `pnpm check:all`)
+or `bash scripts/check-offline.sh` from the repo root. The `signoff` job
+runs [the same script](../scripts/check-offline.sh) before installing
+`klt`. It needs a Git checkout, Bash and Python 3 with its standard library.
+The earlier CI comparison for append-only evidence uses event SHAs and
+stays separate.
 
-Local equivalent (stdlib + bash, no klt/PDK/simulator), from the repo root:
+`pnpm test` runs test discovery under `sim/`, `signoff/` and `scripts/` plus
+the artifact manifest validator. The full gate also checks signoff records,
+call signatures, inventories, integrator data, grid refusals, ICMR evidence
+and offset sample-set reproduction. Neither command needs a PDK, simulator
+or `klt`.
+
+To run **only the signoff tests**, use the discovery helper directly.
 
 ```bash
 bash sim/tools/run-offline-tests.sh signoff
 ```
 
-The same runner serves the `sim/` step (`bash sim/tools/run-offline-tests.sh sim`)
-and `pnpm test`.
+The helper discovers `test_*.py` per directory so it can include directories
+like `signoff/yield-inputs/` that are not importable packages. New modules
+and nested suites run automatically. A failed enumeration, an empty root or
+a failing test stops the gate.
 
 ## LVS reference freshness
 

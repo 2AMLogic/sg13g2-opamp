@@ -2,8 +2,8 @@
 # Negative control for the interim local-grid guard (issue #110).
 # Asserts both MC runners exit 2 with the refusal message when
 # KLT_SIM_BACKEND=batch and no --allow-local-grid. Launches no ngspice:
-# the guard fires before any simulation (uses a PATH stub that fails loudly
-# if ngspice is ever invoked). Needs the same PDK/OSDI preflight as the runners.
+# both runners call the guard before PDK/OSDI preflight. A PATH stub catches
+# unexpected ngspice calls on hosts without a simulator.
 set -uo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 sim="$(cd "${here}/.." && pwd)"

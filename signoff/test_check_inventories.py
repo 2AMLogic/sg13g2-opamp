@@ -33,7 +33,7 @@ REPO = HERE.parent
 # Copied whole: small, and every file in them is a candidate for a check.
 COPY_TREES = ["design", "spec", ".github", "signoff/evidence", "sim/tools"]
 COPY_FILES = ["README.md", "LICENSE", "signoff/README.md", "sim/env.sh",
-              "sim/preflight.sh", "sim/pdk.json"]
+              "sim/preflight.sh", "sim/pdk.json", ci.OFFLINE_GATE]
 
 
 def bench_rows() -> list[tuple[int, str, str, str, str]]:
@@ -218,14 +218,33 @@ class InventoryControls(unittest.TestCase):
             f"{ci.DESIGN_SOURCES}:{line}: regenerate: schematic argument resolves to "
             "['design/other.sch'], expected [`design/opamp_core.sch`]")
 
-    def test_workflow_drops_validator_step(self) -> None:
+    def test_workflow_drops_offline_gate(self) -> None:
         line = inventory_line(ci.HYGIENE, "ci-workflow")
         wf = self.root / ".github/workflows/signoff.yml"
         wf.write_text(wf.read_text(encoding="utf-8").replace(
-            "run: python3 signoff/check_inventories.py", "run: true"), encoding="utf-8")
+            f"run: bash {ci.OFFLINE_GATE}", "run: true"), encoding="utf-8")
         self.assert_only_failure(
             f"{ci.HYGIENE}:{line}: ci-workflow: `.github/workflows/signoff.yml` lacks the "
-            "`signoff/check_inventories.py` step")
+            f"`{ci.OFFLINE_GATE}` step")
+
+    def test_offline_gate_drops_validator(self) -> None:
+        line = inventory_line(ci.HYGIENE, "ci-workflow")
+        gate = self.root / ci.OFFLINE_GATE
+        original = gate.read_text(encoding="utf-8")
+        for command in ("python3 signoff/check_signoff.py", "python3 signoff/check_inventories.py"):
+            with self.subTest(command=command):
+                gate.write_text(original.replace(command, f"# {command}"), encoding="utf-8")
+                self.assert_only_failure(
+                    f"{ci.HYGIENE}:{line}: ci-workflow: `{ci.OFFLINE_GATE}` lacks `{command}`")
+
+    def test_workflow_drops_regrade(self) -> None:
+        line = inventory_line(ci.HYGIENE, "ci-workflow")
+        wf = self.root / ".github/workflows/signoff.yml"
+        wf.write_text(wf.read_text(encoding="utf-8").replace(
+            "run: python3 signoff/check_signoff.py --run-klt", "run: true"), encoding="utf-8")
+        self.assert_only_failure(
+            f"{ci.HYGIENE}:{line}: ci-workflow: `.github/workflows/signoff.yml` lacks the "
+            "`check_signoff.py --run-klt` re-grade")
 
     # -- git: committed state, not just the working tree ----------------------
     def git(self, *args: str) -> None:

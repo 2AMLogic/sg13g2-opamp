@@ -55,10 +55,13 @@ Measured from the `signoff.yml` runs of 2026-12-24:
 "merge": { "treeChecks": ["python3 scripts/check_call_signatures.py"] }
 ```
 
-so `merge-pr.sh` (the one sanctioned merge path) runs the check on the merge
-tree of current `main` + PR head before every merge, and refuses the merge
-when it fails. The same command is a step of the `signoff` CI job and of
-`pnpm check:ci`.
+so `merge-pr.sh` (the one sanctioned merge path) runs the signature check
+directly on the merge tree of current `main` + PR head before every merge,
+and refuses the merge when it fails. This is the only merge tree check.
+Before installing the pinned `klt`, the `signoff` job runs
+[`scripts/check-offline.sh`](../scripts/check-offline.sh). Local
+`pnpm check:ci` runs the same script. Both check signatures before test
+discovery.
 
 The check parses every module under `sim/`, `signoff/`, `scripts/`, `layout/`
 and `design/` and compares each call it can resolve with certainty against the
