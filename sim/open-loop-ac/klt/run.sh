@@ -20,6 +20,19 @@
 #
 #   records/<id>.compare.json
 #
+# The baseline is a control for its own design netlist only (issue #761).
+# compare.py identifies the netlist each side simulated by the SHA-256 of
+# design/netlist/opamp_core.spice, as the envelopes' netlist_closure record
+# it and as the baseline's snapshot holds it
+# (netlist-snapshots/<baseline id>/opamp_core.spice). On another netlist no
+# point is compared: the compare record says so (`not_compared`, status
+# `not_compared`, naming both netlists) and carries the four rows as klt
+# sim graded them in the envelopes; this runner exits 0 and its closing
+# message says the baseline was not compared. That is the case while the
+# design netlist is the drawn one (DR-0008) and the pinned baseline the
+# lumped one. Re-pinning the baseline is a deliberate change to
+# BASELINE_ID, never automatic.
+#
 # Two envelopes, not one: `klt sim` runs one analysis per corner, and Iq/the
 # DC sanity checks are operating-point quantities while Av0/GBW/PM come from
 # an AC sweep -- see README.md "Why two requests".
@@ -31,15 +44,17 @@
 # --backend. KLT selects the klt executable (default: `klt` on PATH), e.g.
 # KLT="uvx --from klayout-tools==X.Y.Z klt" to match a fleet runner.
 #
-# Exit status: 0 records written; 3 preflight failed (PDK/OSDI/ngspice/klt
-# missing -- nothing written); 4 a run produced no gradable envelope
-# (klt error, errored/inconclusive corner, incomplete coverage -- nothing
-# written to records/, the raw output is kept in a scratch dir named on
-# stderr); 5 records written but compare.py found a point outside
-# tolerance or an unexplained bound-verdict disagreement (see the
-# compare.json it wrote -- reported, never hidden). The envelope's own
-# pass/fail verdict does not change the exit status: a ratified bound missed
-# at some corner is a result, recorded as such.
+# Exit status: 0 records written, and either every comparison is within
+# tolerance or the baseline was not compared (above); 3 preflight failed
+# (PDK/OSDI/ngspice/klt missing -- nothing written); 4 a run produced no
+# gradable envelope (klt error, errored/inconclusive corner, incomplete
+# coverage -- nothing written to records/, the raw output is kept in a
+# scratch dir named on stderr); 5 records written but compare.py found a
+# point outside tolerance or an unexplained bound-verdict disagreement, or
+# could not establish which netlists were simulated (see the compare.json
+# it wrote, if any -- reported, never hidden). The envelope's own pass/fail
+# verdict does not change the exit status: a ratified bound missed at some
+# corner is a result, recorded as such.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -86,12 +101,10 @@ KLT_RECORD_EXTS=(.ac.sim.json .op.sim.json .compare.json)
 # bench keeps its existing behaviour -- no capture, no sidecar.
 KLT_IDENTITY=0
 klt_begin_record openloop
-BACKEND_ARGS=()
-[[ -n "${OPENLOOP_KLT_BACKEND:-}" ]] && BACKEND_ARGS=(--backend "${OPENLOOP_KLT_BACKEND}")
 
 for kind in ac op; do
-  klt_run_request "${SCRIPT_DIR}/openloop_${kind}.request.json" \
-    "${SCRATCH}/${kind}.sim.json" "${SCRATCH}/${kind}.stderr" "${BACKEND_ARGS[@]}"
+  klt_run_request_with_backend "${OPENLOOP_KLT_BACKEND:-}" "${SCRIPT_DIR}/openloop_${kind}.request.json" \
+    "${SCRATCH}/${kind}.sim.json" "${SCRATCH}/${kind}.stderr"
   klt_validate_envelope "${SCRATCH}/${kind}.sim.json" --kind "${kind}"
 done
 klt_require_complete
@@ -109,4 +122,6 @@ KLT_PROVENANCE_EXTRA=(
   "baseline_record=${BASELINE_ID}"
   "backend_override=${OPENLOOP_KLT_BACKEND:-none (request field: batch)}"
 )
+# The exit-0 note follows the published comparison's own status (issue #761).
+klt_ok_note() { python3 "${SCRIPT_DIR}/compare.py" note "$1"; }
 klt_compare_and_finish --harness-csv "${BASELINE_CSV}"

@@ -38,15 +38,23 @@ that only a decision record can open.
 
 ## Target specification (RATIFIED — partial, via the two-key mechanism)
 
-See [`spec/target-spec.md`](spec/target-spec.md) for the full ratified
-table: DC gain, GBW and phase margin into a stated capacitive load, slew
-rate, input-referred noise, offset sigma (basis stated), CMRR, PSRR,
-swing, supply/power at 1.2 V. Rows filled only from committed benches,
-PVT corners recorded; the measured rows are ratified by
-[`spec/decision-records/0002-target-spec-ratification.md`](spec/decision-records/0002-target-spec-ratification.md)
-(one bound per row, `[DR-2]` tags), with the residual rows —
-`[TBD-12]` area, the offset row's Monte Carlo basis (#17) and the CMRR
-row's mismatch term (#26) — explicitly still open. See also [`spec/porting-plan.md`](spec/porting-plan.md) for what
+The [performance targets](spec/target-spec.md#2-performance-targets) cover
+DC gain, GBW and phase margin into a stated capacitive load, slew rate,
+input-referred noise and offset, CMRR, PSRR, swing and power at 1.2 V.
+[DR-0002](spec/decision-records/0002-target-spec-ratification.md) ratified
+the initial bounds. [DR-0004](spec/decision-records/0004-cmrr-mismatch-inclusive-ratification.md#decision)
+superseded the systematic CMRR floor with a **mismatch-inclusive CMRR ≥ 26.68 dB
+worst-case**. At each PVT point, the bench divides the open-loop differential
+gain by the mean plus three standard deviations of the linear common-mode
+gain from 300 mismatch draws, then expresses the ratio in dB.
+
+Only the systematic offset bound is ratified. The measured mismatch-driven
+3σ offset bound awaits ratification, and area (`[TBD-12]`) awaits a
+definition and a bound. The [proposed redesign](https://github.com/2AMLogic/sg13g2-opamp/issues/332)
+and [statistical signoff evidence](https://github.com/2AMLogic/sg13g2-opamp/issues/105)
+are tracked separately.
+
+See also [`spec/porting-plan.md`](spec/porting-plan.md) for what
 transfers from this PDK's own `sg13g2-bandgap` and `sg13g2-ldo` siblings, and
 the [gap-to-T1 tracker](https://github.com/2AMLogic/sg13g2-opamp/issues/3)
 for this block's current distance from a sim-validated design.

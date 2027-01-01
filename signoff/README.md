@@ -43,16 +43,20 @@ Offline tests: run by CI's signoff test discovery (see "Offline test discovery")
   [`klt-pin.txt`](klt-pin.txt) — floating `main` would make the committed
   record disagree with a re-run for reasons unrelated to this block's evidence.
 
-**How `check_signoff.py --run-klt` picks its `klt`.** By default it always runs
-the pinned revision via `uvx --from git+https://github.com/2AMLogic/klayout-tools@<pin> klt`,
+**How the register's entry points pick their `klt`.** `check_signoff.py --run-klt`
+and `regenerate.sh` share one selection rule, `klt_command()` in
+`check_signoff.py` (`regenerate.sh` reads it through `python3
+signoff/check_signoff.py --print-klt-command`). By default both always run the
+pinned revision via `uvx --from git+https://github.com/2AMLogic/klayout-tools@<pin> klt`,
 **even if a global `klt` is on `PATH`** (a different revision would grade a
-different checklist). If `uvx` (or the pin) is unavailable it refuses with a
-setup message; it never falls back to an unverified global `klt`. The first run
+different checklist). If `uvx` (or the pin) is unavailable both refuse with a
+setup message; neither falls back to an unverified global `klt`. The first run
 may need network access to populate the uv cache. `KLT_SIGNOFF_CMD` (space
 separated command) overrides this for controlled environments; whoever sets it
 owns revision correctness. CI sets `KLT_SIGNOFF_CMD=klt` because the preceding
 step installs the pinned revision with pip. Selection is covered offline by
-`KltCommandTest` in `test_check_signoff.py`.
+`KltCommandTest` in `test_check_signoff.py`, and its reach into `regenerate.sh`
+by `test_regenerate.py`.
 
 ## Block kind: `analog`
 
@@ -89,9 +93,10 @@ record the sha256 of the layout they ran on in `provenance.input`:
 | 11 | **both** `layout/opamp_core/erc_report.json` *and* the same LVS report | `layout/opamp_core/run_erc.sh` (+ the LVS run above) |
 
 Items 5, 6 and 7 still render `unmet` with reason `no_evidence`, which
-remains the honest graded result rather than a placeholder. For item 7 a
-45-corner `pex_report.json` now exists but is deliberately **not cited**: its
-two legs are not electrically comparable (see "Item 7" below). Item 8 is cited
+remains the honest graded result rather than a placeholder. For item 7 the
+`klt pex` report on the drawn netlist (2026-12-27) fails the phase-margin
+bound on the extracted leg and carries one corner with no extracted value,
+so it is not cited (see "Item 7" below). Item 8 is cited
 but renders `unmet` with reason `check_failed`. Its envelope truthfully
 carries `status: "fail"`, because the characterization report it wraps grades
 three ratified rows FAIL (see below and
@@ -123,7 +128,8 @@ argument, here:
   `.github/workflows/signoff.yml`'s `layout-regen` job provisions the
   pinned PDK (shared `setup-sg13g2-pdk` composite action with the
   netlist-regen job) and runs `python3 layout/opamp_core/generate.py
-  --check` on every push and PR, installing `klt` at
+  --check` on every push, PR and merge-group (merge queue) run, installing
+  `klt` at
   `layout/klt-pin.txt`'s tag commit in its own environment — deliberately
   not this register's grading pin, `signoff/klt-pin.txt`, which governs how
   the checklist is parsed, not how the evidence is produced — plus
@@ -150,15 +156,18 @@ argument, here:
   duplication cost.
 
 **Item 3's coverage disclosure is in `layout/README.md`**, quoted verbatim
-from the cited report's own `coverage` block: `deck_scope` (16 rule
-families), `layers_in_stream_without_rules` (`31/0`, `36/0`, `63/0`, `129/0`,
-`189/0` — the n-well and the MIM plate among them) and `rules_skipped` (6 of
-43, all `no_applicable_geometry`). `klt signoff` reports those three fields
-but does not grade them, so a `met` verdict on item 3 is **not** evidence the
-gaps were disclosed; read the disclosure, not the verdict. And the deck
-itself is klayout-tools' own curated 43-rule starter deck, **not IHP's
-foundry signoff deck** — see `layout/README.md` → "Curated deck vs. IHP's
-foundry deck".
+from the cited report's own `coverage` block: `deck_scope` (19 rule
+families), `layers_in_stream_without_rules` (`30/25`, `63/0`, `99/50`,
+`129/0`, `189/0` — the matched arrays' dummy-column marker and the MIM
+plate's `Vmim` cut among them), `unchecked_rules` (`NW.b1`, net-aware, not
+run by this engine) and `rules_skipped` (6 of 62, all
+`no_applicable_geometry`). `klt signoff` reports those fields but does not
+grade them, so a `met` verdict on item 3 is **not** evidence the gaps were
+disclosed; read the disclosure, not the verdict. The deck itself is
+klayout-tools' own curated 62-rule starter deck (43 rules through the
+`v0.6.0` layout pin, when the n-wells, the tap implants and the MIM plate
+were still unchecked), **not IHP's foundry signoff deck** — see
+`layout/README.md` → "Curated deck vs. IHP's foundry deck".
 
 **Items 1, 9 and 10 are cited through artifact-anchored `generic` envelopes**
 (klayout-tools#2718, available from the pinned revision on). These items have
@@ -197,7 +206,7 @@ the offline half of the `signoff` job) reads the three inventories through a
 documented parseable subset of their existing format — `key: value` lines in
 `design-sources.txt` / `hygiene.txt`, `row | bench | command | record` lines
 in `testbenches.txt`; the grammar is in the script's docstring — and on every
-push and PR verifies:
+push, PR and merge-group (merge queue) run verifies:
 
 | Continuously checked (CI) | Inventory |
 |---|---|
@@ -235,105 +244,132 @@ accepts without being able to judge its relevance (`topic: not bound` in the
 report); binding it with a `generic` envelope over the GDS is a possible
 follow-up and is not done here.
 
-**Item 7 (post-layout verification) is NOT cited. A 45-corner pex report
-exists, but its two legs simulate different device geometry, so its deltas
-are not a parasitic measurement.** Issue
-[#86](https://github.com/2AMLogic/sg13g2-opamp/issues/86); reconciliation is
-tracked in [#237](https://github.com/2AMLogic/sg13g2-opamp/issues/237).
+**Item 7 (post-layout verification) is NOT cited. The `klt pex` report on the
+drawn netlist (2026-12-27) fails the phase-margin bound on the extracted leg
+and carries one corner with no extracted value.** Both legs use the drawn
+fingering (DR 0008, #237) and the bench AC-grounds `inn` (#241). At
+`mos_ff/1.32 V/125 C` the extracted leg has 59.81 deg of phase margin against
+the ratified 60 deg; at `mos_tt/1.08 V/27 C` both extracted legs graded the
+corner inconclusive and its four rows carry no value. Item 7 stays
+`unmet / no_evidence`: a report exists, but it does not clear every bound.
+The design margin is tracked in
+[#767](https://github.com/2AMLogic/sg13g2-opamp/issues/767).
 
-*What was run.* `bash layout/opamp_core/run_pex.sh` ran `klt pex --deck sg13g2`
-over the committed GDS, with `--measure-command
-sim/post-layout/measure_openloop_ac.sh` on both legs (`measurement.mode:
-"command"`) and reference `design/netlist/opamp_core.spice`. It wrote
-`layout/opamp_core/pex_report.json` and `layout/opamp_core/opamp_core_pex.spice`.
-Both are kept as committed evidence, but they are not in `block-manifest.json`
-or `pinned-inputs.json`. The 45-point PVT grid (5 MOS corners x -40/27/125 C x
-1.08/1.20/1.32 V, CL = 2 pF) was expressed as `klt sim` AC + OP requests that
-declare `backend: "batch"`. No local ngspice loop was run. The report itself
-does not record where the simulations ran: there is no `environment.remote` and
-no batch job id in `pex_report.json`, and the per-corner `klt sim` envelopes
-were written to a scratch directory that was not kept. So the only evidence
-for the batch fleet is the request declaration. The report has 180 `delta[]`
-rows (45 corners x 4 rows), `status: "pass"` on every row, `corner_count: 45`
-and `errored: 0`.
+*What was run.* `bash layout/opamp_core/run_pex.sh` from `e235e5e9`, host
+`klt 0.10.14.dev1248`, fleet runner `klt 0.10.0`, IHP-Open-PDK 0.3.0:
+`klt pex --deck sg13g2` over the committed GDS with `--measure-command
+sim/post-layout/measure_openloop_ac.sh` and reference
+`design/netlist/opamp_core.spice` (`reference_netlist_sha256` `6f210710…`).
+The 45-point PVT grid (5 MOS corners x -40/27/125 C x 1.08/1.20/1.32 V,
+CL = 2 pF) went to the Spot batch fleet as four `klt sim` requests, no local
+ngspice loop: schematic AC `klt-sim-a9b53bc8d059` (done, 12 s), schematic OP
+`klt-sim-3d835b441fb4` (done, 12 s), extracted AC `klt-sim-3088a4d091e3`
+(exit 4, 11 s: 43 pass / 1 fail / 1 inconclusive) and extracted OP
+`klt-sim-801ea101d9c4` (exit 4, 13 s: 44 pass / 1 inconclusive). All four
+were admitted without a capacity refusal. `klt pex` wrote
+`layout/opamp_core/pex_report.json` (`measurement.mode: command`, 180
+`delta[]` rows over 45 corners, `status: error`: 176 pass, 0 fail, 4 error)
+and exited 4. Evidence:
+[`sim/post-layout/records/20261227-225831-e235e5e9/`](../sim/post-layout/records/20261227-225831-e235e5e9/README.md)
+-- the four client envelopes, each with its batch job id in
+`environment.remote`.
 
-*Why the passes are not cited.* The four AC/OP rows pass the ratified bounds
-on the extracted leg
-(`python3 sim/post-layout/check_bounds.py layout/opamp_core/pex_report.json`,
-exit 0). The worst extracted values are gain 42.19 dB (bound 37.8), GBW
-5.956 MHz (bound 4.74), PM 75.19 deg (bound 60) and Iq 84.84 uA (bound 119.7).
-The deltas against the schematic leg are large and favourable: `delta_pct`
-spans -3.6..+18.7 % (gain), +8.6..+27.8 % (GBW), -1.9..-0.8 % (PM) and
--31.7..-19.8 % (Iq). The two legs differ in how the devices are represented,
-so these deltas cannot be attributed to parasitics:
+*Per-row verdict (`sim/post-layout/check_bounds.py`, exit 1; no bound
+moved).* 44 of the 45 corners carry an extracted value. The bounds are
+`spec/target-spec.md` Sec 2 (DR-2 worst case, CL = 2 pF).
 
-- **The active device widths match the schematic exactly.** The extracted
-  netlist has 19 NMOS / 18 PMOS against the schematic's 5 / 3
-  (`model_mismatch.counts`). This is the intended drawn layout: each matched
-  pair is an interdigitated array of half-width units plus two dummy columns,
-  and each wide device is folded (`generate.PAIRS` / `generate.FOLDED`). LVS
-  matches 38/38 against the per-finger reference that `lvs_reference.py`
-  derives. Summing every extracted W gives an apparent 1.5x input pair, a 1.5x
-  mirror load and an extra 2.2 um NMOS. All of that excess is **dummy**
-  devices (gate, drain, source and body tied to the same rail), which carry no
-  current. Per active device: M1/M2 = 2 x 1.6 um (schematic 3.2 um), M3/M4 =
-  2 x 0.52 um (1.04 um), M5/Mbias = 2 x 1.1 um (2.2 um), M7 = 7 x 1.7 um
-  (11.9 um), M6 = 12 x 2.75 um (33 um).
-- **The per-device geometry does not match.** The schematic leg simulates one
-  lumped `ng=1` device of full width per transistor (e.g. a single 11.9 um M7).
-  The extracted leg simulates the drawn narrow instances, each with its own
-  AS/AD/PS/PD. In the PSP model these are different devices: narrow-width
-  effects and diffusion geometry differ, and the bias-mirror ratios are now set
-  by fingers of *different* unit widths (Mbias 2 x 1.1 um vs M7 7 x 1.7 um).
-  This was the leading explanation for the DC deltas, and the #237 probe has
-  now quantified it (`sim/fingering-probe/`, five MOS corners at
-  27 C / 1.20 V on the batch fleet). Lumped -> drawn fingering carries the
-  whole Iq delta (-24.9..-26.7 %) and +7.6..+9.0 % gain. The dummies and the
-  extracted diffusion geometry move nothing (under 0.4 %).
-- **The remaining AC deltas are a bench artifact, not parasitics.** The
-  open-loop AC bench leaves `inn` AC-floating (`Lbreak` with no C to ground),
-  so any capacitance on `inn` changes Av0/GBW. With `inn` AC-grounded, the
-  parasitics move GBW -0.4 %, PM -0.8 % and Av0 0.00 %. The same diagnostic
-  shows the bench roughly halves GBW and overstates PM by 12-14 deg. That
-  defect is tracked in [#241](https://github.com/2AMLogic/sg13g2-opamp/issues/241).
-  [Decision record 0008](../spec/decision-records/0008-drawn-fingering-device-representation.md)
-  chooses to put the drawn fingering into the schematic, and orders the
-  remaining work: fix the bench, change the netlist together with the
-  pre-layout re-runs, then re-run pex.
+| Row | Schematic worst | Extracted worst | Extracted vs schematic | Bound | Extracted verdict |
+|---|---|---|---|---|---|
+| DC gain | 42.68 dB | 42.68 dB | +0.00074 to +0.00158 dB | >= 37.8 dB | within bound at 44/44 graded corners; FAIL on 1 unresolved corner |
+| GBW into 2 pF | 8.23 MHz | 8.18 MHz | -0.75 to -0.60 % | >= 4.74 MHz | within bound at 44/44 graded corners; FAIL on 1 unresolved corner |
+| Phase margin | 60.46 deg | **59.81 deg** | -0.69 to -0.45 deg | >= 60 deg | **FAIL** at `mos_ff/1.32 V/125 C` (1 of 44 graded corners); 1 unresolved corner |
+| Quiescent current | 84.85 uA | 84.85 uA | -7.7 to -4.4 nA | <= 119.7 uA | within bound at 44/44 graded corners; FAIL on 1 unresolved corner |
 
-So the absolute pass describes a circuit whose devices are represented
-differently from the circuit sized and characterized pre-layout (items 5 and
-8). Its margin cannot be read as parasitic robustness, and part of it may be
-the representation change. For the same reason, the schematic leg's worst
-corner (37.78 dB, 0.02 dB under the gain bound) and the extracted leg clearing
-the bound are not a before/after comparison. Item 7 stays `unmet /
-no_evidence` until #237 makes the legs comparable (DR 0008), #241 fixes the
-bench loop break, and the run is repeated.
+At the fast/hot corner the extracted phase at unity gain is -2.09765 rad
+against a minimum of -2.09440 rad. Phase margin fell by 0.64 deg from the
+schematic reading to the extracted reading, calculated before rounding; the
+schematic leg clears the bound there by 0.46 deg. The next three lowest
+extracted corners (`mos_ff/1.32 V/27 C` 60.12 deg, `mos_sf/1.32 V/125 C`
+60.08 deg, `mos_ss/1.32 V/125 C` 60.27 deg) are within 0.27 deg of the
+bound. The extracted netlist expands the schematic's `m`/`ng` fingers,
+supplies explicit diffusion areas and perimeters, and adds interconnect R/C.
+The run measures their combined effect. In the earlier AC-grounded control at
+1.20 V and 27 C, GBW dropped by 0.36–0.39% with R/C stripped and by a further
+0.38–0.41% with R/C restored. Isolating the R/C contribution at the failing
+corner would require the same control there.
+[DR 0008](../spec/decision-records/0008-drawn-fingering-device-representation.md)
 
-*Report fields, stated as the envelope carries them (informational; uncited).*
-`body_bias.status: "biased"` (0 unbiased devices, no unbiased nets, no unbiased
-PMOS bodies). `extraction.model` is a **quasi-static lumped RC** model: one
-frequency-independent R and C per net, resistance a single lumped series
-resistance per net distributed as a star across the net's device terminals
-(not a per-segment RC ladder; `--distributed-rc` / `--critical-net` were not
-used), capacitance net-to-ground from each net's own area/perimeter plus
-net-to-net for vertical-overlap (crossover) coupling. Lateral same-layer
-coupling is modelled only for declared `--critical-net` nets, and none were
-declared, so **no lateral coupling is in this result**; fringe shielding,
-skin effect and distributed transmission-line behaviour are not modelled.
-The extraction deck is `sg13g2` with `deck.released: false` (the curated
-starter deck, not the foundry deck). The source/drain implant layers are not
-drawn by `klt gen mos_array` (klayout-tools#2580, see `layout/README.md`);
-whether that changes the extracted device list or junction capacitance was
-not investigated here (LVS matches 38 of 38 devices). Neither the starter-deck
-nor the implant caveat has been quantified.
+*The unresolved corner.* At `mos_tt/1.08 V/0.54 V/27 C`, ngspice reported
+`nonconvergence` during dynamic gmin stepping and recovered the DC point by
+source stepping, on the extracted AC leg and again on the extracted OP leg.
+The bench's `options.fail_on_diagnostic` grades each corner inconclusive, so
+`klt sim` exited 4 on both. The raw extracted readings (45.55 dB, 10.47 MHz,
+64.03 deg, 78.88 uA) meet their numeric limits, but none is cited: the
+measure command wrote the corner's four rows with `value: null` (#768, so
+that the leg is carried instead of aborting the run) and `klt pex` graded
+them `error`. The schematic leg passed that corner. The report says nothing
+about that corner, and that is a finding too: a citing run needs every
+corner graded.
 
-*Rows covered vs not covered post-layout.* Measured by the uncited run: DC gain, GBW, phase margin
-and quiescent current (the four AC/OP rows above) at the 45-point grid. **Not
-covered post-layout:** slew rate, input-referred noise, offset (including its
-statistical basis), CMRR, PSRR and output swing. A future item 7 `met` says nothing
-about those rows either. Tracker:
+*Report fields, read from this run's own report.* `body_bias.status:
+"biased"`: 0 unbiased devices, no unbiased nets, no unbiased PMOS body
+nets. `extraction.model` is a **quasi-static lumped RC** model: one
+frequency-independent R and C per net; resistance a single lumped series
+resistance per net, from conductor sheet resistance only, distributed as a
+star across the net's device terminals (not a per-segment RC ladder;
+`--distributed-rc` / `--critical-net` were not used); capacitance
+net-to-ground from each net's own area/perimeter plus net-to-net for
+vertical-overlap (crossover) coupling. Lateral same-layer coupling is
+modelled only for declared `--critical-net` nets, and none were declared, so
+**no lateral coupling is in this result**; fringe shielding, skin effect and
+distributed transmission-line behaviour are not modelled. **Contact and via
+(cut) resistance is not included** in the written net (the report's own
+`resistance` text, `klt 0.10.14.dev1248`, as 0.10.12.dev16 said in #751), so
+each net's written series resistance under-counts the drawn net's.
+`parasitic_integrity`: 9 nets checked, 0 findings. `klt pex` with
+`--measure-command` reports `pin_count_mismatch` and `flat_dut_mismatch` as
+`null` by construction; its `model_mismatch` block for this extraction is
+`kind: "count_only"` (both legs instantiate `sg13_lv_nmos`, `sg13_lv_pmos`
+and `cap_cmim`; the counts differ by finger decomposition only, with `m`/`ng`
+expanded into explicit instances), not a `model_set` divergence;
+`instance_params_not_carried` is `m`, `ng` (`m` alone for `cap_cmim`), and
+`device_delta` lists `l` and `w` between the two netlists' cards for the
+same reason and nothing else. The extraction deck is `sg13g2` with
+`deck.released: false` (the curated starter deck, not the foundry deck). The
+source/drain implant layers are not drawn by `klt gen mos_array`
+(klayout-tools#2580, see `layout/README.md`); this extraction still finds
+all 32 devices and `body_bias` reports every body biased, so the undrawn
+implants do not change the extracted device list or the body biasing, but
+whether they change junction capacitance was not investigated (the curated
+deck has no implant rule to extract it from). Neither the starter-deck nor
+the implant caveat has been quantified.
+
+*Rows covered vs not covered post-layout.* Covered by the run: DC gain, GBW,
+phase margin and quiescent current at 44 graded corners of the 45-point
+grid. **Not covered post-layout:** the four rows at the unresolved corner,
+slew rate, input-referred noise, offset (including its statistical basis),
+CMRR, PSRR and output swing. A future item 7 `met` will say nothing about
+the rows beyond the four AC/OP ones either. Tracker:
 [#3](https://github.com/2AMLogic/sg13g2-opamp/issues/3).
+
+*Earlier runs.* The 2026-12-27 16:28 run (`b24fc56e`, host `klt
+0.10.14.dev890`) reached the same extracted AC verdict (43 pass / 1 fail /
+1 inconclusive, 59.81 deg at the same corner) but wrote no report, because
+the harness then refused a document for a leg with an inconclusive corner
+(#768, fixed by #770) and the extracted OP leg was never submitted; its
+runner reports are kept under
+`sim/post-layout/records/20261227-162805-b24fc56e/`. The extracted netlist
+is byte-identical between the two runs (`e1e454e5…`, 32 devices, 9 nets).
+
+*History: the #236 report.* The `pex_report.json` and `opamp_core_pex.spice`
+beside the GDS were the #236 run (host `klt 0.7.1`, 38 devices with dummy
+columns, 180 `delta[]` rows all `pass`, `check_bounds.py` exit 0: gain
+42.19 dB, GBW 5.956 MHz, PM 75.19 deg, Iq 84.84 uA) until the 2026-12-27
+report replaced them. That run is superseded and must not be cited: its
+schematic leg simulated lumped `ng=1` devices against the drawn fingers,
+which carried the Iq delta (-25 %) and most of the gain delta
+(`sim/fingering-probe/`), and its bench left `inn` AC-floating before #241.
+It stays in the history of those two paths as the record of that run only.
 
 **Item 11 is the one compound citation, and what it does and does not
 prove.** T1 item 11 (power delivery, structural — klayout-tools#2025) is the
@@ -374,7 +410,7 @@ graded verdict rests on, stated here rather than left in the envelope:
   stream draws exactly one label per port — so it cannot, even in principle,
   report a severed-but-unlabelled rail fragment. `nets[].matched_islands: 1`
   in the report is that bound made visible. The independent evidence that no
-  fragment is orphaned is the cited LVS compare (9/9 nets, 38/38 devices,
+  fragment is orphaned is the cited LVS compare (9/9 nets, 32/32 devices,
   `status: "match"`) and the generator's own connectivity self-check — not
   this rule.
 - **The antenna half of the same envelope checked nothing.** `klt` ships an
@@ -469,33 +505,40 @@ Item 5 asks for "every spec row at its bound corners". The manifest cites
 the committed envelopes as a list, each naming the rows it covers, against
 `spec_rows."5"`, the ratified rows of `signoff/characterization/selection.json`
 (`class: ratified`). Rows no envelope measures are declared `gap`, which keeps
-the item `unmet` / `partial_coverage` and is never read as covered. Today the
-item renders `unmet` / `check_failed`: two cited envelopes are recorded bound
-misses (`failed_rows` = `input_noise`, `offset_systematic`; not relaxed), and
-`detail.declared_gaps` lists exactly four rows: `swing_headroom_vdd`,
-`swing_headroom_vss`, `swing_span` (#100) and `cmrr_mismatch` (statistical
-reduction, item-6 form #105). `psrr` is cited by the direct envelope
-`sim/cmrr-psrr/klt/records/20261027-011449-f8ef0ba.direct.sim.json` (#307:
-`psrr_db` = Av0 − Avs0 as one `klt sim` measurement carrying the ratified 1.87 dB
-bound; the `cmrr-psrr` supply-gain envelope alone measures `avs0_db` only, covers
-no row and is not cited). When #100 lands it only replaces a `gap` with a
-citation. Not declared: `cmrr_systematic`
-(superseded by DR-4), `offset_mc_3sigma`, `offset_mc_total`, `icmr_*`
-(measured, unratified) and `area` (pending). Per row, today:
+the item `unmet` / `partial_coverage` and is never read as covered. Since #237
+(DR 0008) every citation is an envelope of the **drawn** netlist, the evidence
+behind item 8 report `20261224-230059-47ee3d2`; through `c09e5104` they were the
+lumped-netlist envelopes named in the history paragraph below. The item renders
+`unmet` / `check_failed`: the output-swing fine envelope is a recorded bound
+miss, attributed to every row it covers (`failed_rows` = `swing_headroom_vdd`,
+`swing_headroom_vss`, `swing_span`; the envelope itself misses on the two
+headrooms and passes the span), and `detail.declared_gaps` lists exactly one row:
+`cmrr_mismatch` (statistical reduction, item-6 form #105). A failing citation is
+attributed to **every** row in its `rows` list; the per-row verdicts are in the
+envelope, not in `failed_rows`. `psrr` is cited by the direct envelope (PSRR+ as
+one `klt sim` measurement carrying the ratified 1.87 dB bound, #307); the direct
+CMRR envelope behind the `cmrr_systematic` context row is not cited (superseded
+by DR-4). Not declared: `cmrr_systematic`, `offset_mc_3sigma`, `offset_mc_total`
+(`UNVERIFIED` on the drawn netlist, DR-0015), `icmr_*` (measured, unratified) and
+`area` (pending). Per row, today:
 
 | Ratified row | Bench | `klt sim` request | Envelope committed | Tracker |
 |---|---|---|---|---|
-| Open-loop DC gain ≥ 37.8 dB | `sim/open-loop-ac/` | yes, `sim/open-loop-ac/klt/` (AC request; `inn` AC-grounded, issue #241) | **yes**: real 45-corner envelope committed (`sim/open-loop-ac/klt/records/20261016-161057-8caa272.ac.sim.json`, fleet job `klt-sim-61cc8b42b2da`: 45 unique points, status pass; binding corner `mos_fs`/125 °C/1.08 V, 38.229 dB vs ≥ 37.8) | [#85](https://github.com/2AMLogic/sg13g2-opamp/issues/85) |
-| GBW ≥ 4.74 MHz | `sim/open-loop-ac/` | yes (same AC request) | **yes**: same envelope; binding corner `mos_ss`/−40 °C/1.08 V, 8.062 MHz | #85 |
-| Phase margin ≥ 60° | `sim/open-loop-ac/` | yes (same AC request; graded as the phase at the 0 dB crossing) | **yes**: same envelope; binding corner `mos_ff`/125 °C/1.32 V, PM 61.99° | #85 |
-| Quiescent current ≤ 119.7 µA | `sim/open-loop-ac/` | yes (companion OP request) | **yes**: `sim/open-loop-ac/klt/records/20261016-161057-8caa272.op.sim.json` (fleet job `klt-sim-eb4fefe4b5a5`: 45 unique points, status pass); binding corner `mos_ss`/−40 °C/1.32 V, 119.655 µA | #85 |
-| Slew rate ≥ 7.51 V/µs (worse of the two edges) | `sim/slew-rate/` | yes, `sim/slew-rate/klt/` (one measurement per edge, each carrying the bound) | **yes**: real 45-corner envelope committed (`sim/slew-rate/klt/records/20261015-063443-80878d7.sim.json`: 45 unique points, status pass; binding corner `mos_ss`/−40 °C/1.08 V, rising 7.5378, falling 7.5144 V/µs vs ≥ 7.51); agrees with the harness record at all 45 points | [#95](https://github.com/2AMLogic/sg13g2-opamp/issues/95) |
-| Input-referred noise ≤ 108.9 µVrms | `sim/input-noise/` | yes, `sim/input-noise/klt/` | **yes**: `sim/input-noise/klt/records/20261015-061719-80878d7.sim.json` (45 corners, fleet job `klt-sim-97d94b85943b`; verdict **fail**: `mos_fs`/125 °C/1.08 V = 108.949 µVrms, same as the harness; compared to the harness record, 0 of 270 comparisons out of tolerance) | [#96](https://github.com/2AMLogic/sg13g2-opamp/issues/96) |
-| Offset (systematic) ≤ +21.9 mV | `sim/input-offset/` | yes, `sim/input-offset/klt/` (the harness's primary open-loop null-sweep method; `vos_null_v` carries the bound as a two-sided limit ±0.0219 V) | **yes**: `sim/input-offset/klt/records/20261015-081722-8e276bc.sim.json` (45 unique points, fleet job `klt-sim-38b6e4833c62`; verdict **fail**: one point misses, `mos_fs`/125 °C/1.08 V = +21.927 mV vs ≤ 21.9 mV, margin −0.027 mV, the same point and value as the harness; the other 44 pass); agrees with the harness record at all 45 points (largest offset delta 0.58 nV) | [#97](https://github.com/2AMLogic/sg13g2-opamp/issues/97) |
-| CMRR ≥ 26.68 dB (mismatch-inclusive [DR-4]) | `sim/cmrr-mismatch/` | no | no | [#98](https://github.com/2AMLogic/sg13g2-opamp/issues/98) |
-| PSRR ≥ 1.87 dB (DC shelf) | `sim/cmrr-psrr/` | yes, `sim/cmrr-psrr/klt/` (supply-gain request, shard bridge, runner and comparator; `inn` AC-grounded, issue #241). PSRR+ = Av0 − Avs0 is a two-envelope join on (process, temperature, VDD): Avs0 from the supply-gain envelope, Av0 from the open-loop `klt sim` AC envelope; since #307 the row is also one `klt sim` measurement (`klt/psrr_direct.request.json`, two DUT copies in one deck, `limits.min` 1.87), whose verdict is the tool's; the join is its cross-check | **yes**: direct envelope `sim/cmrr-psrr/klt/records/20261027-011449-f8ef0ba.direct.sim.json` (45 of 45 pass, worst 26.90 dB at `mos_fs`/125 °C/1.08 V; agrees with the join within 3.1e-7 dB). Cross-check: grounded-`inn` supply-gain envelope `sim/cmrr-psrr/klt/records/20261015-103521-0f41068.sim.json` (45 unique points, fleet job `klt-sim-ebfce5fa6940`) joined to `sim/open-loop-ac/klt/records/20261016-161057-8caa272.ac.sim.json` (`av0_db`); join record `klt/records/20261016-171154-ff5ee9a.compare.json`. PSRR+ worst 26.90 dB at `mos_fs`/125 °C/1.08 V, 0 of 45 failing the bound. The envelope-joined PSRR differs from the open-loop-CSV-joined PSRR by at most 4.95e-5 dB (tolerance 0.02 dB, 45 of 45 within). It supersedes the floating-`inn` record `20261010-094256-469573d` (worst 1.8709 dB) | [#99](https://github.com/2AMLogic/sg13g2-opamp/issues/99) |
-| Output swing (headroom ≥ 251/141 mV, span ≥ 0.571 V) | `sim/output-swing/` | yes, `sim/output-swing/klt/` (45-point `swing.request.json`; all three ratified numbers are native `klt sim` measurements carrying the literal bounds; runner `run.sh grid` on the batch backend) | **yes, not yet cited in the manifest**: `sim/output-swing/klt/records/20261101-010941-b7a1a86.sim.json` (45 unique points, fleet job `klt-sim-567c2d463d1a`, client and runner klt 0.8.0; verdict **fail**: one point misses, span 0.570960 V at `mos_ss`/125 °C/1.08 V vs ≥ 0.571 V, the same point and value as the harness; headroom worst cases 251.187 mV (VDD) and 141.395 mV (VSS) pass); agrees with the harness record at all 45 points (0 out of tolerance) | [#100](https://github.com/2AMLogic/sg13g2-opamp/issues/100) |
-Nine of ten rows have a complete `klt sim` request (the eight cited rows plus output swing, whose committed envelope the manifest does not yet cite): request coverage is not delivered evidence. **The open-loop AC bench (four rows: DC gain, GBW, phase margin, Iq), slew-rate (job `klt-sim-9649fa050398`), input-noise and input-offset (systematic) rows have complete committed envelopes; PSRR is covered by the direct single-request envelope (#307, below); CMRR is not covered, and the output-swing envelope (#100, a recorded span miss) is committed but not yet cited. Eight rows are cited in item 5 (two of them with recorded bound misses); swing and CMRR remain declared gaps in the manifest.** The open-loop request was first submitted to the batch fleet on 2026-10-09 and rejected before simulating, because the fleet runner's klt (0.5.0) was older than the client (`batch_runner_version_mismatch`, exit 87; 2AMLogic/2am#2193, since closed with the runner pinned to 0.7.0). It was re-run on 2026-10-16 (client 0.7.1.dev, runner 0.7.0, ngspice-46 on the fleet) through `sim/open-loop-ac/klt/run.sh`: all four rows pass at all 45 corners, on the grounded-`inn` bench, and the envelopes are compared with the grounded-`inn` record `sim/open-loop-ac/records/20261015-103057-895d555.csv` (the floating-`inn` record `20260910-221601-22feaba` is superseded: its Av0 worst case of 37.7812 dB, a miss, was a property of that bench's floating `inn`, not of the amplifier; the shift to 38.2293 dB is attributed in `sim/open-loop-ac/README.md`). The slew-rate request was rejected the same way on 2026-10-09 (job `klt-sim-994a710c60f3`), then ran on 2026-10-15 once the runner matched; `sim/slew-rate/README.md` → "The `klt sim` path" has the history, including the fleet thread-oversubscription timeout and its `set num_threads=1` workaround (2AMLogic/klayout-tools#2970). The PSRR direct request (`sim/cmrr-psrr/klt/psrr_direct.request.json`, #307) puts two DUT copies in one deck, so one AC solve carries both excitations and `psrr_db` is a single `klt sim` measurement graded against the ratified bound; it ran on the fleet in five shard jobs (client and runner klt 0.7.0, `remote.hosts: 5`), 45 of 45 pass (worst 26.90 dB at `mos_fs`/125 °C/1.08 V) and agrees with the join below to 3.1e-7 dB (`sim/cmrr-psrr/klt/records/20261027-011449-f8ef0ba.direct.compare.json`). The earlier #99 request measures the supply gain only, so its row is a two-envelope join, not a single `klt sim` ratio, and is kept as the cross-check: the same-point Av0 comes from the committed open-loop `klt sim` AC envelope (`av0_db`), and the ratified bound is applied offline by `compare.py`. The grounded-`inn` supply-gain envelope `20261015-103521-0f41068` (worst 26.90 dB, 0 of 45 failing) supersedes the floating-`inn` `20261010-094256-469573d`; the join check against the open-loop CSV passes (`20261016-171154-ff5ee9a.compare.json`). Unlike the two above, the original (floating-`inn`) run did run on the fleet: the one-request form cannot run on the klt 0.5.0 runner, so the 45-point grid ran as five per-process shard jobs (`sim/cmrr-psrr/klt/shard.py`, client klt 0.6.0) and the merged envelope (45 unique points, 44 pass, one plateau-guard limit miss kept) is committed with its comparison against the harness record (`sim/cmrr-psrr/README.md` → "Measured comparison"). The input-noise request ran on the fleet in one 45-point job (client and runner klt 0.7.0) and its envelope is committed with its harness comparison (`sim/input-noise/README.md` → "Comparison tolerance (measured)"); the verdict is a recorded bound miss at one corner, not a pass, and the earlier one-corner local prototype never counted toward coverage. The input-offset (systematic) request also ran on the fleet in one 45-point job (client and runner klt 0.7.0) and its envelope is committed with its harness comparison (`sim/input-offset/README.md` → "The `klt sim` path"); its verdict is likewise a recorded bound miss at one corner (+21.927 mV against the ratified +21.9 mV), not relaxed. That run was submitted with `klt sim` directly, not through `run.sh`, because this dispatch host's preflight cannot pass (ngspice-42, no OSDI build), so that record has no `.env.json` sidecar. These envelopes are cited by the manifest as item 5 (pin `3a75c3a` → `44cc423`, which carries klayout-tools#2959).
+| Open-loop DC gain ≥ 37.8 dB | `sim/open-loop-ac/` | yes, `sim/open-loop-ac/klt/` (AC request; `inn` AC-grounded, issue #241) | **yes**: `sim/open-loop-ac/klt/records/20261224-223422-47ee3d29.ac.sim.json` (fleet job `klt-sim-c966c5f876d6`: 45 unique points, status pass; binding corner `mos_fs`/125 °C/1.08 V, 42.6755 dB vs ≥ 37.8) | [#85](https://github.com/2AMLogic/sg13g2-opamp/issues/85) |
+| GBW ≥ 4.74 MHz | `sim/open-loop-ac/` | yes (same AC request) | **yes**: same envelope; binding corner `mos_ss`/−40 °C/1.08 V, 8.2282 MHz | #85 |
+| Phase margin ≥ 60° | `sim/open-loop-ac/` | yes (same AC request; graded as the phase at the 0 dB crossing) | **yes**: same envelope; binding corner `mos_ff`/125 °C/1.32 V, PM 60.4569° | #85 |
+| Quiescent current ≤ 119.7 µA | `sim/open-loop-ac/` | yes (companion OP request) | **yes**: `sim/open-loop-ac/klt/records/20261224-223422-47ee3d29.op.sim.json` (fleet job `klt-sim-2963c2149a5e`: 45 unique points, status pass); binding corner `mos_ff`/125 °C/1.32 V, 84.8524 µA | #85 |
+| Slew rate ≥ 7.51 V/µs (worse of the two edges) | `sim/slew-rate/` | yes, `sim/slew-rate/klt/` (one measurement per edge, each carrying the bound) | **yes**: `sim/slew-rate/klt/records/20261224-223520-47ee3d29.sim.json` (fleet job `klt-sim-2f232679ca44`: 45 unique points, status pass; binding corner `mos_ss`/−40 °C/1.08 V, 7.5132 V/µs vs ≥ 7.51) | [#95](https://github.com/2AMLogic/sg13g2-opamp/issues/95) |
+| Input-referred noise ≤ 108.9 µVrms | `sim/input-noise/` | yes, `sim/input-noise/klt/` | **yes**: `sim/input-noise/klt/records/20261224-223520-47ee3d29.sim.json` (45 corners, fleet job `klt-sim-4dcea51ef444`; verdict **pass**: `mos_fs`/125 °C/1.08 V = 105.53 µVrms) | [#96](https://github.com/2AMLogic/sg13g2-opamp/issues/96) |
+| Offset (systematic) ≤ +21.9 mV | `sim/input-offset/` | yes, `sim/input-offset/klt/` (the harness's primary open-loop null-sweep method, window `dc Vid -0.034 0.034 4u` since #237; `vos_null_v` carries the bound as a two-sided limit ±0.0219 V) | **yes**: `sim/input-offset/klt/records/20261224-225009-47ee3d29.sim.json` (45 unique points, fleet job `klt-sim-7c56357919bd`; verdict **pass**: largest |Vos| 2.811 mV, `mos_ss`/−40 °C/1.08 V) | [#97](https://github.com/2AMLogic/sg13g2-opamp/issues/97) |
+| CMRR ≥ 26.68 dB (mismatch-inclusive [DR-4]) | `sim/cmrr-mismatch/` | no | no; `UNVERIFIED` on the drawn netlist | [#98](https://github.com/2AMLogic/sg13g2-opamp/issues/98) |
+| PSRR ≥ 1.87 dB (DC shelf) | `sim/cmrr-psrr/` | yes, `sim/cmrr-psrr/klt/psrr_direct.request.json`: two DUT copies in one deck, PSRR+ = Av0 − Avs0 as one `klt sim` measurement with `limits.min` 1.87 | **yes**: direct envelope `sim/cmrr-psrr/klt/records/20261224-223555-47ee3d29.direct.sim.json` (five Spot shards, 45 of 45 pass; worst 43.264 dB at `mos_ss`/−40 °C/1.08 V) | [#99](https://github.com/2AMLogic/sg13g2-opamp/issues/99) |
+| Output swing (headroom ≥ 251/141 mV, span ≥ 0.571 V) | `sim/output-swing/` | yes, `sim/output-swing/klt/` (45-point two-pass `run.sh grid` on the batch backend; the fine pass grades all three literal bounds) | **yes, cited in the manifest**: `sim/output-swing/klt/records/20261224-223555-47ee3d29.fine.sim.json` (fleet job `klt-sim-af19908a8c45`, coarse `klt-sim-805a0b1b07e4`; verdict **fail**: 30 of 45 corners miss a bound. Headroom 200.34 mV from VDD at `mos_ff`/−40 °C/1.08 V vs ≥ 251 mV and 125.81 mV from VSS at `mos_fs`/−40 °C/1.08 V vs ≥ 141 mV; span passes, 0.6335 V). No same-DUT harness baseline exists | [#100](https://github.com/2AMLogic/sg13g2-opamp/issues/100) |
+
+The paragraphs from here to the next heading are the history of the
+lumped-netlist citations (`c09e5104` and earlier), kept as written.
+
+Nine of ten rows have a complete `klt sim` request — every row but mismatch-inclusive CMRR — and since #353 every one of those nine is cited by a committed envelope: request coverage was never the evidence, and the gap between the two is now closed for every row a `klt sim` request can express. **The open-loop AC bench (four rows: DC gain, GBW, phase margin, Iq), slew-rate (job `klt-sim-9649fa050398`), input-noise and input-offset (systematic) rows have complete committed envelopes; PSRR is covered by the direct single-request envelope (#307, below); the output-swing envelope (#100, a recorded span miss) is committed and cited; CMRR is not covered. Eleven of the twelve rows declared in `spec_rows."5"` are cited in item 5 — three of the seven cited envelopes carry recorded bound misses, attributing five rows — and only `cmrr_mismatch` remains a declared gap in the manifest.** The open-loop request was first submitted to the batch fleet on 2026-10-09 and rejected before simulating, because the fleet runner's klt (0.5.0) was older than the client (`batch_runner_version_mismatch`, exit 87; 2AMLogic/2am#2193, since closed with the runner pinned to 0.7.0). It was re-run on 2026-10-16 (client 0.7.1.dev, runner 0.7.0, ngspice-46 on the fleet) through `sim/open-loop-ac/klt/run.sh`: all four rows pass at all 45 corners, on the grounded-`inn` bench, and the envelopes are compared with the grounded-`inn` record `sim/open-loop-ac/records/20261015-103057-895d555.csv` (the floating-`inn` record `20260910-221601-22feaba` is superseded: its Av0 worst case of 37.7812 dB, a miss, was a property of that bench's floating `inn`, not of the amplifier; the shift to 38.2293 dB is attributed in `sim/open-loop-ac/README.md`). The slew-rate request was rejected the same way on 2026-10-09 (job `klt-sim-994a710c60f3`), then ran on 2026-10-15 once the runner matched; `sim/slew-rate/README.md` → "The `klt sim` path" has the history, including the fleet thread-oversubscription timeout and its `set num_threads=1` workaround (2AMLogic/klayout-tools#2970). The PSRR direct request (`sim/cmrr-psrr/klt/psrr_direct.request.json`, #307) puts two DUT copies in one deck, so one AC solve carries both excitations and `psrr_db` is a single `klt sim` measurement graded against the ratified bound; it ran on the fleet in five shard jobs (client and runner klt 0.7.0, `remote.hosts: 5`), 45 of 45 pass (worst 26.90 dB at `mos_fs`/125 °C/1.08 V) and agrees with the join below to 3.1e-7 dB (`sim/cmrr-psrr/klt/records/20261027-011449-f8ef0ba.direct.compare.json`). The earlier #99 request measures the supply gain only, so its row is a two-envelope join, not a single `klt sim` ratio, and is kept as the cross-check: the same-point Av0 comes from the committed open-loop `klt sim` AC envelope (`av0_db`), and the ratified bound is applied offline by `compare.py`. The grounded-`inn` supply-gain envelope `20261015-103521-0f41068` (worst 26.90 dB, 0 of 45 failing) supersedes the floating-`inn` `20261010-094256-469573d`; the join check against the open-loop CSV passes (`20261016-171154-ff5ee9a.compare.json`). Unlike the two above, the original (floating-`inn`) run did run on the fleet: the one-request form cannot run on the klt 0.5.0 runner, so the 45-point grid ran as five per-process shard jobs (`sim/cmrr-psrr/klt/shard.py`, client klt 0.6.0) and the merged envelope (45 unique points, 44 pass, one plateau-guard limit miss kept) is committed with its comparison against the harness record (`sim/cmrr-psrr/README.md` → "Measured comparison"). The input-noise request ran on the fleet in one 45-point job (client and runner klt 0.7.0) and its envelope is committed with its harness comparison (`sim/input-noise/README.md` → "Comparison tolerance (measured)"); the verdict is a recorded bound miss at one corner, not a pass, and the earlier one-corner local prototype never counted toward coverage. The input-offset (systematic) request also ran on the fleet in one 45-point job (client and runner klt 0.7.0) and its envelope is committed with its harness comparison (`sim/input-offset/README.md` → "The `klt sim` path"); its verdict is likewise a recorded bound miss at one corner (+21.927 mV against the ratified +21.9 mV), not relaxed. That run was submitted with `klt sim` directly, not through `run.sh`, because this dispatch host's preflight cannot pass (ngspice-42, no OSDI build), so that record has no `.env.json` sidecar. These envelopes are cited by the manifest as item 5 (pin `3a75c3a` → `44cc423`, which carries klayout-tools#2959, → `c572046`; the newest record is the first graded at the committed `c572046` pin).
 
 ## Disclosures that travel with the current claim
 
@@ -524,20 +567,32 @@ Nine of ten rows have a complete `klt sim` request (the eight cited rows plus ou
   statement about the declared supplies' continuity in *metal*, not a
   statement that every rail fragment was found or that antenna was graded.
 
+- **On the drawn netlist (DR 0008, #237) the report misses two output-swing
+  bounds**: headroom from VDD 200.34 mV against ≥ 251 mV and headroom from VSS
+  125.81 mV against ≥ 141 mV, both at −40 °C and 1.08 V. The three rows that
+  missed literally on the lumped records (input noise, systematic offset,
+  tracking span) pass. No bound was moved. Three rows read `UNVERIFIED`:
+  `cmrr_mismatch`, `offset_mc_3sigma` and `offset_mc_total` rest on Monte Carlo
+  records of the lumped netlist, kept as superseded evidence under DR-0015 until
+  #105 yields drawn-netlist statistics. The overall verdict is `FAIL`.
+
 One honesty note still pending, from the issue that introduced this register:
 
 - When item 7 first goes `met`, its `body_bias` statement must be read and
-  restated: an unexamined `body_bias` field is no statement that "every
-  device body was biased"; here, today, the question has not been asked with
-  the tool that answers it.
-  When the report lands, also restate its `extraction.model` (a lumped
-  quasi-static R/C per net: no skin effect or distributed lines, lateral
-  coupling only for `--critical-net` nets), say whether the undrawn
-  source/drain implants (klayout-tools#2580) affect extraction, and list the
-  ratified rows covered post-layout (the four AC rows: DC gain, GBW, phase
-  margin, quiescent current) against those not (slew rate, noise, offset,
-  CMRR, PSRR, output swing). The DRC deck is the curated starter deck, not
-  the foundry deck.
+  restated against that run's own report: an unexamined `body_bias` field is
+  no statement that "every device body was biased". The 2026-12-27 runs
+  (#86) did not go `met` -- the extracted leg fails phase margin and one
+  corner is unresolved -- so the note stays open, but the statements it asks
+  for have now been read once, from the command-mode report itself, and are
+  in "Item 7" above: `body_bias.status: "biased"` (0 unbiased devices),
+  `extraction.model` (lumped quasi-static R/C per net, no lateral coupling,
+  no contact or via resistance), the undrawn source/drain implants
+  (klayout-tools#2580: the device list and body biasing are unaffected;
+  junction capacitance not investigated), the curated starter deck (not the
+  foundry deck), and the rows covered post-layout (the AC rows and quiescent
+  current, at 44 of 45 corners) against those not (slew rate, noise, offset,
+  CMRR, PSRR, output swing). The citing run must restate them from its own
+  report.
 
 ## How this is kept from rotting
 
@@ -566,7 +621,7 @@ offline build with a pointer to re-run `layout/opamp_core/run_erc.sh` and
 
 CI runs both halves
 ([`.github/workflows/signoff.yml`](../.github/workflows/signoff.yml)), on
-every push and every PR:
+every push, PR and merge-group (merge queue) run:
 
 | Check | Where | Needs |
 |---|---|---|

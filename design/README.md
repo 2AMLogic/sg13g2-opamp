@@ -32,7 +32,13 @@ design/
   only, per `CLAUDE.md`; no nulling `Rz` in this first pass — see
   `opamp_sizing.md`'s "Rz" section for why). Pins: `vdd`, `vss`, `inn`,
   `inp`, `out`, `ibias`. Full topology and polarity rationale is in the
-  schematic's own header comment.
+  schematic's own header comment. **Every MOS card is written as the layout
+  draws it** ([DR 0008](../spec/decision-records/0008-drawn-fingering-device-representation.md)):
+  the three matched pairs as `w=<unit> ng=1 m=2` (M1/M2 `w=1.6u`, M3/M4
+  `w=0.52u`, M5/Mbias `w=1.1u`), the two wide devices folded (M7
+  `w=11.9u ng=7 m=1`, M6 `w=33u ng=12 m=1`). No total width differs from
+  `opamp_sizing.md`'s; what changed is the device the model sees -- see
+  "Drawn device representation" below.
 - **`opamp_core.sym`** — hierarchical-instantiation symbol, pin order
   matching the schematic's own `iopin` list exactly.
 - **`netlist/opamp_core.spice`** — the netlist this schematic regenerates
@@ -65,6 +71,44 @@ Same fleet convention `sg13g2-bandgap/design/README.md` and
 `sim/smoke_test/run_smoke_test.sh` use (`xschem -n -x -q -r`: netlist,
 headless X, quiet, regenerate-existing). The netlist lands in
 `design/netlist/opamp_core.spice` and is committed (reviewable in git).
+
+On a dispatch host, netlist through `klt netlist`, never a raw `xschem` (it
+forces the headless flags and kills a hung run). The committed netlist was
+last written with
+
+```bash
+klt netlist design/opamp_core.sch -o design/netlist/opamp_core.spice \
+    --rcfile design/xschemrc --relative-paths --no-provenance-header
+klt netlist design/opamp_core.sch -o design/netlist/opamp_core.spice \
+    --rcfile design/xschemrc --relative-paths --no-provenance-header --check
+```
+
+`--relative-paths` makes the `** sch_path:` comment relative to the git
+toplevel and `--no-provenance-header` keeps the file byte-identical to
+xschem's own export, so the same bytes regenerate from any checkout and
+`--check` compares them without `--ignore-comments`.
+
+## Drawn device representation (DR 0008)
+
+The first post-layout run compared a lumped schematic against a drawn
+layout and could not attribute its deltas. The
+[`sim/fingering-probe/`](../sim/fingering-probe/) batch run settled it: the
+lumped `ng=1 m=1` cards draw about 25 % more `Iq` than the drawn circuit
+(mos_tt / 27 C / 1.20 V: 109.7 uA against 81.5 uA) because the bias mirrors
+are set by fingers of different unit widths, and `sg13_lv_*` treats the
+`ng`/`m` form exactly as it treats the separate drawn instances (within
+0.4 % on every probed row, 0.00 % on `Av0` and `Iq`). The schematic therefore
+carries the drawn fingering. Two things follow, and neither is a spec change:
+
+- `layout/opamp_core/generate.py` `verify_against_netlist()` holds every
+  card's `w`/`ng`/`m` to the layout's own device tables
+  (`drawn_form`), and `layout/opamp_core/lvs_reference.py` expands each card
+  into `m * ng` fingers of width `w / ng` -- the same 38-device reference and
+  the same LVS match as before.
+- The drawn circuit sits at a different operating point from the one the
+  first-order currents in `opamp_sizing.md` describe. The sizing derivation
+  is unchanged (no device was resized); the measured behaviour on the drawn
+  netlist is `signoff/characterization`'s to report, from its own evidence.
 
 **A resolvable SG13G2 PDK install is required** (`PDK_ROOT`/`PDK` pointing
 at an `ihp-sg13g2/` open_pdks-shaped directory — see `CLAUDE.md`;
@@ -106,14 +150,15 @@ normalization `signoff/characterization/generate.py` uses.
 ```bash
 export PDK_ROOT=/path/to/ihp-open-pdk PDK=ihp-sg13g2   # pinned by sim/pdk.json
 python3 design/check_netlist_regen.py        # 0 match, 1 circuit diff, 2 tool failure
-python3 -m unittest discover -s design -p 'test_check_netlist_regen.py'   # offline logic tests
+bash sim/tools/run-offline-tests.sh design   # offline logic tests, all design/ test_*.py
 ```
 
 xschem exiting non-zero, reporting errors/missing symbols on stderr, an
 unresolvable PDK, or producing no output all fail explicitly (exit 2). The
 tool prints the xschem version and PDK version it used; CI (`netlist-regen`
-job in `.github/workflows/signoff.yml`) installs xschem via apt and fetches
-the `release_tag` from `sim/pdk.json`. Last verified locally with
+job in `.github/workflows/signoff.yml`) builds xschem from the fleet-pinned
+source tag via `.github/scripts/install-xschem` and fetches the
+`release_tag` from `sim/pdk.json`. Last verified locally with
 `XSCHEM V3.4.4` and ihp-sg13g2 `0.3.0`.
 
 **Intentional refresh** after a deliberate schematic change: run

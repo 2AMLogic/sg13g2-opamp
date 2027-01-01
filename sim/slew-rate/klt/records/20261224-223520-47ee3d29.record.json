@@ -1,0 +1,66 @@
+{
+  "schema": "sg13g2-opamp/slew-rate/klt-slew-record/1",
+  "record_id": "20261224-223520-47ee3d29",
+  "_comment": [
+    "The selection entry of batch slew-rate record 20261224-223520-47ee3d29 (issue #497), written by sim/slew-rate/klt/run.sh from the run's own envelope: paste `record` under `records` in signoff/characterization/selection.json to select it. Every cell is re-derived from the pinned envelope by slew_klt_audit. The harness record stays a same-DUT regression control only."
+  ],
+  "provenance": {
+    "simulator": "ngspice-47",
+    "job_id": "klt-sim-2f232679ca44",
+    "runner_klt_version": "0.10.0",
+    "dut_sha256": "sha256:6f2107107ee9903a465d4e06ffe9333c97d0635bb01d33f74fcf568cc9d588cc",
+    "request_sha256": "sha256:f91f014470aa7d736bc39e6fd75fb99dc1fcac07057a5c11dfefc4e130afcda5",
+    "bench_body_sha256": "sha256:b624179671b9de8c3513cc1b49c5018c0f6193b5512abb7b60d6a70619224310",
+    "envelope_sha256": "sha256:bb0bd3b789b9a56439fb6a81bf371a2a3cc200faed7d0698dd49ba83137d26b5"
+  },
+  "record": {
+    "csv": "sim/slew-rate/records/20261224-223520-47ee3d29.csv",
+    "csv_sha256": "sha256:1ad50c1d6e33af7740e93dcf1c1e94193b3dc3d6a78428e871b9f52735025dbd",
+    "md": "sim/slew-rate/records/20261224-223520-47ee3d29.md",
+    "md_sha256": "sha256:5a94d69937f013e948ca943062da45cc21d2f610e19580c312421a3f5cbb2c65",
+    "netlist_snapshot": "sim/slew-rate/netlist-snapshots/20261224-223520-47ee3d29/opamp_core.spice",
+    "grid": "pvt45",
+    "valid_when": [
+      [
+        "op_pass",
+        "==",
+        "1"
+      ],
+      [
+        "linearity_pass",
+        "==",
+        "1"
+      ],
+      [
+        "traverse_pass",
+        "==",
+        "1"
+      ],
+      [
+        "drive_pass",
+        "==",
+        "1"
+      ]
+    ],
+    "definition_checks": [
+      "slew_worse_edge",
+      "slew_klt_audit"
+    ],
+    "slew_klt": {
+      "files": {
+        "envelope": {
+          "path": "sim/slew-rate/klt/records/20261224-223520-47ee3d29.sim.json",
+          "sha256": "sha256:bb0bd3b789b9a56439fb6a81bf371a2a3cc200faed7d0698dd49ba83137d26b5"
+        },
+        "request": {
+          "path": "sim/slew-rate/klt/slew.request.json",
+          "sha256": "sha256:f91f014470aa7d736bc39e6fd75fb99dc1fcac07057a5c11dfefc4e130afcda5"
+        },
+        "bench_body": {
+          "path": "sim/slew-rate/klt/tb_slew.body.spice",
+          "sha256": "sha256:b624179671b9de8c3513cc1b49c5018c0f6193b5512abb7b60d6a70619224310"
+        }
+      }
+    }
+  }
+}

@@ -57,11 +57,11 @@
 *      predicts) -- README.md "The pair-saturation fixed point".
 *
 * No DUT netlist is included here: the probes are standalone replicas of
-* two devices the FLAT DUT instantiates. The replica geometries below
-* must be kept in lockstep with design/netlist/opamp_core.spice's
-* XM1/XM2 (w=3.2u l=0.13u), XM5 (w=2.2u l=0.52u) and Mbias (w=2.2u
-* l=0.52u); run_cmr_sweep.sh greps the frozen DUT snapshot and fails if
-* they drift.
+* two devices the FLAT DUT instantiates. The replica cards below
+* (XMbiasr, XM5r, XMpairr) must carry the drawn geometry of the DUT's
+* XM1/XM2, XM5 and Mbias -- model, w, l, ng and m -- and are compared
+* with those cards, parameter by parameter, by run_cmr_sweep.sh
+* (sim/input-cmr/replica_geometry.py) before anything is simulated.
 
 .lib "@@PDK_ROOT@@/@@PDK@@/libs.tech/ngspice/models/cornerMOSlv.lib" @@MOS_SECTION@@
 
@@ -69,15 +69,15 @@
 
 * Diode replica reproducing the DUT's ibias node voltage (Vgs5).
 Irbias 0 rbx dc 10u
-XMbiasr rbx rbx 0 0 sg13_lv_nmos w=2.2u l=0.52u ng=1 m=1
+XMbiasr rbx rbx 0 0 sg13_lv_nmos w=1.1u l=0.52u ng=1 m=2
 * Tail-device replica (M5): gate on the reproduced bias, source=bulk=VSS.
 Vd5r p5 0 dc 0
-XM5r p5 rbx 0 0 sg13_lv_nmos w=2.2u l=0.52u ng=1 m=1
+XM5r p5 rbx 0 0 sg13_lv_nmos w=1.1u l=0.52u ng=1 m=2
 * Pair-device replica (M1/M2 geometry) at the probed body bias.
 Vps psn 0 dc @@PAIR_SRC_V@@
 Vdp pdn 0 dc @@PAIR_DRN_V@@
 Vgpv gpv 0 dc 0
-XMpairr pdn gpv psn 0 sg13_lv_nmos w=3.2u l=0.13u ng=1 m=1
+XMpairr pdn gpv psn 0 sg13_lv_nmos w=1.6u l=0.13u ng=1 m=2
 
 .control
 pre_osdi @@OSDI_DIR@@/psp103.osdi

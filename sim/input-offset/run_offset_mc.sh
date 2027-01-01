@@ -347,18 +347,28 @@ if [[ "${DETCHECK}" != "PASS"* ]]; then
 fi
 
 # ---------------------------------------------------------- Negative control
-# Hard gate, two parts (issue #17 acceptance criteria):
-#   1. all N plain-section draws on the identical seed sequence produce
+# Hard gate, three parts (issue #17 acceptance criteria):
+#   1. completeness (#588): the control point holds exactly N rows and
+#      every one is a PASS row. A failed draw carries no Vos, so it is an
+#      unmeasured draw, never evidence of zero spread -- the row count,
+#      the PASS count and the PASS extrema come from ONE pass over
+#      DRAWS_CSV, so no later filter can drop a failed draw from the check;
+#   2. all N plain-section draws on the identical seed sequence produce
 #      EXACTLY the same Vos (nonzero spread = harness bug, not noise);
-#   2. that figure reproduces issue #11's committed FINE-pass Vos at
+#   3. that figure reproduces issue #11's committed FINE-pass Vos at
 #      mos_tt_27C_1.20V within the anchor tolerance -- the MC harness
 #      reproduces the deterministic record with mismatch disabled.
 NEGCTRL_PID="$(point_id_of negctrl mos_tt 27)"
-NEGCTRL_MINMAX="$(awk -F, -v p="${NEGCTRL_PID}" '$1==p && $9=="PASS" {print $11}' "${DRAWS_CSV}" | awk 'NR==1{min=$1;max=$1} {if($1<min)min=$1; if($1>max)max=$1} END{if(NR>0)printf "%.17g %.17g", min, max}')"
-NEGCTRL_MIN="${NEGCTRL_MINMAX%% *}"
-NEGCTRL_MAX="${NEGCTRL_MINMAX##* }"
-if [[ -z "${NEGCTRL_MIN}" ]]; then
-  echo "run_offset_mc.sh: negative control has no PASS draws -- cannot confirm zero spread." >&2
+read -r NEGCTRL_N_DRAWS NEGCTRL_N_PASS NEGCTRL_MIN NEGCTRL_MAX <<< "$(awk -F, -v p="${NEGCTRL_PID}" '
+  $1==p { n++; if ($9=="PASS") { np++; v = $11+0; if (np==1 || v<mn) mn=v; if (np==1 || v>mx) mx=v } }
+  END { printf "%d %d %.17g %.17g", n+0, np+0, mn, mx }' "${DRAWS_CSV}")"
+if ! [ "${NEGCTRL_N_DRAWS}" -eq "${N}" ]; then
+  echo "run_offset_mc.sh: NEGATIVE CONTROL FAILED -- ${NEGCTRL_N_DRAWS} control draws parsed, ${N} required -- cannot confirm zero spread over all ${N} draws. Aborting." >&2
+  exit 1
+fi
+if ! [ "${NEGCTRL_N_PASS}" -eq "${N}" ]; then
+  echo "run_offset_mc.sh: NEGATIVE CONTROL FAILED -- ${NEGCTRL_N_PASS} of ${N} control draws PASS;" >&2
+  echo "run_offset_mc.sh: a failed draw is unmeasured, not zero spread -- inspect ${DRAWS_CSV}. Aborting." >&2
   exit 1
 fi
 if [[ "${NEGCTRL_MIN}" != "${NEGCTRL_MAX}" ]]; then

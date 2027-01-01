@@ -1,0 +1,949 @@
+{
+ "corners": [
+  {
+   "corner_id": "mos_ff/1.08V/-40C",
+   "measurements": [
+    {
+     "name": "av0_db",
+     "value": 47.29373566536
+    },
+    {
+     "name": "gbw_hz",
+     "value": 12301307.80516
+    },
+    {
+     "name": "pm_deg",
+     "value": 63.9364766935917
+    },
+    {
+     "name": "iq_a",
+     "value": 7.939122023053e-05
+    }
+   ]
+  },
+  {
+   "corner_id": "mos_ff/1.08V/125C",
+   "measurements": [
+    {
+     "name": "av0_db",
+     "value": 43.43101915322
+    },
+    {
+     "name": "gbw_hz",
+     "value": 9963967.177359
+    },
+    {
+     "name": "pm_deg",
+     "value": 62.608123313190376
+    },
+    {
+     "name": "iq_a",
+     "value": 8.103879407159e-05
+    }
+   ]
+  },
+  {
+   "corner_id": "mos_ff/1.08V/27C",
+   "measurements": [
+    {
+     "name": "av0_db",
+     "value": 45.54357752099
+    },
+    {
+     "name": "gbw_hz",
+     "value": 11369608.14548
+    },
+    {
+     "name": "pm_deg",
+     "value": 62.955874592214926
+    },
+    {
+     "name": "iq_a",
+     "value": 7.999091756369e-05
+    }
+   ]
+  },
+  {
+   "corner_id": "mos_ff/1.20V/-40C",
+   "measurements": [
+    {
+     "name": "av0_db",
+     "value": 48.39766153709
+    },
+    {
+     "name": "gbw_hz",
+     "value": 13058785.8908
+    },
+    {
+     "name": "pm_deg",
+     "value": 62.75242955048756
+    },
+    {
+     "name": "iq_a",
+     "value": 8.186746531928e-05
+    }
+   ]
+  },
+  {
+   "corner_id": "mos_ff/1.20V/125C",
+   "measurements": [
+    {
+     "name": "av0_db",
+     "value": 44.64118716114
+    },
+    {
+     "name": "gbw_hz",
+     "value": 10497872.44997
+    },
+    {
+     "name": "pm_deg",
+     "value": 61.4693879418964
+    },
+    {
+     "name": "iq_a",
+     "value": 8.300665937592e-05
+    }
+   ]
+  },
+  {
+   "corner_id": "mos_ff/1.20V/27C",
+   "measurements": [
+    {
+     "name": "av0_db",
+     "value": 46.70161557484
+    },
+    {
+     "name": "gbw_hz",
+     "value": 12029621.53723
+    },
+    {
+     "name": "pm_deg",
+     "value": 61.78295647916502
+    },
+    {
+     "name": "iq_a",
+     "value": 8.224749279774e-05
+    }
+   ]
+  },
+  {
+   "corner_id": "mos_ff/1.32V/-40C",
+   "measurements": [
+    {
+     "name": "av0_db",
+     "value": 49.4639419764
+    },
+    {
+     "name": "gbw_hz",
+     "value": 13719923.39679
+    },
+    {
+     "name": "pm_deg",
+     "value": 61.782897451334094
+    },
+    {
+     "name": "iq_a",
+     "value": 8.414740548758e-05
+    }
+   ]
+  },
+  {
+   "corner_id": "mos_ff/1.32V/125C",
+   "measurements": [
+    {
+     "name": "av0_db",
+     "value": 45.79713843255
+    },
+    {
+     "name": "gbw_hz",
+     "value": 10986555.22893
+    },
+    {
+     "name": "pm_deg",
+     "value": 60.456912868909
+    },
+    {
+     "name": "iq_a",
+     "value": 8.485240857641e-05
+    }
+   ]
+  },
+  {
+   "corner_id": "mos_ff/1.32V/27C",
+   "measurements": [
+    {
+     "name": "av0_db",
+     "value": 47.81919745835
+    },
+    {
+     "name": "gbw_hz",
+     "value": 12615558.05025
+    },
+    {
+     "name": "pm_deg",
+     "value": 60.78579658889713
+    },
+    {
+     "name": "iq_a",
+     "value": 8.435293453645e-05
+    }
+   ]
+  },
+  {
+   "corner_id": "mos_fs/1.08V/-40C",
+   "measurements": [
+    {
+     "name": "av0_db",
+     "value": 46.83388343737
+    },
+    {
+     "name": "gbw_hz",
+     "value": 11635795.83664
+    },
+    {
+     "name": "pm_deg",
+     "value": 65.29191228902266
+    },
+    {
+     "name": "iq_a",
+     "value": 7.882938679096e-05
+    }
+   ]
+  },
+  {
+   "corner_id": "mos_fs/1.08V/125C",
+   "measurements": [
+    {
+     "name": "av0_db",
+     "value": 42.67550425941
+    },
+    {
+     "name": "gbw_hz",
+     "value": 9541332.295535
+    },
+    {
+     "name": "pm_deg",
+     "value": 63.37622468034971
+    },
+    {
+     "name": "iq_a",
+     "value": 8.046417682921e-05
+    }
+   ]
+  },
+  {
+   "corner_id": "mos_fs/1.08V/27C",
+   "measurements": [
+    {
+     "name": "av0_db",
+     "value": 44.9229649781
+    },
+    {
+     "name": "gbw_hz",
+     "value": 10847628.56579
+    },
+    {
+     "name": "pm_deg",
+     "value": 63.971349360413996
+    },
+    {
+     "name": "iq_a",
+     "value": 7.946439039724e-05
+    }
+   ]
+  },
+  {
+   "corner_id": "mos_fs/1.20V/-40C",
+   "measurements": [
+    {
+     "name": "av0_db",
+     "value": 47.94507320421
+    },
+    {
+     "name": "gbw_hz",
+     "value": 12588530.63853
+    },
+    {
+     "name": "pm_deg",
+     "value": 63.672459820515485
+    },
+    {
+     "name": "iq_a",
+     "value": 8.156959601199e-05
+    }
+   ]
+  },
+  {
+   "corner_id": "mos_fs/1.20V/125C",
+   "measurements": [
+    {
+     "name": "av0_db",
+     "value": 43.90487343149
+    },
+    {
+     "name": "gbw_hz",
+     "value": 10081247.26745
+    },
+    {
+     "name": "pm_deg",
+     "value": 62.170914735193975
+    },
+    {
+     "name": "iq_a",
+     "value": 8.250524987767e-05
+    }
+   ]
+  },
+  {
+   "corner_id": "mos_fs/1.20V/27C",
+   "measurements": [
+    {
+     "name": "av0_db",
+     "value": 46.08961556974
+    },
+    {
+     "name": "gbw_hz",
+     "value": 11582175.75326
+    },
+    {
+     "name": "pm_deg",
+     "value": 62.591127317182114
+    },
+    {
+     "name": "iq_a",
+     "value": 8.186048429676e-05
+    }
+   ]
+  },
+  {
+   "corner_id": "mos_fs/1.32V/-40C",
+   "measurements": [
+    {
+     "name": "av0_db",
+     "value": 49.02418127774
+    },
+    {
+     "name": "gbw_hz",
+     "value": 13279775.7418
+    },
+    {
+     "name": "pm_deg",
+     "value": 62.63146924385272
+    },
+    {
+     "name": "iq_a",
+     "value": 8.387961193144e-05
+    }
+   ]
+  },
+  {
+   "corner_id": "mos_fs/1.32V/125C",
+   "measurements": [
+    {
+     "name": "av0_db",
+     "value": 45.08489290548
+    },
+    {
+     "name": "gbw_hz",
+     "value": 10592220.97067
+    },
+    {
+     "name": "pm_deg",
+     "value": 61.07379097638916
+    },
+    {
+     "name": "iq_a",
+     "value": 8.437661370927e-05
+    }
+   ]
+  },
+  {
+   "corner_id": "mos_fs/1.32V/27C",
+   "measurements": [
+    {
+     "name": "av0_db",
+     "value": 47.22339830628
+    },
+    {
+     "name": "gbw_hz",
+     "value": 12191445.21763
+    },
+    {
+     "name": "pm_deg",
+     "value": 61.52194710154791
+    },
+    {
+     "name": "iq_a",
+     "value": 8.399381790727e-05
+    }
+   ]
+  },
+  {
+   "corner_id": "mos_sf/1.08V/-40C",
+   "measurements": [
+    {
+     "name": "av0_db",
+     "value": 48.53586002408
+    },
+    {
+     "name": "gbw_hz",
+     "value": 10147074.56902
+    },
+    {
+     "name": "pm_deg",
+     "value": 68.24425664594676
+    },
+    {
+     "name": "iq_a",
+     "value": 7.70430886967e-05
+    }
+   ]
+  },
+  {
+   "corner_id": "mos_sf/1.08V/125C",
+   "measurements": [
+    {
+     "name": "av0_db",
+     "value": 44.31594714473
+    },
+    {
+     "name": "gbw_hz",
+     "value": 9423367.137141
+    },
+    {
+     "name": "pm_deg",
+     "value": 63.631690189101434
+    },
+    {
+     "name": "iq_a",
+     "value": 7.920333754616e-05
+    }
+   ]
+  },
+  {
+   "corner_id": "mos_sf/1.08V/27C",
+   "measurements": [
+    {
+     "name": "av0_db",
+     "value": 46.58645270396
+    },
+    {
+     "name": "gbw_hz",
+     "value": 10221370.49029
+    },
+    {
+     "name": "pm_deg",
+     "value": 65.33873555684255
+    },
+    {
+     "name": "iq_a",
+     "value": 7.803924676715e-05
+    }
+   ]
+  },
+  {
+   "corner_id": "mos_sf/1.20V/-40C",
+   "measurements": [
+    {
+     "name": "av0_db",
+     "value": 49.55583069051
+    },
+    {
+     "name": "gbw_hz",
+     "value": 12422669.49699
+    },
+    {
+     "name": "pm_deg",
+     "value": 63.9041863281288
+    },
+    {
+     "name": "iq_a",
+     "value": 8.086324946354e-05
+    }
+   ]
+  },
+  {
+   "corner_id": "mos_sf/1.20V/125C",
+   "measurements": [
+    {
+     "name": "av0_db",
+     "value": 45.51502003354
+    },
+    {
+     "name": "gbw_hz",
+     "value": 10150346.74071
+    },
+    {
+     "name": "pm_deg",
+     "value": 61.95457689574701
+    },
+    {
+     "name": "iq_a",
+     "value": 8.148529148099e-05
+    }
+   ]
+  },
+  {
+   "corner_id": "mos_sf/1.20V/27C",
+   "measurements": [
+    {
+     "name": "av0_db",
+     "value": 47.71636563614
+    },
+    {
+     "name": "gbw_hz",
+     "value": 11540156.18533
+    },
+    {
+     "name": "pm_deg",
+     "value": 62.62050857664444
+    },
+    {
+     "name": "iq_a",
+     "value": 8.102166121734e-05
+    }
+   ]
+  },
+  {
+   "corner_id": "mos_sf/1.32V/-40C",
+   "measurements": [
+    {
+     "name": "av0_db",
+     "value": 50.58308515414
+    },
+    {
+     "name": "gbw_hz",
+     "value": 13321198.77173
+    },
+    {
+     "name": "pm_deg",
+     "value": 62.44328279632444
+    },
+    {
+     "name": "iq_a",
+     "value": 8.337233798123e-05
+    }
+   ]
+  },
+  {
+   "corner_id": "mos_sf/1.32V/125C",
+   "measurements": [
+    {
+     "name": "av0_db",
+     "value": 46.65642847356
+    },
+    {
+     "name": "gbw_hz",
+     "value": 10713396.31815
+    },
+    {
+     "name": "pm_deg",
+     "value": 60.74754855224519
+    },
+    {
+     "name": "iq_a",
+     "value": 8.342430573283e-05
+    }
+   ]
+  },
+  {
+   "corner_id": "mos_sf/1.32V/27C",
+   "measurements": [
+    {
+     "name": "av0_db",
+     "value": 48.81057463589
+    },
+    {
+     "name": "gbw_hz",
+     "value": 12263916.28776
+    },
+    {
+     "name": "pm_deg",
+     "value": 61.30702325117905
+    },
+    {
+     "name": "iq_a",
+     "value": 8.326884403233e-05
+    }
+   ]
+  },
+  {
+   "corner_id": "mos_ss/1.08V/-40C",
+   "measurements": [
+    {
+     "name": "av0_db",
+     "value": 48.57115843318
+    },
+    {
+     "name": "gbw_hz",
+     "value": 8228192.134714
+    },
+    {
+     "name": "pm_deg",
+     "value": 72.25762325353443
+    },
+    {
+     "name": "iq_a",
+     "value": 7.55110332771e-05
+    }
+   ]
+  },
+  {
+   "corner_id": "mos_ss/1.08V/125C",
+   "measurements": [
+    {
+     "name": "av0_db",
+     "value": 43.89871923011
+    },
+    {
+     "name": "gbw_hz",
+     "value": 8875538.322173
+    },
+    {
+     "name": "pm_deg",
+     "value": 64.74123755203435
+    },
+    {
+     "name": "iq_a",
+     "value": 7.823821499439e-05
+    }
+   ]
+  },
+  {
+   "corner_id": "mos_ss/1.08V/27C",
+   "measurements": [
+    {
+     "name": "av0_db",
+     "value": 46.37330097642
+    },
+    {
+     "name": "gbw_hz",
+     "value": 9084924.858243
+    },
+    {
+     "name": "pm_deg",
+     "value": 67.82398488956507
+    },
+    {
+     "name": "iq_a",
+     "value": 7.674155575319e-05
+    }
+   ]
+  },
+  {
+   "corner_id": "mos_ss/1.20V/-40C",
+   "measurements": [
+    {
+     "name": "av0_db",
+     "value": 49.58466598065
+    },
+    {
+     "name": "gbw_hz",
+     "value": 11849078.31237
+    },
+    {
+     "name": "pm_deg",
+     "value": 65.0940151998028
+    },
+    {
+     "name": "iq_a",
+     "value": 8.015692753683e-05
+    }
+   ]
+  },
+  {
+   "corner_id": "mos_ss/1.20V/125C",
+   "measurements": [
+    {
+     "name": "av0_db",
+     "value": 45.11805448817
+    },
+    {
+     "name": "gbw_hz",
+     "value": 9858631.893808
+    },
+    {
+     "name": "pm_deg",
+     "value": 62.33863624640193
+    },
+    {
+     "name": "iq_a",
+     "value": 8.085520591505e-05
+    }
+   ]
+  },
+  {
+   "corner_id": "mos_ss/1.20V/27C",
+   "measurements": [
+    {
+     "name": "av0_db",
+     "value": 47.5162293969
+    },
+    {
+     "name": "gbw_hz",
+     "value": 11136512.65569
+    },
+    {
+     "name": "pm_deg",
+     "value": 63.358692095787205
+    },
+    {
+     "name": "iq_a",
+     "value": 8.0385419543e-05
+    }
+   ]
+  },
+  {
+   "corner_id": "mos_ss/1.32V/-40C",
+   "measurements": [
+    {
+     "name": "av0_db",
+     "value": 50.59307221961
+    },
+    {
+     "name": "gbw_hz",
+     "value": 13161379.13854
+    },
+    {
+     "name": "pm_deg",
+     "value": 62.78443420756655
+    },
+    {
+     "name": "iq_a",
+     "value": 8.307494133829e-05
+    }
+   ]
+  },
+  {
+   "corner_id": "mos_ss/1.32V/125C",
+   "measurements": [
+    {
+     "name": "av0_db",
+     "value": 46.2741564151
+    },
+    {
+     "name": "gbw_hz",
+     "value": 10485535.65423
+    },
+    {
+     "name": "pm_deg",
+     "value": 60.93364960236444
+    },
+    {
+     "name": "iq_a",
+     "value": 8.289664874703e-05
+    }
+   ]
+  },
+  {
+   "corner_id": "mos_ss/1.32V/27C",
+   "measurements": [
+    {
+     "name": "av0_db",
+     "value": 48.61035657717
+    },
+    {
+     "name": "gbw_hz",
+     "value": 12057512.82108
+    },
+    {
+     "name": "pm_deg",
+     "value": 61.58048084753496
+    },
+    {
+     "name": "iq_a",
+     "value": 8.285188332368e-05
+    }
+   ]
+  },
+  {
+   "corner_id": "mos_tt/1.08V/-40C",
+   "measurements": [
+    {
+     "name": "av0_db",
+     "value": 47.44518726843
+    },
+    {
+     "name": "gbw_hz",
+     "value": 10983556.66816
+    },
+    {
+     "name": "pm_deg",
+     "value": 66.556920117246
+    },
+    {
+     "name": "iq_a",
+     "value": 7.810193553181e-05
+    }
+   ]
+  },
+  {
+   "corner_id": "mos_tt/1.08V/125C",
+   "measurements": [
+    {
+     "name": "av0_db",
+     "value": 43.33132964342
+    },
+    {
+     "name": "gbw_hz",
+     "value": 9438695.555623
+    },
+    {
+     "name": "pm_deg",
+     "value": 63.62525938248589
+    },
+    {
+     "name": "iq_a",
+     "value": 7.991049927943e-05
+    }
+   ]
+  },
+  {
+   "corner_id": "mos_tt/1.08V/27C",
+   "measurements": [
+    {
+     "name": "av0_db",
+     "value": 45.55281996913
+    },
+    {
+     "name": "gbw_hz",
+     "value": 10545058.68702
+    },
+    {
+     "name": "pm_deg",
+     "value": 64.62453346942803
+    },
+    {
+     "name": "iq_a",
+     "value": 7.888272455608e-05
+    }
+   ]
+  },
+  {
+   "corner_id": "mos_tt/1.20V/-40C",
+   "measurements": [
+    {
+     "name": "av0_db",
+     "value": 48.54253537272
+    },
+    {
+     "name": "gbw_hz",
+     "value": 12411151.04237
+    },
+    {
+     "name": "pm_deg",
+     "value": 63.9527851377248
+    },
+    {
+     "name": "iq_a",
+     "value": 8.127541813055e-05
+    }
+   ]
+  },
+  {
+   "corner_id": "mos_tt/1.20V/125C",
+   "measurements": [
+    {
+     "name": "av0_db",
+     "value": 44.55632876379
+    },
+    {
+     "name": "gbw_hz",
+     "value": 10039586.42501
+    },
+    {
+     "name": "pm_deg",
+     "value": 62.26332823798472
+    },
+    {
+     "name": "iq_a",
+     "value": 8.204028441048e-05
+    }
+   ]
+  },
+  {
+   "corner_id": "mos_tt/1.20V/27C",
+   "measurements": [
+    {
+     "name": "av0_db",
+     "value": 46.72047775595
+    },
+    {
+     "name": "gbw_hz",
+     "value": 11466300.30015
+    },
+    {
+     "name": "pm_deg",
+     "value": 62.80732260765173
+    },
+    {
+     "name": "iq_a",
+     "value": 8.149188291723e-05
+    }
+   ]
+  },
+  {
+   "corner_id": "mos_tt/1.32V/-40C",
+   "measurements": [
+    {
+     "name": "av0_db",
+     "value": 49.61331240129
+    },
+    {
+     "name": "gbw_hz",
+     "value": 13157635.8143
+    },
+    {
+     "name": "pm_deg",
+     "value": 62.791488068198234
+    },
+    {
+     "name": "iq_a",
+     "value": 8.364326421814e-05
+    }
+   ]
+  },
+  {
+   "corner_id": "mos_tt/1.32V/125C",
+   "measurements": [
+    {
+     "name": "av0_db",
+     "value": 45.72694757277
+    },
+    {
+     "name": "gbw_hz",
+     "value": 10573284.24644
+    },
+    {
+     "name": "pm_deg",
+     "value": 61.11664004857113
+    },
+    {
+     "name": "iq_a",
+     "value": 8.393901587056e-05
+    }
+   ]
+  },
+  {
+   "corner_id": "mos_tt/1.32V/27C",
+   "measurements": [
+    {
+     "name": "av0_db",
+     "value": 47.84775434705
+    },
+    {
+     "name": "gbw_hz",
+     "value": 12119072.00731
+    },
+    {
+     "name": "pm_deg",
+     "value": 61.64320054152675
+    },
+    {
+     "name": "iq_a",
+     "value": 8.366370465269e-05
+    }
+   ]
+  }
+ ]
+}

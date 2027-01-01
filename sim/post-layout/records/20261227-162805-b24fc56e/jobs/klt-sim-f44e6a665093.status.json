@@ -1,0 +1,21 @@
+{
+"job_id": "klt-sim-f44e6a665093",
+"state": "failed",
+"detail": "job command exited 4",
+"instance_id": "i-0fee358f10e5bfa7c",
+"instance_type": "m6i.4xlarge",
+"availability_zone": "us-east-1b",
+"region": "us-east-1",
+"ami_id": "ami-001472b34c8e75632",
+"lifecycle": "spot",
+"spot": true,
+"concurrency": "1",
+"physical_cores": "8",
+"vcpus": "16",
+"tool": "ngspice",
+"exit_code": "4",
+"cpu_busy_fraction": "0.0826",
+"started_at": "2026-12-27T17:18:44Z",
+"updated_at": "2026-12-27T17:18:56Z",
+"elapsed_seconds": 12
+}

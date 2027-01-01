@@ -17,6 +17,7 @@ import contextlib
 import copy
 import io
 import json
+import shlex
 import sys
 import tempfile
 import unittest
@@ -123,7 +124,8 @@ class FixtureCase(unittest.TestCase):
             mock.patch.object(ck, "LVS_REQUEST", self.root / "lay" / "lvs_request.json"),
             mock.patch.object(si, "REPO_ROOT", self.root),
             mock.patch.object(si, "INTEGRATOR", self.root / "spec" / "integrator.json"),
-            mock.patch.object(si, "REPORTS_DIR", self.reports_dir),
+            # si reads the reports dir through check_signoff.REPORTS_DIR (the
+            # shared selector), so the ck patch above covers both modules.
             # Guard: no test may spawn generate.py or klt.
             mock.patch.object(ck.subprocess, "run", side_effect=AssertionError("subprocess")),
         ]
@@ -429,6 +431,19 @@ class LatestReportTest(FixtureCase):
             any("notarecord.signoff.json does not use the" in m for m in self.latest())
         )
 
+    def test_stray_record_refused_by_both_entry_points(self):
+        # A non-conforming name that sorts after the real record id is exactly
+        # the stray a selector without the record-id screen would publish as
+        # the verdict of record. Both entry points must refuse it.
+        self.write()
+        (self.reports_dir / "zz-draft.signoff.json").write_text("{}")
+        self.assertTrue(
+            any("zz-draft.signoff.json does not use the" in m for m in self.latest())
+        )
+        with self.assertRaises(SystemExit) as cm:
+            si.derive()
+        self.assertIn("zz-draft.signoff.json", str(cm.exception))
+
 
 class CharacterizationTest(FixtureCase):
     def test_other_item_cites_characterization_envelope(self):
@@ -545,6 +560,25 @@ class KltCommandTest(unittest.TestCase):
         with mock.patch.object(ck, "klt_command", side_effect=ck.KltSetupError("no uvx")):
             ck.run_klt({}, failures)
         self.assertTrue(any("klt re-grade: no uvx" in f for f in failures.messages), failures.messages)
+
+    def test_print_klt_command_prints_shlex_joined_launcher_only(self):
+        command = ["uvx", "--from", "git+x@r?v", "klt"]
+        out = io.StringIO()
+        with (
+            mock.patch.object(ck, "klt_command", return_value=command),
+            contextlib.redirect_stdout(out),
+        ):
+            self.assertEqual(ck.main(["--print-klt-command"]), 0)
+        self.assertEqual(out.getvalue(), shlex.join(command) + "\n")
+
+    def test_print_klt_command_setup_error_exits_1(self):
+        err = io.StringIO()
+        with (
+            mock.patch.object(ck, "klt_command", side_effect=ck.KltSetupError("no uvx")),
+            contextlib.redirect_stderr(err),
+        ):
+            self.assertEqual(ck.main(["--print-klt-command"]), 1)
+        self.assertEqual(err.getvalue(), "no uvx\n")
 
 
 if __name__ == "__main__":

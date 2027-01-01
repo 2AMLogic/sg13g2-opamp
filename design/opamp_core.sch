@@ -60,13 +60,27 @@ v {xschem version=3.4.8RC file_version=1.3
 * comment names the conclusion the wiring below implements.
 *
 * Pins: vdd, vss, inn, inp, out, ibias.
+*
+* ------------------------------------------ drawn device representation
+* Every MOS card below is written AS THE LAYOUT DRAWS IT, with the same
+* total width the sizing derivation above arrived at (no device is
+* resized): the three matched pairs (M1/M2, M3/M4, M5/Mbias) are two
+* half-width interdigitated units each, w=<unit> ng=1 m=2; the two wide
+* devices are folded multi-finger MOS, M7 w=11.9u ng=7 m=1 and M6 w=33u
+* ng=12 m=1. Decision record: spec/decision-records/
+* 0008-drawn-fingering-device-representation.md (issue #237, option 1),
+* which chose this after the sim/fingering-probe/ batch run showed the
+* lumped ng=1 m=1 cards drew about 25 % more Iq than the drawn circuit.
+* layout/opamp_core/generate.py verify_against_netlist() holds this table
+* to design/netlist/opamp_core.spice, and lvs_reference.py expands the
+* same cards into the 38 plain-element devices the committed GDS contains.
 }
 G {}
 K {}
 V {}
 S {}
 E {}
-C {sg13g2_pr/sg13_lv_nmos.sym} -800 400 0 0 {name=M1 model=sg13_lv_nmos w=3.2u l=0.13u ng=1 m=1}
+C {sg13g2_pr/sg13_lv_nmos.sym} -800 400 0 0 {name=M1 model=sg13_lv_nmos w=1.6u l=0.13u ng=1 m=2}
 N -820 400 -840 400 {}
 C {lab_pin.sym} -840 400 0 0 {name=l1 lab=inn}
 N -780 370 -760 350 {}
@@ -76,7 +90,7 @@ C {lab_pin.sym} -760 400 0 0 {name=l3 lab=vss}
 N -780 430 -760 450 {}
 C {lab_pin.sym} -760 450 0 0 {name=l4 lab=tail}
 
-C {sg13g2_pr/sg13_lv_nmos.sym} -400 400 0 0 {name=M2 model=sg13_lv_nmos w=3.2u l=0.13u ng=1 m=1}
+C {sg13g2_pr/sg13_lv_nmos.sym} -400 400 0 0 {name=M2 model=sg13_lv_nmos w=1.6u l=0.13u ng=1 m=2}
 N -420 400 -440 400 {}
 C {lab_pin.sym} -440 400 0 0 {name=l5 lab=inp}
 N -380 370 -360 350 {}
@@ -86,7 +100,7 @@ C {lab_pin.sym} -360 400 0 0 {name=l7 lab=vss}
 N -380 430 -360 450 {}
 C {lab_pin.sym} -360 450 0 0 {name=l8 lab=tail}
 
-C {sg13g2_pr/sg13_lv_pmos.sym} -800 0 0 0 {name=M3 model=sg13_lv_pmos w=1.04u l=0.52u ng=1 m=1}
+C {sg13g2_pr/sg13_lv_pmos.sym} -800 0 0 0 {name=M3 model=sg13_lv_pmos w=0.52u l=0.52u ng=1 m=2}
 N -820 0 -840 0 {}
 C {lab_pin.sym} -840 0 0 0 {name=l9 lab=d1}
 N -780 30 -760 50 {}
@@ -96,7 +110,7 @@ C {lab_pin.sym} -760 -50 0 0 {name=l11 lab=vdd}
 N -780 0 -760 0 {}
 C {lab_pin.sym} -760 0 0 0 {name=l12 lab=vdd}
 
-C {sg13g2_pr/sg13_lv_pmos.sym} -400 0 0 0 {name=M4 model=sg13_lv_pmos w=1.04u l=0.52u ng=1 m=1}
+C {sg13g2_pr/sg13_lv_pmos.sym} -400 0 0 0 {name=M4 model=sg13_lv_pmos w=0.52u l=0.52u ng=1 m=2}
 N -420 0 -440 0 {}
 C {lab_pin.sym} -440 0 0 0 {name=l13 lab=d1}
 N -380 30 -360 50 {}
@@ -106,7 +120,7 @@ C {lab_pin.sym} -360 -50 0 0 {name=l15 lab=vdd}
 N -380 0 -360 0 {}
 C {lab_pin.sym} -360 0 0 0 {name=l16 lab=vdd}
 
-C {sg13g2_pr/sg13_lv_nmos.sym} -800 800 0 0 {name=M5 model=sg13_lv_nmos w=2.2u l=0.52u ng=1 m=1}
+C {sg13g2_pr/sg13_lv_nmos.sym} -800 800 0 0 {name=M5 model=sg13_lv_nmos w=1.1u l=0.52u ng=1 m=2}
 N -820 800 -840 800 {}
 C {lab_pin.sym} -840 800 0 0 {name=l17 lab=ibias}
 N -780 770 -760 750 {}
@@ -116,7 +130,7 @@ C {lab_pin.sym} -760 800 0 0 {name=l19 lab=vss}
 N -780 830 -760 850 {}
 C {lab_pin.sym} -760 850 0 0 {name=l20 lab=vss}
 
-C {sg13g2_pr/sg13_lv_nmos.sym} -400 800 0 0 {name=Mbias model=sg13_lv_nmos w=2.2u l=0.52u ng=1 m=1}
+C {sg13g2_pr/sg13_lv_nmos.sym} -400 800 0 0 {name=Mbias model=sg13_lv_nmos w=1.1u l=0.52u ng=1 m=2}
 N -420 800 -440 800 {}
 C {lab_pin.sym} -440 800 0 0 {name=l21 lab=ibias}
 N -380 770 -360 750 {}
@@ -126,7 +140,7 @@ C {lab_pin.sym} -360 800 0 0 {name=l23 lab=vss}
 N -380 830 -360 850 {}
 C {lab_pin.sym} -360 850 0 0 {name=l24 lab=vss}
 
-C {sg13g2_pr/sg13_lv_pmos.sym} 400 0 0 0 {name=M6 model=sg13_lv_pmos w=33u l=1.04u ng=1 m=1}
+C {sg13g2_pr/sg13_lv_pmos.sym} 400 0 0 0 {name=M6 model=sg13_lv_pmos w=33u l=1.04u ng=12 m=1}
 N 380 0 360 0 {}
 C {lab_pin.sym} 360 0 0 0 {name=l25 lab=d2}
 N 420 30 440 50 {}
@@ -136,7 +150,7 @@ C {lab_pin.sym} 440 -50 0 0 {name=l27 lab=vdd}
 N 420 0 440 0 {}
 C {lab_pin.sym} 440 0 0 0 {name=l28 lab=vdd}
 
-C {sg13g2_pr/sg13_lv_nmos.sym} 400 400 0 0 {name=M7 model=sg13_lv_nmos w=11.9u l=0.52u ng=1 m=1}
+C {sg13g2_pr/sg13_lv_nmos.sym} 400 400 0 0 {name=M7 model=sg13_lv_nmos w=11.9u l=0.52u ng=7 m=1}
 N 380 400 360 400 {}
 C {lab_pin.sym} 360 400 0 0 {name=l29 lab=ibias}
 N 420 370 440 350 {}

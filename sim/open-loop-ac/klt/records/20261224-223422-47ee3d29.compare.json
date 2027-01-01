@@ -1,0 +1,3638 @@
+{
+  "schema": "sg13g2-opamp/open-loop-ac/klt-compare/1",
+  "points_compared": 45,
+  "tolerances": {
+    "av0_db": {
+      "abs": 0.02,
+      "rel": 0.0,
+      "unit": "dB"
+    },
+    "gbw_hz": {
+      "abs": 0.0,
+      "rel": 0.002,
+      "unit": "Hz"
+    },
+    "pm_deg": {
+      "abs": 0.1,
+      "rel": 0.0,
+      "unit": "deg"
+    },
+    "ivdd_total_a": {
+      "abs": 0.0,
+      "rel": 0.001,
+      "unit": "A"
+    },
+    "vout_dc_v": {
+      "abs": 1e-06,
+      "rel": 0.001,
+      "unit": "V"
+    },
+    "vd1_dc_v": {
+      "abs": 1e-06,
+      "rel": 0.001,
+      "unit": "V"
+    },
+    "vd2_dc_v": {
+      "abs": 1e-06,
+      "rel": 0.001,
+      "unit": "V"
+    },
+    "vtail_dc_v": {
+      "abs": 1e-06,
+      "rel": 0.001,
+      "unit": "V"
+    },
+    "vibias_dc_v": {
+      "abs": 1e-06,
+      "rel": 0.001,
+      "unit": "V"
+    }
+  },
+  "gbw_method_bias_bound": 0.0016573007316060817,
+  "out_of_tolerance": [
+    "mos_tt_-40C_1.08V av0_db: tool 47.4451873 vs harness 43.493 (delta 3.95 dB, tolerance 0.02)",
+    "mos_tt_-40C_1.08V gbw_hz: tool 10983556.7 vs harness 10724300 (delta 2.59e+05 Hz, tolerance 2.14e+04)",
+    "mos_tt_-40C_1.08V pm_deg: tool 66.5569201 vs harness 68.9979 (delta -2.44 deg, tolerance 0.1)",
+    "mos_tt_-40C_1.08V ivdd_total_a: tool 7.81019355e-05 vs harness 0.000111765 (delta -3.37e-05 A, tolerance 1.12e-07)",
+    "mos_tt_-40C_1.20V av0_db: tool 48.5425354 vs harness 44.5905 (delta 3.95 dB, tolerance 0.02)",
+    "mos_tt_-40C_1.20V gbw_hz: tool 12411151 vs harness 12190100 (delta 2.21e+05 Hz, tolerance 2.44e+04)",
+    "mos_tt_-40C_1.20V pm_deg: tool 63.9527851 vs harness 66.3962 (delta -2.44 deg, tolerance 0.1)",
+    "mos_tt_-40C_1.20V ivdd_total_a: tool 8.12754181e-05 vs harness 0.000115741 (delta -3.45e-05 A, tolerance 1.16e-07)",
+    "mos_tt_-40C_1.32V av0_db: tool 49.6133124 vs harness 45.6528 (delta 3.96 dB, tolerance 0.02)",
+    "mos_tt_-40C_1.32V gbw_hz: tool 13157635.8 vs harness 12925600 (delta 2.32e+05 Hz, tolerance 2.59e+04)",
+    "mos_tt_-40C_1.32V pm_deg: tool 62.7914881 vs harness 65.2309 (delta -2.44 deg, tolerance 0.1)",
+    "mos_tt_-40C_1.32V ivdd_total_a: tool 8.36432642e-05 vs harness 0.000118823 (delta -3.52e-05 A, tolerance 1.19e-07)",
+    "mos_tt_27C_1.08V av0_db: tool 45.55282 vs harness 41.7121 (delta 3.84 dB, tolerance 0.02)",
+    "mos_tt_27C_1.08V gbw_hz: tool 10545058.7 vs harness 10225100 (delta 3.2e+05 Hz, tolerance 2.05e+04)",
+    "mos_tt_27C_1.08V pm_deg: tool 64.6245335 vs harness 66.9624 (delta -2.34 deg, tolerance 0.1)",
+    "mos_tt_27C_1.08V ivdd_total_a: tool 7.88827246e-05 vs harness 0.000106472 (delta -2.76e-05 A, tolerance 1.06e-07)",
+    "mos_tt_27C_1.20V av0_db: tool 46.7204778 vs harness 42.8727 (delta 3.85 dB, tolerance 0.02)",
+    "mos_tt_27C_1.20V gbw_hz: tool 11466300.3 vs harness 11178800 (delta 2.88e+05 Hz, tolerance 2.24e+04)",
+    "mos_tt_27C_1.20V pm_deg: tool 62.8073226 vs harness 65.0609 (delta -2.25 deg, tolerance 0.1)",
+    "mos_tt_27C_1.20V ivdd_total_a: tool 8.14918829e-05 vs harness 0.0001097 (delta -2.82e-05 A, tolerance 1.1e-07)",
+    "mos_tt_27C_1.32V av0_db: tool 47.8477543 vs harness 43.997 (delta 3.85 dB, tolerance 0.02)",
+    "mos_tt_27C_1.32V gbw_hz: tool 12119072 vs harness 11845500 (delta 2.74e+05 Hz, tolerance 2.37e+04)",
+    "mos_tt_27C_1.32V pm_deg: tool 61.6432005 vs harness 63.8275 (delta -2.18 deg, tolerance 0.1)",
+    "mos_tt_27C_1.32V ivdd_total_a: tool 8.36637047e-05 vs harness 0.000112406 (delta -2.87e-05 A, tolerance 1.12e-07)",
+    "mos_tt_125C_1.08V av0_db: tool 43.3313296 vs harness 39.4229 (delta 3.91 dB, tolerance 0.02)",
+    "mos_tt_125C_1.08V gbw_hz: tool 9438695.56 vs harness 9067560 (delta 3.71e+05 Hz, tolerance 1.81e+04)",
+    "mos_tt_125C_1.08V pm_deg: tool 63.6252594 vs harness 65.7328 (delta -2.11 deg, tolerance 0.1)",
+    "mos_tt_125C_1.08V ivdd_total_a: tool 7.99104993e-05 vs harness 0.00010081 (delta -2.09e-05 A, tolerance 1.01e-07)",
+    "mos_tt_125C_1.20V av0_db: tool 44.5563288 vs harness 40.8551 (delta 3.7 dB, tolerance 0.02)",
+    "mos_tt_125C_1.20V gbw_hz: tool 10039586.4 vs harness 9727420 (delta 3.12e+05 Hz, tolerance 1.95e+04)",
+    "mos_tt_125C_1.20V pm_deg: tool 62.2633282 vs harness 64.132 (delta -1.87 deg, tolerance 0.1)",
+    "mos_tt_125C_1.20V ivdd_total_a: tool 8.20402844e-05 vs harness 0.00010336 (delta -2.13e-05 A, tolerance 1.03e-07)",
+    "mos_tt_125C_1.32V av0_db: tool 45.7269476 vs harness 42.095 (delta 3.63 dB, tolerance 0.02)",
+    "mos_tt_125C_1.32V gbw_hz: tool 10573284.2 vs harness 10261000 (delta 3.12e+05 Hz, tolerance 2.05e+04)",
+    "mos_tt_125C_1.32V pm_deg: tool 61.11664 vs harness 62.9056 (delta -1.79 deg, tolerance 0.1)",
+    "mos_tt_125C_1.32V ivdd_total_a: tool 8.39390159e-05 vs harness 0.000105612 (delta -2.17e-05 A, tolerance 1.06e-07)",
+    "mos_ss_-40C_1.08V av0_db: tool 48.5711584 vs harness 44.5431 (delta 4.03 dB, tolerance 0.02)",
+    "mos_ss_-40C_1.08V gbw_hz: tool 8228192.13 vs harness 8062390 (delta 1.66e+05 Hz, tolerance 1.61e+04)",
+    "mos_ss_-40C_1.08V pm_deg: tool 72.2576233 vs harness 74.3719 (delta -2.11 deg, tolerance 0.1)",
+    "mos_ss_-40C_1.08V ivdd_total_a: tool 7.55110333e-05 vs harness 0.00011059 (delta -3.51e-05 A, tolerance 1.11e-07)",
+    "mos_ss_-40C_1.20V av0_db: tool 49.584666 vs harness 45.723 (delta 3.86 dB, tolerance 0.02)",
+    "mos_ss_-40C_1.20V gbw_hz: tool 11849078.3 vs harness 11724900 (delta 1.24e+05 Hz, tolerance 2.34e+04)",
+    "mos_ss_-40C_1.20V pm_deg: tool 65.0940152 vs harness 67.6463 (delta -2.55 deg, tolerance 0.1)",
+    "mos_ss_-40C_1.20V ivdd_total_a: tool 8.01569275e-05 vs harness 0.000116044 (delta -3.59e-05 A, tolerance 1.16e-07)",
+    "mos_ss_-40C_1.32V av0_db: tool 50.5930722 vs harness 46.7784 (delta 3.81 dB, tolerance 0.02)",
+    "mos_ss_-40C_1.32V gbw_hz: tool 13161379.1 vs harness 13013100 (delta 1.48e+05 Hz, tolerance 2.6e+04)",
+    "mos_ss_-40C_1.32V pm_deg: tool 62.7844342 vs harness 65.4686 (delta -2.68 deg, tolerance 0.1)",
+    "mos_ss_-40C_1.32V ivdd_total_a: tool 8.30749413e-05 vs harness 0.000119655 (delta -3.66e-05 A, tolerance 1.2e-07)",
+    "mos_ss_27C_1.08V av0_db: tool 46.373301 vs harness 42.5507 (delta 3.82 dB, tolerance 0.02)",
+    "mos_ss_27C_1.08V gbw_hz: tool 9084924.86 vs harness 8800810 (delta 2.84e+05 Hz, tolerance 1.76e+04)",
+    "mos_ss_27C_1.08V pm_deg: tool 67.8239849 vs harness 70.2136 (delta -2.39 deg, tolerance 0.1)",
+    "mos_ss_27C_1.08V ivdd_total_a: tool 7.67415558e-05 vs harness 0.000105395 (delta -2.87e-05 A, tolerance 1.05e-07)",
+    "mos_ss_27C_1.20V av0_db: tool 47.5162294 vs harness 43.7519 (delta 3.76 dB, tolerance 0.02)",
+    "mos_ss_27C_1.20V gbw_hz: tool 11136512.7 vs harness 10923600 (delta 2.13e+05 Hz, tolerance 2.18e+04)",
+    "mos_ss_27C_1.20V pm_deg: tool 63.3586921 vs harness 65.7853 (delta -2.43 deg, tolerance 0.1)",
+    "mos_ss_27C_1.20V ivdd_total_a: tool 8.03854195e-05 vs harness 0.000109687 (delta -2.93e-05 A, tolerance 1.1e-07)",
+    "mos_ss_27C_1.32V av0_db: tool 48.6103566 vs harness 44.8582 (delta 3.75 dB, tolerance 0.02)",
+    "mos_ss_27C_1.32V gbw_hz: tool 12057512.8 vs harness 11845100 (delta 2.12e+05 Hz, tolerance 2.37e+04)",
+    "mos_ss_27C_1.32V pm_deg: tool 61.5804808 vs harness 64.0157 (delta -2.44 deg, tolerance 0.1)",
+    "mos_ss_27C_1.32V ivdd_total_a: tool 8.28518833e-05 vs harness 0.000112698 (delta -2.98e-05 A, tolerance 1.13e-07)",
+    "mos_ss_125C_1.08V av0_db: tool 43.8987192 vs harness 40.0417 (delta 3.86 dB, tolerance 0.02)",
+    "mos_ss_125C_1.08V gbw_hz: tool 8875538.32 vs harness 8536950 (delta 3.39e+05 Hz, tolerance 1.71e+04)",
+    "mos_ss_125C_1.08V pm_deg: tool 64.7412376 vs harness 67.0107 (delta -2.27 deg, tolerance 0.1)",
+    "mos_ss_125C_1.08V ivdd_total_a: tool 7.8238215e-05 vs harness 9.98521e-05 (delta -2.16e-05 A, tolerance 9.99e-08)",
+    "mos_ss_125C_1.20V av0_db: tool 45.1180545 vs harness 41.4664 (delta 3.65 dB, tolerance 0.02)",
+    "mos_ss_125C_1.20V gbw_hz: tool 9858631.89 vs harness 9582070 (delta 2.77e+05 Hz, tolerance 1.92e+04)",
+    "mos_ss_125C_1.20V pm_deg: tool 62.3386362 vs harness 64.4189 (delta -2.08 deg, tolerance 0.1)",
+    "mos_ss_125C_1.20V ivdd_total_a: tool 8.08552059e-05 vs harness 0.000102937 (delta -2.21e-05 A, tolerance 1.03e-07)",
+    "mos_ss_125C_1.32V av0_db: tool 46.2741564 vs harness 42.68 (delta 3.59 dB, tolerance 0.02)",
+    "mos_ss_125C_1.32V gbw_hz: tool 10485535.7 vs harness 10212800 (delta 2.73e+05 Hz, tolerance 2.04e+04)",
+    "mos_ss_125C_1.32V pm_deg: tool 60.9336496 vs harness 62.9506 (delta -2.02 deg, tolerance 0.1)",
+    "mos_ss_125C_1.32V ivdd_total_a: tool 8.28966487e-05 vs harness 0.000105347 (delta -2.25e-05 A, tolerance 1.05e-07)",
+    "mos_ff_-40C_1.08V av0_db: tool 47.2937357 vs harness 43.4115 (delta 3.88 dB, tolerance 0.02)",
+    "mos_ff_-40C_1.08V gbw_hz: tool 12301307.8 vs harness 12048800 (delta 2.53e+05 Hz, tolerance 2.41e+04)",
+    "mos_ff_-40C_1.08V pm_deg: tool 63.9364767 vs harness 66.2088 (delta -2.27 deg, tolerance 0.1)",
+    "mos_ff_-40C_1.08V ivdd_total_a: tool 7.93912202e-05 vs harness 0.000111806 (delta -3.24e-05 A, tolerance 1.12e-07)",
+    "mos_ff_-40C_1.20V av0_db: tool 48.3976615 vs harness 44.4649 (delta 3.93 dB, tolerance 0.02)",
+    "mos_ff_-40C_1.20V gbw_hz: tool 13058785.9 vs harness 12797500 (delta 2.61e+05 Hz, tolerance 2.56e+04)",
+    "mos_ff_-40C_1.20V pm_deg: tool 62.7524296 vs harness 65.001 (delta -2.25 deg, tolerance 0.1)",
+    "mos_ff_-40C_1.20V ivdd_total_a: tool 8.18674653e-05 vs harness 0.000115032 (delta -3.32e-05 A, tolerance 1.15e-07)",
+    "mos_ff_-40C_1.32V av0_db: tool 49.463942 vs harness 45.5208 (delta 3.94 dB, tolerance 0.02)",
+    "mos_ff_-40C_1.32V gbw_hz: tool 13719923.4 vs harness 13469700 (delta 2.5e+05 Hz, tolerance 2.69e+04)",
+    "mos_ff_-40C_1.32V pm_deg: tool 61.7828975 vs harness 63.9659 (delta -2.18 deg, tolerance 0.1)",
+    "mos_ff_-40C_1.32V ivdd_total_a: tool 8.41474055e-05 vs harness 0.000118012 (delta -3.39e-05 A, tolerance 1.18e-07)",
+    "mos_ff_27C_1.08V av0_db: tool 45.5435775 vs harness 41.7522 (delta 3.79 dB, tolerance 0.02)",
+    "mos_ff_27C_1.08V gbw_hz: tool 11369608.1 vs harness 11062800 (delta 3.07e+05 Hz, tolerance 2.21e+04)",
+    "mos_ff_27C_1.08V pm_deg: tool 62.9558746 vs harness 65.0415 (delta -2.09 deg, tolerance 0.1)",
+    "mos_ff_27C_1.08V ivdd_total_a: tool 7.99909176e-05 vs harness 0.000106637 (delta -2.66e-05 A, tolerance 1.07e-07)",
+    "mos_ff_27C_1.20V av0_db: tool 46.7016156 vs harness 42.8925 (delta 3.81 dB, tolerance 0.02)",
+    "mos_ff_27C_1.20V gbw_hz: tool 12029621.5 vs harness 11728500 (delta 3.01e+05 Hz, tolerance 2.35e+04)",
+    "mos_ff_27C_1.20V pm_deg: tool 61.7829565 vs harness 63.798 (delta -2.02 deg, tolerance 0.1)",
+    "mos_ff_27C_1.20V ivdd_total_a: tool 8.22474928e-05 vs harness 0.000109456 (delta -2.72e-05 A, tolerance 1.09e-07)",
+    "mos_ff_27C_1.32V av0_db: tool 47.8191975 vs harness 44.0128 (delta 3.81 dB, tolerance 0.02)",
+    "mos_ff_27C_1.32V gbw_hz: tool 12615558.1 vs harness 12326900 (delta 2.89e+05 Hz, tolerance 2.47e+04)",
+    "mos_ff_27C_1.32V pm_deg: tool 60.7857966 vs harness 62.7144 (delta -1.93 deg, tolerance 0.1)",
+    "mos_ff_27C_1.32V ivdd_total_a: tool 8.43529345e-05 vs harness 0.000112079 (delta -2.77e-05 A, tolerance 1.12e-07)",
+    "mos_ff_125C_1.08V av0_db: tool 43.4310192 vs harness 39.6257 (delta 3.81 dB, tolerance 0.02)",
+    "mos_ff_125C_1.08V gbw_hz: tool 9963967.18 vs harness 9612200 (delta 3.52e+05 Hz, tolerance 1.92e+04)",
+    "mos_ff_125C_1.08V pm_deg: tool 62.6081233 vs harness 64.4318 (delta -1.82 deg, tolerance 0.1)",
+    "mos_ff_125C_1.08V ivdd_total_a: tool 8.10387941e-05 vs harness 0.000101293 (delta -2.03e-05 A, tolerance 1.01e-07)",
+    "mos_ff_125C_1.20V av0_db: tool 44.6411872 vs harness 41.0279 (delta 3.61 dB, tolerance 0.02)",
+    "mos_ff_125C_1.20V gbw_hz: tool 10497872.4 vs harness 10157900 (delta 3.4e+05 Hz, tolerance 2.03e+04)",
+    "mos_ff_125C_1.20V pm_deg: tool 61.4693879 vs harness 63.1458 (delta -1.68 deg, tolerance 0.1)",
+    "mos_ff_125C_1.20V ivdd_total_a: tool 8.30066594e-05 vs harness 0.00010364 (delta -2.06e-05 A, tolerance 1.04e-07)",
+    "mos_ff_125C_1.32V av0_db: tool 45.7971384 vs harness 42.2614 (delta 3.54 dB, tolerance 0.02)",
+    "mos_ff_125C_1.32V gbw_hz: tool 10986555.2 vs harness 10672700 (delta 3.14e+05 Hz, tolerance 2.13e+04)",
+    "mos_ff_125C_1.32V pm_deg: tool 60.4569129 vs harness 61.9872 (delta -1.53 deg, tolerance 0.1)",
+    "mos_ff_125C_1.32V ivdd_total_a: tool 8.48524086e-05 vs harness 0.000105824 (delta -2.1e-05 A, tolerance 1.06e-07)",
+    "mos_sf_-40C_1.08V av0_db: tool 48.53586 vs harness 44.4395 (delta 4.1 dB, tolerance 0.02)",
+    "mos_sf_-40C_1.08V gbw_hz: tool 10147074.6 vs harness 9927100 (delta 2.2e+05 Hz, tolerance 1.99e+04)",
+    "mos_sf_-40C_1.08V pm_deg: tool 68.2442566 vs harness 70.458 (delta -2.21 deg, tolerance 0.1)",
+    "mos_sf_-40C_1.08V ivdd_total_a: tool 7.70430887e-05 vs harness 0.000111494 (delta -3.45e-05 A, tolerance 1.11e-07)",
+    "mos_sf_-40C_1.20V av0_db: tool 49.5558307 vs harness 45.5901 (delta 3.97 dB, tolerance 0.02)",
+    "mos_sf_-40C_1.20V gbw_hz: tool 12422669.5 vs harness 12223800 (delta 1.99e+05 Hz, tolerance 2.44e+04)",
+    "mos_sf_-40C_1.20V pm_deg: tool 63.9041863 vs harness 66.2639 (delta -2.36 deg, tolerance 0.1)",
+    "mos_sf_-40C_1.20V ivdd_total_a: tool 8.08632495e-05 vs harness 0.000116085 (delta -3.52e-05 A, tolerance 1.16e-07)",
+    "mos_sf_-40C_1.32V av0_db: tool 50.5830852 vs harness 46.6661 (delta 3.92 dB, tolerance 0.02)",
+    "mos_sf_-40C_1.32V gbw_hz: tool 13321198.8 vs harness 13111600 (delta 2.1e+05 Hz, tolerance 2.62e+04)",
+    "mos_sf_-40C_1.32V pm_deg: tool 62.4432828 vs harness 64.8119 (delta -2.37 deg, tolerance 0.1)",
+    "mos_sf_-40C_1.32V ivdd_total_a: tool 8.3372338e-05 vs harness 0.000119295 (delta -3.59e-05 A, tolerance 1.19e-07)",
+    "mos_sf_27C_1.08V av0_db: tool 46.5864527 vs harness 42.684 (delta 3.9 dB, tolerance 0.02)",
+    "mos_sf_27C_1.08V gbw_hz: tool 10221370.5 vs harness 9920730 (delta 3.01e+05 Hz, tolerance 1.98e+04)",
+    "mos_sf_27C_1.08V pm_deg: tool 65.3387356 vs harness 67.5701 (delta -2.23 deg, tolerance 0.1)",
+    "mos_sf_27C_1.08V ivdd_total_a: tool 7.80392468e-05 vs harness 0.000106245 (delta -2.82e-05 A, tolerance 1.06e-07)",
+    "mos_sf_27C_1.20V av0_db: tool 47.7163656 vs harness 43.8741 (delta 3.84 dB, tolerance 0.02)",
+    "mos_sf_27C_1.20V gbw_hz: tool 11540156.2 vs harness 11270200 (delta 2.7e+05 Hz, tolerance 2.25e+04)",
+    "mos_sf_27C_1.20V pm_deg: tool 62.6205086 vs harness 64.8095 (delta -2.19 deg, tolerance 0.1)",
+    "mos_sf_27C_1.20V ivdd_total_a: tool 8.10216612e-05 vs harness 0.000109837 (delta -2.88e-05 A, tolerance 1.1e-07)",
+    "mos_sf_27C_1.32V av0_db: tool 48.8105746 vs harness 45.0148 (delta 3.8 dB, tolerance 0.02)",
+    "mos_sf_27C_1.32V gbw_hz: tool 12263916.3 vs harness 12018100 (delta 2.46e+05 Hz, tolerance 2.4e+04)",
+    "mos_sf_27C_1.32V pm_deg: tool 61.3070233 vs harness 63.4074 (delta -2.1 deg, tolerance 0.1)",
+    "mos_sf_27C_1.32V ivdd_total_a: tool 8.3268844e-05 vs harness 0.000112613 (delta -2.93e-05 A, tolerance 1.13e-07)",
+    "mos_sf_125C_1.08V av0_db: tool 44.3159471 vs harness 40.5881 (delta 3.73 dB, tolerance 0.02)",
+    "mos_sf_125C_1.08V gbw_hz: tool 9423367.14 vs harness 9092270 (delta 3.31e+05 Hz, tolerance 1.82e+04)",
+    "mos_sf_125C_1.08V pm_deg: tool 63.6316902 vs harness 65.5822 (delta -1.95 deg, tolerance 0.1)",
+    "mos_sf_125C_1.08V ivdd_total_a: tool 7.92033375e-05 vs harness 0.000100557 (delta -2.14e-05 A, tolerance 1.01e-07)",
+    "mos_sf_125C_1.20V av0_db: tool 45.51502 vs harness 41.9001 (delta 3.61 dB, tolerance 0.02)",
+    "mos_sf_125C_1.20V gbw_hz: tool 10150346.7 vs harness 9860410 (delta 2.9e+05 Hz, tolerance 1.97e+04)",
+    "mos_sf_125C_1.20V pm_deg: tool 61.9545769 vs harness 63.7348 (delta -1.78 deg, tolerance 0.1)",
+    "mos_sf_125C_1.20V ivdd_total_a: tool 8.14852915e-05 vs harness 0.000103255 (delta -2.18e-05 A, tolerance 1.03e-07)",
+    "mos_sf_125C_1.32V av0_db: tool 46.6564285 vs harness 43.1226 (delta 3.53 dB, tolerance 0.02)",
+    "mos_sf_125C_1.32V gbw_hz: tool 10713396.3 vs harness 10439000 (delta 2.74e+05 Hz, tolerance 2.09e+04)",
+    "mos_sf_125C_1.32V pm_deg: tool 60.7475486 vs harness 62.4161 (delta -1.67 deg, tolerance 0.1)",
+    "mos_sf_125C_1.32V ivdd_total_a: tool 8.34243057e-05 vs harness 0.000105543 (delta -2.21e-05 A, tolerance 1.06e-07)",
+    "mos_fs_-40C_1.08V av0_db: tool 46.8338834 vs harness 43.0983 (delta 3.74 dB, tolerance 0.02)",
+    "mos_fs_-40C_1.08V gbw_hz: tool 11635795.8 vs harness 11396100 (delta 2.4e+05 Hz, tolerance 2.28e+04)",
+    "mos_fs_-40C_1.08V pm_deg: tool 65.2919123 vs harness 67.8386 (delta -2.55 deg, tolerance 0.1)",
+    "mos_fs_-40C_1.08V ivdd_total_a: tool 7.88293868e-05 vs harness 0.000111804 (delta -3.3e-05 A, tolerance 1.12e-07)",
+    "mos_fs_-40C_1.20V av0_db: tool 47.9450732 vs harness 44.1197 (delta 3.83 dB, tolerance 0.02)",
+    "mos_fs_-40C_1.20V gbw_hz: tool 12588530.6 vs harness 12389500 (delta 1.99e+05 Hz, tolerance 2.48e+04)",
+    "mos_fs_-40C_1.20V pm_deg: tool 63.6724598 vs harness 66.1674 (delta -2.49 deg, tolerance 0.1)",
+    "mos_fs_-40C_1.20V ivdd_total_a: tool 8.1569596e-05 vs harness 0.000115338 (delta -3.38e-05 A, tolerance 1.15e-07)",
+    "mos_fs_-40C_1.32V av0_db: tool 49.0241813 vs harness 45.1328 (delta 3.89 dB, tolerance 0.02)",
+    "mos_fs_-40C_1.32V gbw_hz: tool 13279775.7 vs harness 13062800 (delta 2.17e+05 Hz, tolerance 2.61e+04)",
+    "mos_fs_-40C_1.32V pm_deg: tool 62.6314692 vs harness 65.1378 (delta -2.51 deg, tolerance 0.1)",
+    "mos_fs_-40C_1.32V ivdd_total_a: tool 8.38796119e-05 vs harness 0.00011836 (delta -3.45e-05 A, tolerance 1.18e-07)",
+    "mos_fs_27C_1.08V av0_db: tool 44.922965 vs harness 41.1296 (delta 3.79 dB, tolerance 0.02)",
+    "mos_fs_27C_1.08V gbw_hz: tool 10847628.6 vs harness 10546700 (delta 3.01e+05 Hz, tolerance 2.11e+04)",
+    "mos_fs_27C_1.08V pm_deg: tool 63.9713494 vs harness 66.3677 (delta -2.4 deg, tolerance 0.1)",
+    "mos_fs_27C_1.08V ivdd_total_a: tool 7.94643904e-05 vs harness 0.000106512 (delta -2.7e-05 A, tolerance 1.07e-07)",
+    "mos_fs_27C_1.20V av0_db: tool 46.0896156 vs harness 42.3316 (delta 3.76 dB, tolerance 0.02)",
+    "mos_fs_27C_1.20V gbw_hz: tool 11582175.8 vs harness 11300900 (delta 2.81e+05 Hz, tolerance 2.26e+04)",
+    "mos_fs_27C_1.20V pm_deg: tool 62.5911273 vs harness 64.9052 (delta -2.31 deg, tolerance 0.1)",
+    "mos_fs_27C_1.20V ivdd_total_a: tool 8.18604843e-05 vs harness 0.000109512 (delta -2.77e-05 A, tolerance 1.1e-07)",
+    "mos_fs_27C_1.32V av0_db: tool 47.2233983 vs harness 43.4188 (delta 3.8 dB, tolerance 0.02)",
+    "mos_fs_27C_1.32V gbw_hz: tool 12191445.2 vs harness 11919200 (delta 2.72e+05 Hz, tolerance 2.38e+04)",
+    "mos_fs_27C_1.32V pm_deg: tool 61.5219471 vs harness 63.783 (delta -2.26 deg, tolerance 0.1)",
+    "mos_fs_27C_1.32V ivdd_total_a: tool 8.39938179e-05 vs harness 0.000112177 (delta -2.82e-05 A, tolerance 1.12e-07)",
+    "mos_fs_125C_1.08V av0_db: tool 42.6755043 vs harness 38.2293 (delta 4.45 dB, tolerance 0.02)",
+    "mos_fs_125C_1.08V gbw_hz: tool 9541332.3 vs harness 9091060 (delta 4.5e+05 Hz, tolerance 1.82e+04)",
+    "mos_fs_125C_1.08V pm_deg: tool 63.3762247 vs harness 65.8487 (delta -2.47 deg, tolerance 0.1)",
+    "mos_fs_125C_1.08V ivdd_total_a: tool 8.04641768e-05 vs harness 0.000100948 (delta -2.05e-05 A, tolerance 1.01e-07)",
+    "mos_fs_125C_1.20V av0_db: tool 43.9048734 vs harness 40.1202 (delta 3.78 dB, tolerance 0.02)",
+    "mos_fs_125C_1.20V gbw_hz: tool 10081247.3 vs harness 9742480 (delta 3.39e+05 Hz, tolerance 1.95e+04)",
+    "mos_fs_125C_1.20V pm_deg: tool 62.1709147 vs harness 64.181 (delta -2.01 deg, tolerance 0.1)",
+    "mos_fs_125C_1.20V ivdd_total_a: tool 8.25052499e-05 vs harness 0.000103412 (delta -2.09e-05 A, tolerance 1.03e-07)",
+    "mos_fs_125C_1.32V av0_db: tool 45.0848929 vs harness 41.4248 (delta 3.66 dB, tolerance 0.02)",
+    "mos_fs_125C_1.32V gbw_hz: tool 10592221 vs harness 10261000 (delta 3.31e+05 Hz, tolerance 2.05e+04)",
+    "mos_fs_125C_1.32V pm_deg: tool 61.073791 vs harness 62.9762 (delta -1.9 deg, tolerance 0.1)",
+    "mos_fs_125C_1.32V ivdd_total_a: tool 8.43766137e-05 vs harness 0.000105639 (delta -2.13e-05 A, tolerance 1.06e-07)"
+  ],
+  "bound_verdict_disagreements": [],
+  "unexplained_bound_verdict_disagreements": 0,
+  "rows": {
+    "open_loop_dc_gain": {
+      "bound": {
+        "min": 37.8
+      },
+      "harness_worst": {
+        "point": "mos_fs_125C_1.08V",
+        "value": 38.2293,
+        "verdict": "pass"
+      },
+      "tool": {
+        "measurement": "av0_db",
+        "status": "pass",
+        "limits": {
+          "min": 37.8
+        },
+        "worst_case": {
+          "corner_id": "mos_fs/vdd=1.080_vinp=0.540V/125C",
+          "value": 42.67550425941,
+          "margin": 4.87550425941
+        }
+      }
+    },
+    "gbw": {
+      "bound": {
+        "min": 4740000.0
+      },
+      "harness_worst": {
+        "point": "mos_ss_-40C_1.08V",
+        "value": 8062390.0,
+        "verdict": "pass"
+      },
+      "tool": {
+        "measurement": "gbw_hz",
+        "status": "pass",
+        "limits": {
+          "min": 4740000.0
+        },
+        "worst_case": {
+          "corner_id": "mos_ss/vdd=1.080_vinp=0.540V/-40C",
+          "value": 8228192.134714,
+          "margin": 3488192.134714
+        }
+      }
+    },
+    "phase_margin": {
+      "bound": {
+        "min": 60.0
+      },
+      "harness_worst": {
+        "point": "mos_ff_125C_1.32V",
+        "value": 61.9872,
+        "verdict": "pass"
+      },
+      "tool": {
+        "measurement": "phase_at_ugf_rad",
+        "status": "pass",
+        "limits": {
+          "min": -2.0943951023931953,
+          "max": 0.0
+        },
+        "worst_case": {
+          "corner_id": "mos_ff/vdd=1.320_vinp=0.660V/125C",
+          "value": -2.086420468436,
+          "margin": 0.00797463395719511
+        }
+      }
+    },
+    "quiescent_current": {
+      "bound": {
+        "max": 0.0001197
+      },
+      "harness_worst": {
+        "point": "mos_ss_-40C_1.32V",
+        "value": 0.000119655,
+        "verdict": "pass"
+      },
+      "tool": {
+        "measurement": "ivdd_total_a",
+        "status": "pass",
+        "limits": {
+          "max": 0.0001197
+        },
+        "worst_case": {
+          "corner_id": "mos_ff/vdd=1.320_vinp=0.660V/125C",
+          "value": 8.485240857641e-05,
+          "margin": 3.484759142358999e-05
+        }
+      }
+    }
+  },
+  "points": [
+    {
+      "point_id": "mos_tt_-40C_1.08V",
+      "process": "mos_tt",
+      "temperature_c": -40,
+      "vdd_v": 1.08,
+      "metrics": {
+        "av0_db": {
+          "harness": 43.493,
+          "tool": 47.44518726843,
+          "delta": 3.952187268429995,
+          "rel_delta": 0.09086950241257202,
+          "tolerance": 0.02,
+          "unit": "dB",
+          "within": false
+        },
+        "gbw_hz": {
+          "harness": 10724300.0,
+          "tool": 10983556.66816,
+          "delta": 259256.66816000082,
+          "rel_delta": 0.02417469374784376,
+          "tolerance": 21448.600000000002,
+          "unit": "Hz",
+          "within": false
+        },
+        "pm_deg": {
+          "harness": 68.9979,
+          "tool": 66.556920117246,
+          "delta": -2.4409798827540072,
+          "rel_delta": -0.03537759674937943,
+          "tolerance": 0.1,
+          "unit": "deg",
+          "within": false
+        },
+        "ivdd_total_a": {
+          "harness": 0.000111765,
+          "tool": 7.810193553181e-05,
+          "delta": -3.366306446819e-05,
+          "rel_delta": -0.30119504735999647,
+          "tolerance": 1.11765e-07,
+          "unit": "A",
+          "within": false
+        }
+      },
+      "op_sanity": {
+        "tool_op_sanity_pass": true
+      },
+      "rows": {
+        "open_loop_dc_gain": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "gbw": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "phase_margin": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "quiescent_current": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        }
+      }
+    },
+    {
+      "point_id": "mos_tt_-40C_1.20V",
+      "process": "mos_tt",
+      "temperature_c": -40,
+      "vdd_v": 1.2,
+      "metrics": {
+        "av0_db": {
+          "harness": 44.5905,
+          "tool": 48.54253537272,
+          "delta": 3.9520353727200046,
+          "rel_delta": 0.0886295370700038,
+          "tolerance": 0.02,
+          "unit": "dB",
+          "within": false
+        },
+        "gbw_hz": {
+          "harness": 12190100.0,
+          "tool": 12411151.04237,
+          "delta": 221051.04237000085,
+          "rel_delta": 0.01813365291260948,
+          "tolerance": 24380.2,
+          "unit": "Hz",
+          "within": false
+        },
+        "pm_deg": {
+          "harness": 66.3962,
+          "tool": 63.9527851377248,
+          "delta": -2.4434148622751906,
+          "rel_delta": -0.03680052265453732,
+          "tolerance": 0.1,
+          "unit": "deg",
+          "within": false
+        },
+        "ivdd_total_a": {
+          "harness": 0.000115741,
+          "tool": 8.127541813055e-05,
+          "delta": -3.4465581869450005e-05,
+          "rel_delta": -0.2977819603204569,
+          "tolerance": 1.15741e-07,
+          "unit": "A",
+          "within": false
+        }
+      },
+      "op_sanity": {
+        "tool_op_sanity_pass": true
+      },
+      "rows": {
+        "open_loop_dc_gain": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "gbw": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "phase_margin": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "quiescent_current": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        }
+      }
+    },
+    {
+      "point_id": "mos_tt_-40C_1.32V",
+      "process": "mos_tt",
+      "temperature_c": -40,
+      "vdd_v": 1.32,
+      "metrics": {
+        "av0_db": {
+          "harness": 45.6528,
+          "tool": 49.61331240129,
+          "delta": 3.9605124012900035,
+          "rel_delta": 0.08675289141717493,
+          "tolerance": 0.02,
+          "unit": "dB",
+          "within": false
+        },
+        "gbw_hz": {
+          "harness": 12925600.0,
+          "tool": 13157635.8143,
+          "delta": 232035.81430000067,
+          "rel_delta": 0.01795164745156903,
+          "tolerance": 25851.2,
+          "unit": "Hz",
+          "within": false
+        },
+        "pm_deg": {
+          "harness": 65.2309,
+          "tool": 62.791488068198234,
+          "delta": -2.4394119318017715,
+          "rel_delta": -0.03739657021138404,
+          "tolerance": 0.1,
+          "unit": "deg",
+          "within": false
+        },
+        "ivdd_total_a": {
+          "harness": 0.000118823,
+          "tool": 8.364326421814e-05,
+          "delta": -3.5179735781859997e-05,
+          "rel_delta": -0.29606840242932764,
+          "tolerance": 1.18823e-07,
+          "unit": "A",
+          "within": false
+        }
+      },
+      "op_sanity": {
+        "tool_op_sanity_pass": true
+      },
+      "rows": {
+        "open_loop_dc_gain": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "gbw": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "phase_margin": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "quiescent_current": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        }
+      }
+    },
+    {
+      "point_id": "mos_tt_27C_1.08V",
+      "process": "mos_tt",
+      "temperature_c": 27,
+      "vdd_v": 1.08,
+      "metrics": {
+        "av0_db": {
+          "harness": 41.7121,
+          "tool": 45.55281996913,
+          "delta": 3.8407199691299994,
+          "rel_delta": 0.09207687863066111,
+          "tolerance": 0.02,
+          "unit": "dB",
+          "within": false
+        },
+        "gbw_hz": {
+          "harness": 10225100.0,
+          "tool": 10545058.68702,
+          "delta": 319958.68702000007,
+          "rel_delta": 0.03129149710222884,
+          "tolerance": 20450.2,
+          "unit": "Hz",
+          "within": false
+        },
+        "pm_deg": {
+          "harness": 66.9624,
+          "tool": 64.62453346942803,
+          "delta": -2.337866530571972,
+          "rel_delta": -0.03491312334342813,
+          "tolerance": 0.1,
+          "unit": "deg",
+          "within": false
+        },
+        "ivdd_total_a": {
+          "harness": 0.000106472,
+          "tool": 7.888272455608e-05,
+          "delta": -2.758927544392e-05,
+          "rel_delta": -0.2591223555856939,
+          "tolerance": 1.0647200000000002e-07,
+          "unit": "A",
+          "within": false
+        }
+      },
+      "op_sanity": {
+        "tool_op_sanity_pass": true
+      },
+      "rows": {
+        "open_loop_dc_gain": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "gbw": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "phase_margin": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "quiescent_current": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        }
+      }
+    },
+    {
+      "point_id": "mos_tt_27C_1.20V",
+      "process": "mos_tt",
+      "temperature_c": 27,
+      "vdd_v": 1.2,
+      "metrics": {
+        "av0_db": {
+          "harness": 42.8727,
+          "tool": 46.72047775595,
+          "delta": 3.8477777559499984,
+          "rel_delta": 0.08974890212069682,
+          "tolerance": 0.02,
+          "unit": "dB",
+          "within": false
+        },
+        "gbw_hz": {
+          "harness": 11178800.0,
+          "tool": 11466300.30015,
+          "delta": 287500.30014999956,
+          "rel_delta": 0.025718350820302677,
+          "tolerance": 22357.600000000002,
+          "unit": "Hz",
+          "within": false
+        },
+        "pm_deg": {
+          "harness": 65.0609,
+          "tool": 62.80732260765173,
+          "delta": -2.2535773923482765,
+          "rel_delta": -0.03463796830889638,
+          "tolerance": 0.1,
+          "unit": "deg",
+          "within": false
+        },
+        "ivdd_total_a": {
+          "harness": 0.0001097,
+          "tool": 8.149188291723e-05,
+          "delta": -2.820811708276999e-05,
+          "rel_delta": -0.2571387154309024,
+          "tolerance": 1.097e-07,
+          "unit": "A",
+          "within": false
+        }
+      },
+      "op_sanity": {
+        "tool_op_sanity_pass": true
+      },
+      "rows": {
+        "open_loop_dc_gain": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "gbw": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "phase_margin": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "quiescent_current": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        }
+      }
+    },
+    {
+      "point_id": "mos_tt_27C_1.32V",
+      "process": "mos_tt",
+      "temperature_c": 27,
+      "vdd_v": 1.32,
+      "metrics": {
+        "av0_db": {
+          "harness": 43.997,
+          "tool": 47.84775434705,
+          "delta": 3.8507543470499996,
+          "rel_delta": 0.08752311173602745,
+          "tolerance": 0.02,
+          "unit": "dB",
+          "within": false
+        },
+        "gbw_hz": {
+          "harness": 11845500.0,
+          "tool": 12119072.00731,
+          "delta": 273572.0073099993,
+          "rel_delta": 0.02309501560170523,
+          "tolerance": 23691.0,
+          "unit": "Hz",
+          "within": false
+        },
+        "pm_deg": {
+          "harness": 63.8275,
+          "tool": 61.64320054152675,
+          "delta": -2.184299458473248,
+          "rel_delta": -0.03422191780146877,
+          "tolerance": 0.1,
+          "unit": "deg",
+          "within": false
+        },
+        "ivdd_total_a": {
+          "harness": 0.000112406,
+          "tool": 8.366370465269e-05,
+          "delta": -2.8742295347309994e-05,
+          "rel_delta": -0.2557007219126203,
+          "tolerance": 1.12406e-07,
+          "unit": "A",
+          "within": false
+        }
+      },
+      "op_sanity": {
+        "tool_op_sanity_pass": true
+      },
+      "rows": {
+        "open_loop_dc_gain": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "gbw": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "phase_margin": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "quiescent_current": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        }
+      }
+    },
+    {
+      "point_id": "mos_tt_125C_1.08V",
+      "process": "mos_tt",
+      "temperature_c": 125,
+      "vdd_v": 1.08,
+      "metrics": {
+        "av0_db": {
+          "harness": 39.4229,
+          "tool": 43.33132964342,
+          "delta": 3.90842964342,
+          "rel_delta": 0.09914109929558708,
+          "tolerance": 0.02,
+          "unit": "dB",
+          "within": false
+        },
+        "gbw_hz": {
+          "harness": 9067560.0,
+          "tool": 9438695.555623,
+          "delta": 371135.5556230005,
+          "rel_delta": 0.04093003582253665,
+          "tolerance": 18135.12,
+          "unit": "Hz",
+          "within": false
+        },
+        "pm_deg": {
+          "harness": 65.7328,
+          "tool": 63.62525938248589,
+          "delta": -2.107540617514104,
+          "rel_delta": -0.03206223707972434,
+          "tolerance": 0.1,
+          "unit": "deg",
+          "within": false
+        },
+        "ivdd_total_a": {
+          "harness": 0.00010081,
+          "tool": 7.991049927943e-05,
+          "delta": -2.0899500720570005e-05,
+          "rel_delta": -0.20731574963366733,
+          "tolerance": 1.0081000000000001e-07,
+          "unit": "A",
+          "within": false
+        }
+      },
+      "op_sanity": {
+        "tool_op_sanity_pass": true
+      },
+      "rows": {
+        "open_loop_dc_gain": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "gbw": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "phase_margin": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "quiescent_current": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        }
+      }
+    },
+    {
+      "point_id": "mos_tt_125C_1.20V",
+      "process": "mos_tt",
+      "temperature_c": 125,
+      "vdd_v": 1.2,
+      "metrics": {
+        "av0_db": {
+          "harness": 40.8551,
+          "tool": 44.55632876379,
+          "delta": 3.7012287637899988,
+          "rel_delta": 0.0905940448999023,
+          "tolerance": 0.02,
+          "unit": "dB",
+          "within": false
+        },
+        "gbw_hz": {
+          "harness": 9727420.0,
+          "tool": 10039586.42501,
+          "delta": 312166.4250099994,
+          "rel_delta": 0.03209138959868078,
+          "tolerance": 19454.84,
+          "unit": "Hz",
+          "within": false
+        },
+        "pm_deg": {
+          "harness": 64.132,
+          "tool": 62.26332823798472,
+          "delta": -1.868671762015282,
+          "rel_delta": -0.029137899364050424,
+          "tolerance": 0.1,
+          "unit": "deg",
+          "within": false
+        },
+        "ivdd_total_a": {
+          "harness": 0.00010336,
+          "tool": 8.204028441048e-05,
+          "delta": -2.1319715589520003e-05,
+          "rel_delta": -0.20626659819582047,
+          "tolerance": 1.0336000000000001e-07,
+          "unit": "A",
+          "within": false
+        }
+      },
+      "op_sanity": {
+        "tool_op_sanity_pass": true
+      },
+      "rows": {
+        "open_loop_dc_gain": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "gbw": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "phase_margin": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "quiescent_current": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        }
+      }
+    },
+    {
+      "point_id": "mos_tt_125C_1.32V",
+      "process": "mos_tt",
+      "temperature_c": 125,
+      "vdd_v": 1.32,
+      "metrics": {
+        "av0_db": {
+          "harness": 42.095,
+          "tool": 45.72694757277,
+          "delta": 3.6319475727700024,
+          "rel_delta": 0.08627978555101562,
+          "tolerance": 0.02,
+          "unit": "dB",
+          "within": false
+        },
+        "gbw_hz": {
+          "harness": 10261000.0,
+          "tool": 10573284.24644,
+          "delta": 312284.24644000083,
+          "rel_delta": 0.030434094770490288,
+          "tolerance": 20522.0,
+          "unit": "Hz",
+          "within": false
+        },
+        "pm_deg": {
+          "harness": 62.9056,
+          "tool": 61.11664004857113,
+          "delta": -1.7889599514288719,
+          "rel_delta": -0.02843880276841604,
+          "tolerance": 0.1,
+          "unit": "deg",
+          "within": false
+        },
+        "ivdd_total_a": {
+          "harness": 0.000105612,
+          "tool": 8.393901587056e-05,
+          "delta": -2.167298412944e-05,
+          "rel_delta": -0.20521327244479795,
+          "tolerance": 1.05612e-07,
+          "unit": "A",
+          "within": false
+        }
+      },
+      "op_sanity": {
+        "tool_op_sanity_pass": true
+      },
+      "rows": {
+        "open_loop_dc_gain": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "gbw": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "phase_margin": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "quiescent_current": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        }
+      }
+    },
+    {
+      "point_id": "mos_ss_-40C_1.08V",
+      "process": "mos_ss",
+      "temperature_c": -40,
+      "vdd_v": 1.08,
+      "metrics": {
+        "av0_db": {
+          "harness": 44.5431,
+          "tool": 48.57115843318,
+          "delta": 4.02805843318,
+          "rel_delta": 0.09043058146334673,
+          "tolerance": 0.02,
+          "unit": "dB",
+          "within": false
+        },
+        "gbw_hz": {
+          "harness": 8062390.0,
+          "tool": 8228192.134714,
+          "delta": 165802.13471399993,
+          "rel_delta": 0.020564886431194713,
+          "tolerance": 16124.78,
+          "unit": "Hz",
+          "within": false
+        },
+        "pm_deg": {
+          "harness": 74.3719,
+          "tool": 72.25762325353443,
+          "delta": -2.1142767464655634,
+          "rel_delta": -0.028428435288940627,
+          "tolerance": 0.1,
+          "unit": "deg",
+          "within": false
+        },
+        "ivdd_total_a": {
+          "harness": 0.00011059,
+          "tool": 7.55110332771e-05,
+          "delta": -3.507896672289999e-05,
+          "rel_delta": -0.31719836081833797,
+          "tolerance": 1.1059e-07,
+          "unit": "A",
+          "within": false
+        }
+      },
+      "op_sanity": {
+        "tool_op_sanity_pass": true
+      },
+      "rows": {
+        "open_loop_dc_gain": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "gbw": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "phase_margin": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "quiescent_current": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        }
+      }
+    },
+    {
+      "point_id": "mos_ss_-40C_1.20V",
+      "process": "mos_ss",
+      "temperature_c": -40,
+      "vdd_v": 1.2,
+      "metrics": {
+        "av0_db": {
+          "harness": 45.723,
+          "tool": 49.58466598065,
+          "delta": 3.8616659806500024,
+          "rel_delta": 0.08445784355029202,
+          "tolerance": 0.02,
+          "unit": "dB",
+          "within": false
+        },
+        "gbw_hz": {
+          "harness": 11724900.0,
+          "tool": 11849078.31237,
+          "delta": 124178.3123700004,
+          "rel_delta": 0.01059099117007398,
+          "tolerance": 23449.8,
+          "unit": "Hz",
+          "within": false
+        },
+        "pm_deg": {
+          "harness": 67.6463,
+          "tool": 65.0940151998028,
+          "delta": -2.5522848001971994,
+          "rel_delta": -0.037729850711675283,
+          "tolerance": 0.1,
+          "unit": "deg",
+          "within": false
+        },
+        "ivdd_total_a": {
+          "harness": 0.000116044,
+          "tool": 8.015692753683e-05,
+          "delta": -3.588707246317e-05,
+          "rel_delta": -0.3092540110920858,
+          "tolerance": 1.16044e-07,
+          "unit": "A",
+          "within": false
+        }
+      },
+      "op_sanity": {
+        "tool_op_sanity_pass": true
+      },
+      "rows": {
+        "open_loop_dc_gain": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "gbw": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "phase_margin": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "quiescent_current": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        }
+      }
+    },
+    {
+      "point_id": "mos_ss_-40C_1.32V",
+      "process": "mos_ss",
+      "temperature_c": -40,
+      "vdd_v": 1.32,
+      "metrics": {
+        "av0_db": {
+          "harness": 46.7784,
+          "tool": 50.59307221961,
+          "delta": 3.814672219610003,
+          "rel_delta": 0.08154772757533398,
+          "tolerance": 0.02,
+          "unit": "dB",
+          "within": false
+        },
+        "gbw_hz": {
+          "harness": 13013100.0,
+          "tool": 13161379.13854,
+          "delta": 148279.13853999972,
+          "rel_delta": 0.01139460532386593,
+          "tolerance": 26026.2,
+          "unit": "Hz",
+          "within": false
+        },
+        "pm_deg": {
+          "harness": 65.4686,
+          "tool": 62.78443420756655,
+          "delta": -2.684165792433447,
+          "rel_delta": -0.04099928503791814,
+          "tolerance": 0.1,
+          "unit": "deg",
+          "within": false
+        },
+        "ivdd_total_a": {
+          "harness": 0.000119655,
+          "tool": 8.307494133829e-05,
+          "delta": -3.658005866171e-05,
+          "rel_delta": -0.30571274632660567,
+          "tolerance": 1.19655e-07,
+          "unit": "A",
+          "within": false
+        }
+      },
+      "op_sanity": {
+        "tool_op_sanity_pass": true
+      },
+      "rows": {
+        "open_loop_dc_gain": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "gbw": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "phase_margin": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "quiescent_current": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": true
+        }
+      }
+    },
+    {
+      "point_id": "mos_ss_27C_1.08V",
+      "process": "mos_ss",
+      "temperature_c": 27,
+      "vdd_v": 1.08,
+      "metrics": {
+        "av0_db": {
+          "harness": 42.5507,
+          "tool": 46.37330097642,
+          "delta": 3.8226009764199986,
+          "rel_delta": 0.08983638286608678,
+          "tolerance": 0.02,
+          "unit": "dB",
+          "within": false
+        },
+        "gbw_hz": {
+          "harness": 8800810.0,
+          "tool": 9084924.858243,
+          "delta": 284114.85824299976,
+          "rel_delta": 0.03228280786007194,
+          "tolerance": 17601.62,
+          "unit": "Hz",
+          "within": false
+        },
+        "pm_deg": {
+          "harness": 70.2136,
+          "tool": 67.82398488956507,
+          "delta": -2.3896151104349315,
+          "rel_delta": -0.034033507902100614,
+          "tolerance": 0.1,
+          "unit": "deg",
+          "within": false
+        },
+        "ivdd_total_a": {
+          "harness": 0.000105395,
+          "tool": 7.674155575319e-05,
+          "delta": -2.8653444246810005e-05,
+          "rel_delta": -0.2718672066683429,
+          "tolerance": 1.0539500000000001e-07,
+          "unit": "A",
+          "within": false
+        }
+      },
+      "op_sanity": {
+        "tool_op_sanity_pass": true
+      },
+      "rows": {
+        "open_loop_dc_gain": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "gbw": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "phase_margin": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "quiescent_current": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        }
+      }
+    },
+    {
+      "point_id": "mos_ss_27C_1.20V",
+      "process": "mos_ss",
+      "temperature_c": 27,
+      "vdd_v": 1.2,
+      "metrics": {
+        "av0_db": {
+          "harness": 43.7519,
+          "tool": 47.5162293969,
+          "delta": 3.7643293969000027,
+          "rel_delta": 0.08603807827545781,
+          "tolerance": 0.02,
+          "unit": "dB",
+          "within": false
+        },
+        "gbw_hz": {
+          "harness": 10923600.0,
+          "tool": 11136512.65569,
+          "delta": 212912.65568999946,
+          "rel_delta": 0.019491070314731358,
+          "tolerance": 21847.2,
+          "unit": "Hz",
+          "within": false
+        },
+        "pm_deg": {
+          "harness": 65.7853,
+          "tool": 63.358692095787205,
+          "delta": -2.4266079042128013,
+          "rel_delta": -0.03688678024137309,
+          "tolerance": 0.1,
+          "unit": "deg",
+          "within": false
+        },
+        "ivdd_total_a": {
+          "harness": 0.000109687,
+          "tool": 8.0385419543e-05,
+          "delta": -2.9301580456999994e-05,
+          "rel_delta": -0.2671381335709792,
+          "tolerance": 1.09687e-07,
+          "unit": "A",
+          "within": false
+        }
+      },
+      "op_sanity": {
+        "tool_op_sanity_pass": true
+      },
+      "rows": {
+        "open_loop_dc_gain": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "gbw": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "phase_margin": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "quiescent_current": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        }
+      }
+    },
+    {
+      "point_id": "mos_ss_27C_1.32V",
+      "process": "mos_ss",
+      "temperature_c": 27,
+      "vdd_v": 1.32,
+      "metrics": {
+        "av0_db": {
+          "harness": 44.8582,
+          "tool": 48.61035657717,
+          "delta": 3.7521565771700054,
+          "rel_delta": 0.08364483142814481,
+          "tolerance": 0.02,
+          "unit": "dB",
+          "within": false
+        },
+        "gbw_hz": {
+          "harness": 11845100.0,
+          "tool": 12057512.82108,
+          "delta": 212412.8210799992,
+          "rel_delta": 0.017932547726908107,
+          "tolerance": 23690.2,
+          "unit": "Hz",
+          "within": false
+        },
+        "pm_deg": {
+          "harness": 64.0157,
+          "tool": 61.58048084753496,
+          "delta": -2.435219152465038,
+          "rel_delta": -0.03804096733246747,
+          "tolerance": 0.1,
+          "unit": "deg",
+          "within": false
+        },
+        "ivdd_total_a": {
+          "harness": 0.000112698,
+          "tool": 8.285188332368e-05,
+          "delta": -2.984611667632e-05,
+          "rel_delta": -0.26483270933219755,
+          "tolerance": 1.12698e-07,
+          "unit": "A",
+          "within": false
+        }
+      },
+      "op_sanity": {
+        "tool_op_sanity_pass": true
+      },
+      "rows": {
+        "open_loop_dc_gain": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "gbw": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "phase_margin": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "quiescent_current": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        }
+      }
+    },
+    {
+      "point_id": "mos_ss_125C_1.08V",
+      "process": "mos_ss",
+      "temperature_c": 125,
+      "vdd_v": 1.08,
+      "metrics": {
+        "av0_db": {
+          "harness": 40.0417,
+          "tool": 43.89871923011,
+          "delta": 3.857019230109998,
+          "rel_delta": 0.0963250618757445,
+          "tolerance": 0.02,
+          "unit": "dB",
+          "within": false
+        },
+        "gbw_hz": {
+          "harness": 8536950.0,
+          "tool": 8875538.322173,
+          "delta": 338588.3221729994,
+          "rel_delta": 0.039661509341509485,
+          "tolerance": 17073.9,
+          "unit": "Hz",
+          "within": false
+        },
+        "pm_deg": {
+          "harness": 67.0107,
+          "tool": 64.74123755203435,
+          "delta": -2.269462447965651,
+          "rel_delta": -0.03386716521340101,
+          "tolerance": 0.1,
+          "unit": "deg",
+          "within": false
+        },
+        "ivdd_total_a": {
+          "harness": 9.98521e-05,
+          "tool": 7.823821499439e-05,
+          "delta": -2.161388500561e-05,
+          "rel_delta": -0.21645899290660886,
+          "tolerance": 9.98521e-08,
+          "unit": "A",
+          "within": false
+        }
+      },
+      "op_sanity": {
+        "tool_op_sanity_pass": true
+      },
+      "rows": {
+        "open_loop_dc_gain": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "gbw": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "phase_margin": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "quiescent_current": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        }
+      }
+    },
+    {
+      "point_id": "mos_ss_125C_1.20V",
+      "process": "mos_ss",
+      "temperature_c": 125,
+      "vdd_v": 1.2,
+      "metrics": {
+        "av0_db": {
+          "harness": 41.4664,
+          "tool": 45.11805448817,
+          "delta": 3.651654488170003,
+          "rel_delta": 0.08806297359235436,
+          "tolerance": 0.02,
+          "unit": "dB",
+          "within": false
+        },
+        "gbw_hz": {
+          "harness": 9582070.0,
+          "tool": 9858631.893808,
+          "delta": 276561.8938079998,
+          "rel_delta": 0.028862437219515178,
+          "tolerance": 19164.14,
+          "unit": "Hz",
+          "within": false
+        },
+        "pm_deg": {
+          "harness": 64.4189,
+          "tool": 62.33863624640193,
+          "delta": -2.080263753598061,
+          "rel_delta": -0.03229275497715827,
+          "tolerance": 0.1,
+          "unit": "deg",
+          "within": false
+        },
+        "ivdd_total_a": {
+          "harness": 0.000102937,
+          "tool": 8.085520591505e-05,
+          "delta": -2.2081794084949998e-05,
+          "rel_delta": -0.21451756010909584,
+          "tolerance": 1.0293699999999999e-07,
+          "unit": "A",
+          "within": false
+        }
+      },
+      "op_sanity": {
+        "tool_op_sanity_pass": true
+      },
+      "rows": {
+        "open_loop_dc_gain": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "gbw": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "phase_margin": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "quiescent_current": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        }
+      }
+    },
+    {
+      "point_id": "mos_ss_125C_1.32V",
+      "process": "mos_ss",
+      "temperature_c": 125,
+      "vdd_v": 1.32,
+      "metrics": {
+        "av0_db": {
+          "harness": 42.68,
+          "tool": 46.2741564151,
+          "delta": 3.5941564151000023,
+          "rel_delta": 0.08421172481490165,
+          "tolerance": 0.02,
+          "unit": "dB",
+          "within": false
+        },
+        "gbw_hz": {
+          "harness": 10212800.0,
+          "tool": 10485535.65423,
+          "delta": 272735.65423000045,
+          "rel_delta": 0.02670527712576379,
+          "tolerance": 20425.600000000002,
+          "unit": "Hz",
+          "within": false
+        },
+        "pm_deg": {
+          "harness": 62.9506,
+          "tool": 60.93364960236444,
+          "delta": -2.0169503976355614,
+          "rel_delta": -0.03204020926942017,
+          "tolerance": 0.1,
+          "unit": "deg",
+          "within": false
+        },
+        "ivdd_total_a": {
+          "harness": 0.000105347,
+          "tool": 8.289664874703e-05,
+          "delta": -2.2450351252970005e-05,
+          "rel_delta": -0.21310859590657544,
+          "tolerance": 1.0534700000000001e-07,
+          "unit": "A",
+          "within": false
+        }
+      },
+      "op_sanity": {
+        "tool_op_sanity_pass": true
+      },
+      "rows": {
+        "open_loop_dc_gain": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "gbw": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "phase_margin": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "quiescent_current": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        }
+      }
+    },
+    {
+      "point_id": "mos_ff_-40C_1.08V",
+      "process": "mos_ff",
+      "temperature_c": -40,
+      "vdd_v": 1.08,
+      "metrics": {
+        "av0_db": {
+          "harness": 43.4115,
+          "tool": 47.29373566536,
+          "delta": 3.8822356653600067,
+          "rel_delta": 0.08942873813067982,
+          "tolerance": 0.02,
+          "unit": "dB",
+          "within": false
+        },
+        "gbw_hz": {
+          "harness": 12048800.0,
+          "tool": 12301307.80516,
+          "delta": 252507.80516000092,
+          "rel_delta": 0.020957091590863897,
+          "tolerance": 24097.600000000002,
+          "unit": "Hz",
+          "within": false
+        },
+        "pm_deg": {
+          "harness": 66.2088,
+          "tool": 63.9364766935917,
+          "delta": -2.272323306408296,
+          "rel_delta": -0.034320563224349274,
+          "tolerance": 0.1,
+          "unit": "deg",
+          "within": false
+        },
+        "ivdd_total_a": {
+          "harness": 0.000111806,
+          "tool": 7.939122023053e-05,
+          "delta": -3.241477976947e-05,
+          "rel_delta": -0.2899198591262544,
+          "tolerance": 1.1180600000000002e-07,
+          "unit": "A",
+          "within": false
+        }
+      },
+      "op_sanity": {
+        "tool_op_sanity_pass": true
+      },
+      "rows": {
+        "open_loop_dc_gain": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "gbw": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "phase_margin": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "quiescent_current": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        }
+      }
+    },
+    {
+      "point_id": "mos_ff_-40C_1.20V",
+      "process": "mos_ff",
+      "temperature_c": -40,
+      "vdd_v": 1.2,
+      "metrics": {
+        "av0_db": {
+          "harness": 44.4649,
+          "tool": 48.39766153709,
+          "delta": 3.932761537090002,
+          "rel_delta": 0.0884464271164447,
+          "tolerance": 0.02,
+          "unit": "dB",
+          "within": false
+        },
+        "gbw_hz": {
+          "harness": 12797500.0,
+          "tool": 13058785.8908,
+          "delta": 261285.89079999924,
+          "rel_delta": 0.020416947903887418,
+          "tolerance": 25595.0,
+          "unit": "Hz",
+          "within": false
+        },
+        "pm_deg": {
+          "harness": 65.001,
+          "tool": 62.75242955048756,
+          "delta": -2.2485704495124423,
+          "rel_delta": -0.034592859333124754,
+          "tolerance": 0.1,
+          "unit": "deg",
+          "within": false
+        },
+        "ivdd_total_a": {
+          "harness": 0.000115032,
+          "tool": 8.186746531928e-05,
+          "delta": -3.316453468072001e-05,
+          "rel_delta": -0.28830703352736636,
+          "tolerance": 1.1503200000000001e-07,
+          "unit": "A",
+          "within": false
+        }
+      },
+      "op_sanity": {
+        "tool_op_sanity_pass": true
+      },
+      "rows": {
+        "open_loop_dc_gain": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "gbw": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "phase_margin": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "quiescent_current": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        }
+      }
+    },
+    {
+      "point_id": "mos_ff_-40C_1.32V",
+      "process": "mos_ff",
+      "temperature_c": -40,
+      "vdd_v": 1.32,
+      "metrics": {
+        "av0_db": {
+          "harness": 45.5208,
+          "tool": 49.4639419764,
+          "delta": 3.9431419763999997,
+          "rel_delta": 0.08662286199715294,
+          "tolerance": 0.02,
+          "unit": "dB",
+          "within": false
+        },
+        "gbw_hz": {
+          "harness": 13469700.0,
+          "tool": 13719923.39679,
+          "delta": 250223.39678999968,
+          "rel_delta": 0.01857676093676917,
+          "tolerance": 26939.4,
+          "unit": "Hz",
+          "within": false
+        },
+        "pm_deg": {
+          "harness": 63.9659,
+          "tool": 61.782897451334094,
+          "delta": -2.183002548665904,
+          "rel_delta": -0.03412759843394534,
+          "tolerance": 0.1,
+          "unit": "deg",
+          "within": false
+        },
+        "ivdd_total_a": {
+          "harness": 0.000118012,
+          "tool": 8.414740548758e-05,
+          "delta": -3.386459451241999e-05,
+          "rel_delta": -0.28695890682659386,
+          "tolerance": 1.18012e-07,
+          "unit": "A",
+          "within": false
+        }
+      },
+      "op_sanity": {
+        "tool_op_sanity_pass": true
+      },
+      "rows": {
+        "open_loop_dc_gain": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "gbw": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "phase_margin": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "quiescent_current": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        }
+      }
+    },
+    {
+      "point_id": "mos_ff_27C_1.08V",
+      "process": "mos_ff",
+      "temperature_c": 27,
+      "vdd_v": 1.08,
+      "metrics": {
+        "av0_db": {
+          "harness": 41.7522,
+          "tool": 45.54357752099,
+          "delta": 3.7913775209899967,
+          "rel_delta": 0.09080665260728768,
+          "tolerance": 0.02,
+          "unit": "dB",
+          "within": false
+        },
+        "gbw_hz": {
+          "harness": 11062800.0,
+          "tool": 11369608.14548,
+          "delta": 306808.1454799995,
+          "rel_delta": 0.027733317557941884,
+          "tolerance": 22125.600000000002,
+          "unit": "Hz",
+          "within": false
+        },
+        "pm_deg": {
+          "harness": 65.0415,
+          "tool": 62.955874592214926,
+          "delta": -2.0856254077850735,
+          "rel_delta": -0.03206607178163286,
+          "tolerance": 0.1,
+          "unit": "deg",
+          "within": false
+        },
+        "ivdd_total_a": {
+          "harness": 0.000106637,
+          "tool": 7.999091756369e-05,
+          "delta": -2.6646082436310005e-05,
+          "rel_delta": -0.24987651974746106,
+          "tolerance": 1.06637e-07,
+          "unit": "A",
+          "within": false
+        }
+      },
+      "op_sanity": {
+        "tool_op_sanity_pass": true
+      },
+      "rows": {
+        "open_loop_dc_gain": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "gbw": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "phase_margin": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "quiescent_current": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        }
+      }
+    },
+    {
+      "point_id": "mos_ff_27C_1.20V",
+      "process": "mos_ff",
+      "temperature_c": 27,
+      "vdd_v": 1.2,
+      "metrics": {
+        "av0_db": {
+          "harness": 42.8925,
+          "tool": 46.70161557484,
+          "delta": 3.80911557484,
+          "rel_delta": 0.08880609838176838,
+          "tolerance": 0.02,
+          "unit": "dB",
+          "within": false
+        },
+        "gbw_hz": {
+          "harness": 11728500.0,
+          "tool": 12029621.53723,
+          "delta": 301121.5372299999,
+          "rel_delta": 0.025674343456537487,
+          "tolerance": 23457.0,
+          "unit": "Hz",
+          "within": false
+        },
+        "pm_deg": {
+          "harness": 63.798,
+          "tool": 61.78295647916502,
+          "delta": -2.015043520834979,
+          "rel_delta": -0.0315847443624405,
+          "tolerance": 0.1,
+          "unit": "deg",
+          "within": false
+        },
+        "ivdd_total_a": {
+          "harness": 0.000109456,
+          "tool": 8.224749279774e-05,
+          "delta": -2.720850720226001e-05,
+          "rel_delta": -0.24857940361661315,
+          "tolerance": 1.0945600000000001e-07,
+          "unit": "A",
+          "within": false
+        }
+      },
+      "op_sanity": {
+        "tool_op_sanity_pass": true
+      },
+      "rows": {
+        "open_loop_dc_gain": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "gbw": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "phase_margin": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "quiescent_current": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        }
+      }
+    },
+    {
+      "point_id": "mos_ff_27C_1.32V",
+      "process": "mos_ff",
+      "temperature_c": 27,
+      "vdd_v": 1.32,
+      "metrics": {
+        "av0_db": {
+          "harness": 44.0128,
+          "tool": 47.81919745835,
+          "delta": 3.8063974583499984,
+          "rel_delta": 0.08648387419909659,
+          "tolerance": 0.02,
+          "unit": "dB",
+          "within": false
+        },
+        "gbw_hz": {
+          "harness": 12326900.0,
+          "tool": 12615558.05025,
+          "delta": 288658.0502499994,
+          "rel_delta": 0.023416921549619076,
+          "tolerance": 24653.8,
+          "unit": "Hz",
+          "within": false
+        },
+        "pm_deg": {
+          "harness": 62.7144,
+          "tool": 60.78579658889713,
+          "delta": -1.9286034111028698,
+          "rel_delta": -0.030752162359886565,
+          "tolerance": 0.1,
+          "unit": "deg",
+          "within": false
+        },
+        "ivdd_total_a": {
+          "harness": 0.000112079,
+          "tool": 8.435293453645e-05,
+          "delta": -2.7726065463549998e-05,
+          "rel_delta": -0.24737966491091104,
+          "tolerance": 1.12079e-07,
+          "unit": "A",
+          "within": false
+        }
+      },
+      "op_sanity": {
+        "tool_op_sanity_pass": true
+      },
+      "rows": {
+        "open_loop_dc_gain": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "gbw": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "phase_margin": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "quiescent_current": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        }
+      }
+    },
+    {
+      "point_id": "mos_ff_125C_1.08V",
+      "process": "mos_ff",
+      "temperature_c": 125,
+      "vdd_v": 1.08,
+      "metrics": {
+        "av0_db": {
+          "harness": 39.6257,
+          "tool": 43.43101915322,
+          "delta": 3.8053191532199975,
+          "rel_delta": 0.0960315944758073,
+          "tolerance": 0.02,
+          "unit": "dB",
+          "within": false
+        },
+        "gbw_hz": {
+          "harness": 9612200.0,
+          "tool": 9963967.177359,
+          "delta": 351767.17735899985,
+          "rel_delta": 0.03659590700973761,
+          "tolerance": 19224.4,
+          "unit": "Hz",
+          "within": false
+        },
+        "pm_deg": {
+          "harness": 64.4318,
+          "tool": 62.608123313190376,
+          "delta": -1.8236766868096197,
+          "rel_delta": -0.028303984784060352,
+          "tolerance": 0.1,
+          "unit": "deg",
+          "within": false
+        },
+        "ivdd_total_a": {
+          "harness": 0.000101293,
+          "tool": 8.103879407159e-05,
+          "delta": -2.0254205928409998e-05,
+          "rel_delta": -0.19995662018510657,
+          "tolerance": 1.0129299999999999e-07,
+          "unit": "A",
+          "within": false
+        }
+      },
+      "op_sanity": {
+        "tool_op_sanity_pass": true
+      },
+      "rows": {
+        "open_loop_dc_gain": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "gbw": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "phase_margin": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "quiescent_current": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        }
+      }
+    },
+    {
+      "point_id": "mos_ff_125C_1.20V",
+      "process": "mos_ff",
+      "temperature_c": 125,
+      "vdd_v": 1.2,
+      "metrics": {
+        "av0_db": {
+          "harness": 41.0279,
+          "tool": 44.64118716114,
+          "delta": 3.6132871611400006,
+          "rel_delta": 0.08806902525208457,
+          "tolerance": 0.02,
+          "unit": "dB",
+          "within": false
+        },
+        "gbw_hz": {
+          "harness": 10157900.0,
+          "tool": 10497872.44997,
+          "delta": 339972.4499699995,
+          "rel_delta": 0.033468773070221156,
+          "tolerance": 20315.8,
+          "unit": "Hz",
+          "within": false
+        },
+        "pm_deg": {
+          "harness": 63.1458,
+          "tool": 61.4693879418964,
+          "delta": -1.676412058103601,
+          "rel_delta": -0.02654827491461983,
+          "tolerance": 0.1,
+          "unit": "deg",
+          "within": false
+        },
+        "ivdd_total_a": {
+          "harness": 0.00010364,
+          "tool": 8.300665937592e-05,
+          "delta": -2.0633340624079998e-05,
+          "rel_delta": -0.19908665210420684,
+          "tolerance": 1.0364000000000001e-07,
+          "unit": "A",
+          "within": false
+        }
+      },
+      "op_sanity": {
+        "tool_op_sanity_pass": true
+      },
+      "rows": {
+        "open_loop_dc_gain": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "gbw": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "phase_margin": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "quiescent_current": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        }
+      }
+    },
+    {
+      "point_id": "mos_ff_125C_1.32V",
+      "process": "mos_ff",
+      "temperature_c": 125,
+      "vdd_v": 1.32,
+      "metrics": {
+        "av0_db": {
+          "harness": 42.2614,
+          "tool": 45.79713843255,
+          "delta": 3.535738432549998,
+          "rel_delta": 0.08366354244180263,
+          "tolerance": 0.02,
+          "unit": "dB",
+          "within": false
+        },
+        "gbw_hz": {
+          "harness": 10672700.0,
+          "tool": 10986555.22893,
+          "delta": 313855.2289300002,
+          "rel_delta": 0.029407294211399197,
+          "tolerance": 21345.4,
+          "unit": "Hz",
+          "within": false
+        },
+        "pm_deg": {
+          "harness": 61.9872,
+          "tool": 60.456912868909,
+          "delta": -1.5302871310910007,
+          "rel_delta": -0.024687147202825756,
+          "tolerance": 0.1,
+          "unit": "deg",
+          "within": false
+        },
+        "ivdd_total_a": {
+          "harness": 0.000105824,
+          "tool": 8.485240857641e-05,
+          "delta": -2.0971591423589992e-05,
+          "rel_delta": -0.19817424614066745,
+          "tolerance": 1.05824e-07,
+          "unit": "A",
+          "within": false
+        }
+      },
+      "op_sanity": {
+        "tool_op_sanity_pass": true
+      },
+      "rows": {
+        "open_loop_dc_gain": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "gbw": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "phase_margin": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "quiescent_current": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        }
+      }
+    },
+    {
+      "point_id": "mos_sf_-40C_1.08V",
+      "process": "mos_sf",
+      "temperature_c": -40,
+      "vdd_v": 1.08,
+      "metrics": {
+        "av0_db": {
+          "harness": 44.4395,
+          "tool": 48.53586002408,
+          "delta": 4.096360024079999,
+          "rel_delta": 0.09217835538383642,
+          "tolerance": 0.02,
+          "unit": "dB",
+          "within": false
+        },
+        "gbw_hz": {
+          "harness": 9927100.0,
+          "tool": 10147074.56902,
+          "delta": 219974.56901999936,
+          "rel_delta": 0.02215899598271392,
+          "tolerance": 19854.2,
+          "unit": "Hz",
+          "within": false
+        },
+        "pm_deg": {
+          "harness": 70.458,
+          "tool": 68.24425664594676,
+          "delta": -2.2137433540532356,
+          "rel_delta": -0.031419332851531916,
+          "tolerance": 0.1,
+          "unit": "deg",
+          "within": false
+        },
+        "ivdd_total_a": {
+          "harness": 0.000111494,
+          "tool": 7.70430886967e-05,
+          "delta": -3.4450911303300004e-05,
+          "rel_delta": -0.30899341043733297,
+          "tolerance": 1.11494e-07,
+          "unit": "A",
+          "within": false
+        }
+      },
+      "op_sanity": {
+        "tool_op_sanity_pass": true
+      },
+      "rows": {
+        "open_loop_dc_gain": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "gbw": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "phase_margin": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "quiescent_current": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        }
+      }
+    },
+    {
+      "point_id": "mos_sf_-40C_1.20V",
+      "process": "mos_sf",
+      "temperature_c": -40,
+      "vdd_v": 1.2,
+      "metrics": {
+        "av0_db": {
+          "harness": 45.5901,
+          "tool": 49.55583069051,
+          "delta": 3.96573069051,
+          "rel_delta": 0.086986663563142,
+          "tolerance": 0.02,
+          "unit": "dB",
+          "within": false
+        },
+        "gbw_hz": {
+          "harness": 12223800.0,
+          "tool": 12422669.49699,
+          "delta": 198869.49699000083,
+          "rel_delta": 0.01626904047759296,
+          "tolerance": 24447.600000000002,
+          "unit": "Hz",
+          "within": false
+        },
+        "pm_deg": {
+          "harness": 66.2639,
+          "tool": 63.9041863281288,
+          "delta": -2.359713671871205,
+          "rel_delta": -0.03561084801635891,
+          "tolerance": 0.1,
+          "unit": "deg",
+          "within": false
+        },
+        "ivdd_total_a": {
+          "harness": 0.000116085,
+          "tool": 8.086324946354e-05,
+          "delta": -3.522175053646e-05,
+          "rel_delta": -0.3034134516643839,
+          "tolerance": 1.16085e-07,
+          "unit": "A",
+          "within": false
+        }
+      },
+      "op_sanity": {
+        "tool_op_sanity_pass": true
+      },
+      "rows": {
+        "open_loop_dc_gain": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "gbw": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "phase_margin": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "quiescent_current": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        }
+      }
+    },
+    {
+      "point_id": "mos_sf_-40C_1.32V",
+      "process": "mos_sf",
+      "temperature_c": -40,
+      "vdd_v": 1.32,
+      "metrics": {
+        "av0_db": {
+          "harness": 46.6661,
+          "tool": 50.58308515414,
+          "delta": 3.9169851541400007,
+          "rel_delta": 0.08393641538804401,
+          "tolerance": 0.02,
+          "unit": "dB",
+          "within": false
+        },
+        "gbw_hz": {
+          "harness": 13111600.0,
+          "tool": 13321198.77173,
+          "delta": 209598.77173000015,
+          "rel_delta": 0.015985750917508174,
+          "tolerance": 26223.2,
+          "unit": "Hz",
+          "within": false
+        },
+        "pm_deg": {
+          "harness": 64.8119,
+          "tool": 62.44328279632444,
+          "delta": -2.368617203675555,
+          "rel_delta": -0.036546023240725166,
+          "tolerance": 0.1,
+          "unit": "deg",
+          "within": false
+        },
+        "ivdd_total_a": {
+          "harness": 0.000119295,
+          "tool": 8.337233798123e-05,
+          "delta": -3.592266201877e-05,
+          "rel_delta": -0.30112462398901885,
+          "tolerance": 1.19295e-07,
+          "unit": "A",
+          "within": false
+        }
+      },
+      "op_sanity": {
+        "tool_op_sanity_pass": true
+      },
+      "rows": {
+        "open_loop_dc_gain": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "gbw": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "phase_margin": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "quiescent_current": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        }
+      }
+    },
+    {
+      "point_id": "mos_sf_27C_1.08V",
+      "process": "mos_sf",
+      "temperature_c": 27,
+      "vdd_v": 1.08,
+      "metrics": {
+        "av0_db": {
+          "harness": 42.684,
+          "tool": 46.58645270396,
+          "delta": 3.9024527039600017,
+          "rel_delta": 0.09142659319557685,
+          "tolerance": 0.02,
+          "unit": "dB",
+          "within": false
+        },
+        "gbw_hz": {
+          "harness": 9920730.0,
+          "tool": 10221370.49029,
+          "delta": 300640.4902899992,
+          "rel_delta": 0.030304270985098795,
+          "tolerance": 19841.46,
+          "unit": "Hz",
+          "within": false
+        },
+        "pm_deg": {
+          "harness": 67.5701,
+          "tool": 65.33873555684255,
+          "delta": -2.231364443157446,
+          "rel_delta": -0.03302295605833713,
+          "tolerance": 0.1,
+          "unit": "deg",
+          "within": false
+        },
+        "ivdd_total_a": {
+          "harness": 0.000106245,
+          "tool": 7.803924676715e-05,
+          "delta": -2.820575323285e-05,
+          "rel_delta": -0.26547840588121796,
+          "tolerance": 1.06245e-07,
+          "unit": "A",
+          "within": false
+        }
+      },
+      "op_sanity": {
+        "tool_op_sanity_pass": true
+      },
+      "rows": {
+        "open_loop_dc_gain": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "gbw": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "phase_margin": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "quiescent_current": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        }
+      }
+    },
+    {
+      "point_id": "mos_sf_27C_1.20V",
+      "process": "mos_sf",
+      "temperature_c": 27,
+      "vdd_v": 1.2,
+      "metrics": {
+        "av0_db": {
+          "harness": 43.8741,
+          "tool": 47.71636563614,
+          "delta": 3.8422656361399987,
+          "rel_delta": 0.08757480235811102,
+          "tolerance": 0.02,
+          "unit": "dB",
+          "within": false
+        },
+        "gbw_hz": {
+          "harness": 11270200.0,
+          "tool": 11540156.18533,
+          "delta": 269956.1853299998,
+          "rel_delta": 0.023953096247626465,
+          "tolerance": 22540.4,
+          "unit": "Hz",
+          "within": false
+        },
+        "pm_deg": {
+          "harness": 64.8095,
+          "tool": 62.62050857664444,
+          "delta": -2.18899142335556,
+          "rel_delta": -0.03377578014574345,
+          "tolerance": 0.1,
+          "unit": "deg",
+          "within": false
+        },
+        "ivdd_total_a": {
+          "harness": 0.000109837,
+          "tool": 8.102166121734e-05,
+          "delta": -2.8815338782659994e-05,
+          "rel_delta": -0.2623463749252073,
+          "tolerance": 1.09837e-07,
+          "unit": "A",
+          "within": false
+        }
+      },
+      "op_sanity": {
+        "tool_op_sanity_pass": true
+      },
+      "rows": {
+        "open_loop_dc_gain": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "gbw": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "phase_margin": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "quiescent_current": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        }
+      }
+    },
+    {
+      "point_id": "mos_sf_27C_1.32V",
+      "process": "mos_sf",
+      "temperature_c": 27,
+      "vdd_v": 1.32,
+      "metrics": {
+        "av0_db": {
+          "harness": 45.0148,
+          "tool": 48.81057463589,
+          "delta": 3.795774635889998,
+          "rel_delta": 0.08432281462741138,
+          "tolerance": 0.02,
+          "unit": "dB",
+          "within": false
+        },
+        "gbw_hz": {
+          "harness": 12018100.0,
+          "tool": 12263916.28776,
+          "delta": 245816.28776000068,
+          "rel_delta": 0.020453839438846464,
+          "tolerance": 24036.2,
+          "unit": "Hz",
+          "within": false
+        },
+        "pm_deg": {
+          "harness": 63.4074,
+          "tool": 61.30702325117905,
+          "delta": -2.100376748820956,
+          "rel_delta": -0.033125104464478215,
+          "tolerance": 0.1,
+          "unit": "deg",
+          "within": false
+        },
+        "ivdd_total_a": {
+          "harness": 0.000112613,
+          "tool": 8.326884403233e-05,
+          "delta": -2.9344155967669995e-05,
+          "rel_delta": -0.2605752086141919,
+          "tolerance": 1.12613e-07,
+          "unit": "A",
+          "within": false
+        }
+      },
+      "op_sanity": {
+        "tool_op_sanity_pass": true
+      },
+      "rows": {
+        "open_loop_dc_gain": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "gbw": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "phase_margin": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "quiescent_current": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        }
+      }
+    },
+    {
+      "point_id": "mos_sf_125C_1.08V",
+      "process": "mos_sf",
+      "temperature_c": 125,
+      "vdd_v": 1.08,
+      "metrics": {
+        "av0_db": {
+          "harness": 40.5881,
+          "tool": 44.31594714473,
+          "delta": 3.7278471447300063,
+          "rel_delta": 0.09184581551563159,
+          "tolerance": 0.02,
+          "unit": "dB",
+          "within": false
+        },
+        "gbw_hz": {
+          "harness": 9092270.0,
+          "tool": 9423367.137141,
+          "delta": 331097.1371410005,
+          "rel_delta": 0.036415233725021416,
+          "tolerance": 18184.54,
+          "unit": "Hz",
+          "within": false
+        },
+        "pm_deg": {
+          "harness": 65.5822,
+          "tool": 63.631690189101434,
+          "delta": -1.9505098108985663,
+          "rel_delta": -0.029741451352631756,
+          "tolerance": 0.1,
+          "unit": "deg",
+          "within": false
+        },
+        "ivdd_total_a": {
+          "harness": 0.000100557,
+          "tool": 7.920333754616e-05,
+          "delta": -2.1353662453840004e-05,
+          "rel_delta": -0.21235381379555876,
+          "tolerance": 1.00557e-07,
+          "unit": "A",
+          "within": false
+        }
+      },
+      "op_sanity": {
+        "tool_op_sanity_pass": true
+      },
+      "rows": {
+        "open_loop_dc_gain": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "gbw": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "phase_margin": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "quiescent_current": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        }
+      }
+    },
+    {
+      "point_id": "mos_sf_125C_1.20V",
+      "process": "mos_sf",
+      "temperature_c": 125,
+      "vdd_v": 1.2,
+      "metrics": {
+        "av0_db": {
+          "harness": 41.9001,
+          "tool": 45.51502003354,
+          "delta": 3.6149200335399954,
+          "rel_delta": 0.08627473522831676,
+          "tolerance": 0.02,
+          "unit": "dB",
+          "within": false
+        },
+        "gbw_hz": {
+          "harness": 9860410.0,
+          "tool": 10150346.74071,
+          "delta": 289936.7407099996,
+          "rel_delta": 0.029404126269597267,
+          "tolerance": 19720.82,
+          "unit": "Hz",
+          "within": false
+        },
+        "pm_deg": {
+          "harness": 63.7348,
+          "tool": 61.95457689574701,
+          "delta": -1.7802231042529897,
+          "rel_delta": -0.027931728102276773,
+          "tolerance": 0.1,
+          "unit": "deg",
+          "within": false
+        },
+        "ivdd_total_a": {
+          "harness": 0.000103255,
+          "tool": 8.148529148099e-05,
+          "delta": -2.1769708519009997e-05,
+          "rel_delta": -0.21083442466718316,
+          "tolerance": 1.0325500000000001e-07,
+          "unit": "A",
+          "within": false
+        }
+      },
+      "op_sanity": {
+        "tool_op_sanity_pass": true
+      },
+      "rows": {
+        "open_loop_dc_gain": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "gbw": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "phase_margin": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "quiescent_current": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        }
+      }
+    },
+    {
+      "point_id": "mos_sf_125C_1.32V",
+      "process": "mos_sf",
+      "temperature_c": 125,
+      "vdd_v": 1.32,
+      "metrics": {
+        "av0_db": {
+          "harness": 43.1226,
+          "tool": 46.65642847356,
+          "delta": 3.53382847356,
+          "rel_delta": 0.08194840926938543,
+          "tolerance": 0.02,
+          "unit": "dB",
+          "within": false
+        },
+        "gbw_hz": {
+          "harness": 10439000.0,
+          "tool": 10713396.31815,
+          "delta": 274396.31815000065,
+          "rel_delta": 0.02628569002299077,
+          "tolerance": 20878.0,
+          "unit": "Hz",
+          "within": false
+        },
+        "pm_deg": {
+          "harness": 62.4161,
+          "tool": 60.74754855224519,
+          "delta": -1.6685514477548082,
+          "rel_delta": -0.02673270915284371,
+          "tolerance": 0.1,
+          "unit": "deg",
+          "within": false
+        },
+        "ivdd_total_a": {
+          "harness": 0.000105543,
+          "tool": 8.342430573283e-05,
+          "delta": -2.2118694267170006e-05,
+          "rel_delta": -0.20957045249016995,
+          "tolerance": 1.0554300000000001e-07,
+          "unit": "A",
+          "within": false
+        }
+      },
+      "op_sanity": {
+        "tool_op_sanity_pass": true
+      },
+      "rows": {
+        "open_loop_dc_gain": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "gbw": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "phase_margin": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "quiescent_current": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        }
+      }
+    },
+    {
+      "point_id": "mos_fs_-40C_1.08V",
+      "process": "mos_fs",
+      "temperature_c": -40,
+      "vdd_v": 1.08,
+      "metrics": {
+        "av0_db": {
+          "harness": 43.0983,
+          "tool": 46.83388343737,
+          "delta": 3.7355834373699963,
+          "rel_delta": 0.08667588831508427,
+          "tolerance": 0.02,
+          "unit": "dB",
+          "within": false
+        },
+        "gbw_hz": {
+          "harness": 11396100.0,
+          "tool": 11635795.83664,
+          "delta": 239695.83664000034,
+          "rel_delta": 0.02103314613244885,
+          "tolerance": 22792.2,
+          "unit": "Hz",
+          "within": false
+        },
+        "pm_deg": {
+          "harness": 67.8386,
+          "tool": 65.29191228902266,
+          "delta": -2.546687710977338,
+          "rel_delta": -0.03754039309445269,
+          "tolerance": 0.1,
+          "unit": "deg",
+          "within": false
+        },
+        "ivdd_total_a": {
+          "harness": 0.000111804,
+          "tool": 7.882938679096e-05,
+          "delta": -3.2974613209039996e-05,
+          "rel_delta": -0.2949323209280526,
+          "tolerance": 1.11804e-07,
+          "unit": "A",
+          "within": false
+        }
+      },
+      "op_sanity": {
+        "tool_op_sanity_pass": true
+      },
+      "rows": {
+        "open_loop_dc_gain": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "gbw": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "phase_margin": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "quiescent_current": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        }
+      }
+    },
+    {
+      "point_id": "mos_fs_-40C_1.20V",
+      "process": "mos_fs",
+      "temperature_c": -40,
+      "vdd_v": 1.2,
+      "metrics": {
+        "av0_db": {
+          "harness": 44.1197,
+          "tool": 47.94507320421,
+          "delta": 3.8253732042099955,
+          "rel_delta": 0.08670442464953287,
+          "tolerance": 0.02,
+          "unit": "dB",
+          "within": false
+        },
+        "gbw_hz": {
+          "harness": 12389500.0,
+          "tool": 12588530.63853,
+          "delta": 199030.63852999918,
+          "rel_delta": 0.016064460916905377,
+          "tolerance": 24779.0,
+          "unit": "Hz",
+          "within": false
+        },
+        "pm_deg": {
+          "harness": 66.1674,
+          "tool": 63.672459820515485,
+          "delta": -2.494940179484516,
+          "rel_delta": -0.037706486570191905,
+          "tolerance": 0.1,
+          "unit": "deg",
+          "within": false
+        },
+        "ivdd_total_a": {
+          "harness": 0.000115338,
+          "tool": 8.156959601199e-05,
+          "delta": -3.376840398801e-05,
+          "rel_delta": -0.2927777834539354,
+          "tolerance": 1.15338e-07,
+          "unit": "A",
+          "within": false
+        }
+      },
+      "op_sanity": {
+        "tool_op_sanity_pass": true
+      },
+      "rows": {
+        "open_loop_dc_gain": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "gbw": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "phase_margin": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "quiescent_current": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        }
+      }
+    },
+    {
+      "point_id": "mos_fs_-40C_1.32V",
+      "process": "mos_fs",
+      "temperature_c": -40,
+      "vdd_v": 1.32,
+      "metrics": {
+        "av0_db": {
+          "harness": 45.1328,
+          "tool": 49.02418127774,
+          "delta": 3.8913812777399954,
+          "rel_delta": 0.08622069266121303,
+          "tolerance": 0.02,
+          "unit": "dB",
+          "within": false
+        },
+        "gbw_hz": {
+          "harness": 13062800.0,
+          "tool": 13279775.7418,
+          "delta": 216975.7418000009,
+          "rel_delta": 0.016610201625991434,
+          "tolerance": 26125.600000000002,
+          "unit": "Hz",
+          "within": false
+        },
+        "pm_deg": {
+          "harness": 65.1378,
+          "tool": 62.63146924385272,
+          "delta": -2.5063307561472783,
+          "rel_delta": -0.03847736270103194,
+          "tolerance": 0.1,
+          "unit": "deg",
+          "within": false
+        },
+        "ivdd_total_a": {
+          "harness": 0.00011836,
+          "tool": 8.387961193144e-05,
+          "delta": -3.448038806856e-05,
+          "rel_delta": -0.2913179120358229,
+          "tolerance": 1.1836e-07,
+          "unit": "A",
+          "within": false
+        }
+      },
+      "op_sanity": {
+        "tool_op_sanity_pass": true
+      },
+      "rows": {
+        "open_loop_dc_gain": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "gbw": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "phase_margin": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "quiescent_current": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        }
+      }
+    },
+    {
+      "point_id": "mos_fs_27C_1.08V",
+      "process": "mos_fs",
+      "temperature_c": 27,
+      "vdd_v": 1.08,
+      "metrics": {
+        "av0_db": {
+          "harness": 41.1296,
+          "tool": 44.9229649781,
+          "delta": 3.7933649780999943,
+          "rel_delta": 0.09222956163201183,
+          "tolerance": 0.02,
+          "unit": "dB",
+          "within": false
+        },
+        "gbw_hz": {
+          "harness": 10546700.0,
+          "tool": 10847628.56579,
+          "delta": 300928.56578999944,
+          "rel_delta": 0.02853295967364194,
+          "tolerance": 21093.4,
+          "unit": "Hz",
+          "within": false
+        },
+        "pm_deg": {
+          "harness": 66.3677,
+          "tool": 63.971349360413996,
+          "delta": -2.3963506395860037,
+          "rel_delta": -0.03610718225260185,
+          "tolerance": 0.1,
+          "unit": "deg",
+          "within": false
+        },
+        "ivdd_total_a": {
+          "harness": 0.000106512,
+          "tool": 7.946439039724e-05,
+          "delta": -2.7047609602759995e-05,
+          "rel_delta": -0.25393955237682136,
+          "tolerance": 1.0651200000000001e-07,
+          "unit": "A",
+          "within": false
+        }
+      },
+      "op_sanity": {
+        "tool_op_sanity_pass": true
+      },
+      "rows": {
+        "open_loop_dc_gain": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "gbw": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "phase_margin": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "quiescent_current": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        }
+      }
+    },
+    {
+      "point_id": "mos_fs_27C_1.20V",
+      "process": "mos_fs",
+      "temperature_c": 27,
+      "vdd_v": 1.2,
+      "metrics": {
+        "av0_db": {
+          "harness": 42.3316,
+          "tool": 46.08961556974,
+          "delta": 3.758015569739996,
+          "rel_delta": 0.08877565624120033,
+          "tolerance": 0.02,
+          "unit": "dB",
+          "within": false
+        },
+        "gbw_hz": {
+          "harness": 11300900.0,
+          "tool": 11582175.75326,
+          "delta": 281275.7532599997,
+          "rel_delta": 0.024889677216858804,
+          "tolerance": 22601.8,
+          "unit": "Hz",
+          "within": false
+        },
+        "pm_deg": {
+          "harness": 64.9052,
+          "tool": 62.591127317182114,
+          "delta": -2.31407268281788,
+          "rel_delta": -0.03565311689691859,
+          "tolerance": 0.1,
+          "unit": "deg",
+          "within": false
+        },
+        "ivdd_total_a": {
+          "harness": 0.000109512,
+          "tool": 8.186048429676e-05,
+          "delta": -2.765151570324001e-05,
+          "rel_delta": -0.2524975865954417,
+          "tolerance": 1.0951200000000001e-07,
+          "unit": "A",
+          "within": false
+        }
+      },
+      "op_sanity": {
+        "tool_op_sanity_pass": true
+      },
+      "rows": {
+        "open_loop_dc_gain": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "gbw": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "phase_margin": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "quiescent_current": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        }
+      }
+    },
+    {
+      "point_id": "mos_fs_27C_1.32V",
+      "process": "mos_fs",
+      "temperature_c": 27,
+      "vdd_v": 1.32,
+      "metrics": {
+        "av0_db": {
+          "harness": 43.4188,
+          "tool": 47.22339830628,
+          "delta": 3.804598306279999,
+          "rel_delta": 0.08762559781200768,
+          "tolerance": 0.02,
+          "unit": "dB",
+          "within": false
+        },
+        "gbw_hz": {
+          "harness": 11919200.0,
+          "tool": 12191445.21763,
+          "delta": 272245.2176300008,
+          "rel_delta": 0.022840896841231022,
+          "tolerance": 23838.4,
+          "unit": "Hz",
+          "within": false
+        },
+        "pm_deg": {
+          "harness": 63.783,
+          "tool": 61.52194710154791,
+          "delta": -2.2610528984520926,
+          "rel_delta": -0.03544914629998734,
+          "tolerance": 0.1,
+          "unit": "deg",
+          "within": false
+        },
+        "ivdd_total_a": {
+          "harness": 0.000112177,
+          "tool": 8.399381790727e-05,
+          "delta": -2.8183182092729998e-05,
+          "rel_delta": -0.25123850782896673,
+          "tolerance": 1.12177e-07,
+          "unit": "A",
+          "within": false
+        }
+      },
+      "op_sanity": {
+        "tool_op_sanity_pass": true
+      },
+      "rows": {
+        "open_loop_dc_gain": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "gbw": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "phase_margin": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "quiescent_current": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        }
+      }
+    },
+    {
+      "point_id": "mos_fs_125C_1.08V",
+      "process": "mos_fs",
+      "temperature_c": 125,
+      "vdd_v": 1.08,
+      "metrics": {
+        "av0_db": {
+          "harness": 38.2293,
+          "tool": 42.67550425941,
+          "delta": 4.4462042594099955,
+          "rel_delta": 0.11630357499117157,
+          "tolerance": 0.02,
+          "unit": "dB",
+          "within": false
+        },
+        "gbw_hz": {
+          "harness": 9091060.0,
+          "tool": 9541332.295535,
+          "delta": 450272.29553500004,
+          "rel_delta": 0.04952913032528661,
+          "tolerance": 18182.12,
+          "unit": "Hz",
+          "within": false
+        },
+        "pm_deg": {
+          "harness": 65.8487,
+          "tool": 63.37622468034971,
+          "delta": -2.472475319650286,
+          "rel_delta": -0.03754782280668086,
+          "tolerance": 0.1,
+          "unit": "deg",
+          "within": false
+        },
+        "ivdd_total_a": {
+          "harness": 0.000100948,
+          "tool": 8.046417682921e-05,
+          "delta": -2.0483823170789996e-05,
+          "rel_delta": -0.20291460128769265,
+          "tolerance": 1.00948e-07,
+          "unit": "A",
+          "within": false
+        }
+      },
+      "op_sanity": {
+        "tool_op_sanity_pass": true
+      },
+      "rows": {
+        "open_loop_dc_gain": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "gbw": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "phase_margin": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "quiescent_current": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        }
+      }
+    },
+    {
+      "point_id": "mos_fs_125C_1.20V",
+      "process": "mos_fs",
+      "temperature_c": 125,
+      "vdd_v": 1.2,
+      "metrics": {
+        "av0_db": {
+          "harness": 40.1202,
+          "tool": 43.90487343149,
+          "delta": 3.784673431490006,
+          "rel_delta": 0.09433336402834498,
+          "tolerance": 0.02,
+          "unit": "dB",
+          "within": false
+        },
+        "gbw_hz": {
+          "harness": 9742480.0,
+          "tool": 10081247.26745,
+          "delta": 338767.2674499992,
+          "rel_delta": 0.03477217992236055,
+          "tolerance": 19484.96,
+          "unit": "Hz",
+          "within": false
+        },
+        "pm_deg": {
+          "harness": 64.181,
+          "tool": 62.170914735193975,
+          "delta": -2.0100852648060226,
+          "rel_delta": -0.03131900819254955,
+          "tolerance": 0.1,
+          "unit": "deg",
+          "within": false
+        },
+        "ivdd_total_a": {
+          "harness": 0.000103412,
+          "tool": 8.250524987767e-05,
+          "delta": -2.0906750122330007e-05,
+          "rel_delta": -0.2021694786130237,
+          "tolerance": 1.0341200000000001e-07,
+          "unit": "A",
+          "within": false
+        }
+      },
+      "op_sanity": {
+        "tool_op_sanity_pass": true
+      },
+      "rows": {
+        "open_loop_dc_gain": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "gbw": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "phase_margin": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "quiescent_current": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        }
+      }
+    },
+    {
+      "point_id": "mos_fs_125C_1.32V",
+      "process": "mos_fs",
+      "temperature_c": 125,
+      "vdd_v": 1.32,
+      "metrics": {
+        "av0_db": {
+          "harness": 41.4248,
+          "tool": 45.08489290548,
+          "delta": 3.660092905479999,
+          "rel_delta": 0.08835511349433188,
+          "tolerance": 0.02,
+          "unit": "dB",
+          "within": false
+        },
+        "gbw_hz": {
+          "harness": 10261000.0,
+          "tool": 10592220.97067,
+          "delta": 331220.9706699997,
+          "rel_delta": 0.03227959951953998,
+          "tolerance": 20522.0,
+          "unit": "Hz",
+          "within": false
+        },
+        "pm_deg": {
+          "harness": 62.9762,
+          "tool": 61.07379097638916,
+          "delta": -1.9024090236108364,
+          "rel_delta": -0.03020838068366838,
+          "tolerance": 0.1,
+          "unit": "deg",
+          "within": false
+        },
+        "ivdd_total_a": {
+          "harness": 0.000105639,
+          "tool": 8.437661370927e-05,
+          "delta": -2.1262386290729995e-05,
+          "rel_delta": -0.20127402087041713,
+          "tolerance": 1.05639e-07,
+          "unit": "A",
+          "within": false
+        }
+      },
+      "op_sanity": {
+        "tool_op_sanity_pass": true
+      },
+      "rows": {
+        "open_loop_dc_gain": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "gbw": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "phase_margin": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        },
+        "quiescent_current": {
+          "tool_status": "pass",
+          "harness_pass": true,
+          "agree": true,
+          "harness_within_tolerance_of_bound": false
+        }
+      }
+    }
+  ],
+  "status": "disagree",
+  "inputs": {
+    "ac_envelope": {
+      "path": "sim/open-loop-ac/klt/records/20261224-223422-47ee3d29.ac.sim.json",
+      "sha256": "403d1ccf714f306c7121c1d0cc1ea980ca4b9599db84e354af20c74b88c9bbf2"
+    },
+    "op_envelope": {
+      "path": "sim/open-loop-ac/klt/records/20261224-223422-47ee3d29.op.sim.json",
+      "sha256": "14b726073aaedd9096ac799655988630f393be582952c1f184dab04cdc58f269"
+    },
+    "harness_csv": {
+      "path": "sim/open-loop-ac/records/20261015-103057-895d555.csv",
+      "sha256": "7b3c46a75dfe14a56346cdf68b0704de1d8574748ed6f4e8bcff7424455e80a2"
+    }
+  },
+  "provenance": {
+    "record_id": "20261224-223422-47ee3d29",
+    "repo_git_sha": "47ee3d29",
+    "klt_client_version": "klt 0.10.12.dev16+g9ff9a5764e1a",
+    "host_ngspice": "n/a (simulated on the batch fleet)",
+    "baseline_record": "20261015-103057-895d555",
+    "backend_override": "none (request field: batch)",
+    "pdk": "ihp-sg13g2 0.3.0"
+  }
+}
