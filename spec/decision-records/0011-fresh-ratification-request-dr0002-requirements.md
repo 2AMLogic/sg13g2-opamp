@@ -79,8 +79,8 @@ grid exactly as DR-0002 states them.
 
 ## Rows not submitted as bounds (measured value and status only)
 
-The EE key found that the DR-0002 noise, offset and span limits are the
-4-significant-figure display rounding of the very extremum that fails them,
+The EE key found that the DR-0002 noise, offset and span limits are
+rounded for display from the very extremum that fails them,
 with no derivation independent of the measurement. Revision 4 adds open-loop
 DC gain, mismatch-inclusive CMRR and the swing headroom rows, which the
 operator sent back (r5-q75, r5-q89) pending restatement. This record
@@ -98,7 +98,7 @@ untouched.
 |---|---|---|
 | Open-loop DC gain | 38.2293 dB (`mos_fs_125C_1.08V`) | PASS against the 37.8 dB working limit; no bound submitted (restatement pending, #332) |
 | CMRR, mismatch-inclusive (+3 sigma of Acm, linear; DR-0004) | 26.6826 dB (`mos_ss_-40C_1.08V`) | meets the 26.68 dB working limit by 0.0026 dB; no bound submitted (derivation-or-design choice pending, #332) |
-| Output swing, headroom from VDD / VSS | 251.491128 mV / 141.167273 mV (`mos_fs_-40C_1.08V` / `mos_ff_-40C_1.08V`) | PASS against the 251 / 141 mV working limits; no bound submitted (restatement as an output range pending, #333) |
+| Output swing, headroom from VDD / VSS | Worst rail reach (largest headroom): 319.059800 mV / 223.073866 mV (both `mos_ss_125C_1.32V`). Minima used for the historical DR-0002 `>=` grade: 251.491128 mV / 141.167273 mV (`mos_fs_-40C_1.08V` / `mos_ff_-40C_1.08V`) | The minima PASS the 251 / 141 mV working limits as recorded; row withdrawn, no bound submitted (restatement as an output range pending, #333) |
 | Input-referred noise, 100 Hz - 1 MHz | 108.949 uVrms (`mos_fs_125C_1.08V`) | FAIL against the 108.9 uVrms working limit; no bound submitted |
 | Input offset, systematic | 21.9273527 mV (`mos_fs_125C_1.08V`) | FAIL against the 21.9 mV working limit; no bound submitted |
 | Output swing, tracking span | 0.570957773 V (`mos_ss_125C_1.08V`) | FAIL against the 0.571 V working limit; no bound submitted |
