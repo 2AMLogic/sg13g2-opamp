@@ -8,12 +8,11 @@
   support a fresh submission. The proposed 26.9 dB floor remains unratified.
   This request changes no working limit, comparison rule, grade or evidence.
 - **Review history**:
-  **Revision 2** (operator send-back after the two-key review of head
-  `44d9e7ec`, round 20261031-r5): the three rows whose own records fail their
-  working limit (noise, systematic offset, tracking span) are no longer
-  submitted as bounds, only as measured values with status; the PSRR+ row
-  cites the current record; and the record states what the block is for at
-  these numbers. Both keys reviewed that revision.
+  **Revision 2** followed the operator send-back after both keys reviewed
+  `44d9e7ec` (round 20261031-r5). It withdrew the three bounds that failed
+  on the lumped netlist (noise, systematic offset and tracking span),
+  updated the PSRR+ citation and described the intended use of the block.
+  Both keys reviewed that revision.
   **Revision 3** (operator ruling r5-q75 option 3 on the market-key
   escalation at head `e14ccdc2`: restate the bounds): the PSRR+ row is
   restated to >= 26.9 dB and the two documentation fixes land. The CMRR,
@@ -27,7 +26,8 @@
   **Revision 5** records the market rejection and the evidence needed for
   resubmission. The six candidate bounds below stay on hold together.
   Under r5-q99, #333 can record the DR-0001 output ranges independently
-  of ratification. [Revision 5 note on swing, CMRR and gain](../../signoff/characterization/notes/2026-11-22-dr-0011-revision-5.md)
+  of ratification. The 2027-01-01 update uses the drawn-device records.
+  [Revision 5 note on swing, CMRR and gain](../../signoff/characterization/notes/2026-11-22-dr-0011-revision-5.md)
 - **Date**: 2026-10-20
 - **Decided by**: operator direction (attended fleet-decide 2026-10-19,
   option 1: prepare a focused documentation-only fresh-ratification PR,
@@ -66,9 +66,9 @@ as revised here.
 ## What is submitted for review
 
 The table preserves the six proposals reviewed at Revision 4. The other
-six rows remain measured values only. The 1.87 dB DR-0002 floor continues
-to govern existing checks. Neither passing that floor nor clearing the
-26.9 dB proposal establishes catalog competitiveness.
+six rows are shown for evidence and status only. The 1.87 dB DR-0002
+floor continues to govern existing checks. Neither passing that floor nor
+clearing the 26.9 dB proposal establishes catalog competitiveness.
 
 | Row | Requirement | Source |
 |---|---|---|
@@ -85,73 +85,88 @@ grid exactly as DR-0002 states them.
 
 ## Rows not submitted as bounds (measured value and status only)
 
-The EE key found that the DR-0002 noise, offset and span limits are
-rounded for display from the very extremum that fails them,
-with no derivation independent of the measurement. Revision 4 adds open-loop
-DC gain, mismatch-inclusive CMRR and the swing headroom rows, which the
-operator sent back (r5-q75, r5-q89) pending restatement. This record
-therefore does **not** ask either key to ratify a bound for any of these
-rows. They are
-presented as measured values with their status; they stay unratified
-working limits (`[P]`) until the DR-0009 design-margin path
-([`design/margin-plan.md`](../../design/margin-plan.md)) or a separate
-restated-bound record reviewed on its own selects a bound with margin. This
-record picks no margin amount, tolerance or rounding convention and relaxes
-nothing: the DR-0002 working limits and the literal comparison rule are
-untouched.
+The EE key found that the original noise, systematic offset and span
+limits came from rounding the failing extrema on the lumped netlist.
+The withdrawals in revisions 2 and 4 apply only to this fresh request.
+The [target spec](../target-spec.md) still marks gain, noise and swing
+`Ratified [DR-2]`, offset `Ratified, systematic only [DR-2]` and CMRR
+`Ratified, mismatch-inclusive [DR-4]`. [Gap 1](#unresolved-evidence-and-authority-gaps)
+covers the unresolved approval trail.
 
-| Row | Measured worst case | Status |
+The [December 24 characterization report](../../signoff/characterization/reports/20261224-230059-47ee3d2.md)
+grades the [selected evidence](../../signoff/characterization/selection.json)
+for the DR-0001 topology with [DR-0008 drawn fingering](0008-drawn-fingering-device-representation.md).
+Total device widths and lengths are unchanged. The table separates the
+two rail checks and uses the literal limits on raw values. All deterministic
+measurements cover the 45-point grid with CL = 2 pF and no resistive load.
+
+| Row | Literal limit | Drawn worst case | Binding point | Status |
+|---|---|---|---|---|
+| Open-loop DC gain | ≥ 37.8 dB | 42.6755 dB | `mos_fs_125C_1.08V` | PASS |
+| CMRR, mismatch-inclusive (linear Acm mean + 3 sigma) | ≥ 26.68 dB | No drawn mismatch grid | — | UNVERIFIED |
+| Headroom from VDD | ≥ 251 mV | 200.342314 mV | `mos_ff_-40C_1.08V` | **FAIL** |
+| Headroom from VSS | ≥ 141 mV | 125.805897 mV | `mos_fs_-40C_1.08V` | **FAIL** |
+| Input-referred noise, 100 Hz to 1 MHz | ≤ 108.9 µVrms | 105.5331515876 µVrms | `mos_fs_125C_1.08V` | PASS |
+| Input offset, systematic | ≤ 21.9 mV | 2.81117681 mV | `mos_ss_-40C_1.08V` | PASS |
+| Tracking span, single corner | ≥ 0.571 V | 0.633473102 V | `mos_ss_125C_1.08V` | PASS |
+
+### Output swing
+
+The [drawn swing record](../../sim/output-swing/records/20261224-223555-47ee3d29.csv)
+uses the −6 dB incremental-gain criterion (half the corner's peak), nominal
+devices without mismatch, CL = 2 pF and no resistive load. Each range
+intersects the 15 process/temperature windows at that supply. The lower
+endpoint rounds up and the upper endpoint down before subtraction. The EE
+key owns the range definition.
+
+| VDD | Common Vout tracking range | Span |
 |---|---|---|
-| Open-loop DC gain | 38.2293 dB (`mos_fs_125C_1.08V`) | PASS against the 37.8 dB working limit. Bound withdrawn. Remeasure on the #332 topology. |
-| CMRR, mismatch-inclusive (+3 sigma of Acm, linear; DR-0004) | 26.6826 dB (`mos_ss_-40C_1.08V`) | Meets the 26.68 dB working limit by 0.0026 dB. Bound withdrawn. Remeasure on the #332 topology. |
-| Output swing, headroom from VDD / VSS | Largest distances from the rails are 319.059800 mV / 223.073866 mV (both at `mos_ss_125C_1.32V`) | The minima of 251.491128 mV (`mos_fs_-40C_1.08V`) and 141.167273 mV (`mos_ff_-40C_1.08V`) PASS the historical DR-0002 ≥ 251 / ≥ 141 mV working limits. Bounds withdrawn. |
-| Input-referred noise, 100 Hz - 1 MHz | 108.949 uVrms (`mos_fs_125C_1.08V`) | FAIL against the 108.9 uVrms working limit; no bound submitted |
-| Input offset, systematic | 21.9273527 mV (`mos_fs_125C_1.08V`) | FAIL against the 21.9 mV working limit; no bound submitted |
-| Output swing, tracking span | 0.570957773 V (`mos_ss_125C_1.08V`) | FAIL against the 0.571 V working limit; no bound submitted |
+| 1.08 V | 0.1910–0.8236 V | 0.6326 V |
+| 1.20 V | 0.1990–0.9353 V | 0.7363 V |
+| 1.32 V | 0.2069–1.0477 V | 0.8408 V |
 
-All of these remain unratified working limits (`[P]`) with no ratified bound.
+Worst rail reach corresponds to the **largest** distances,
+272.279314 mV from VDD at `mos_ss_125C_1.32V` and
+206.840519 mV from VSS at `mos_sf_125C_1.32V`. The literal ≥ limits
+grade the **smallest** distances, as shown in the status table. The
+0.571 V limit applies to each individual corner's tracking span.
 
-At CL = 2 pF with no resistive load, the DR-0001 output ranges common to all
-15 process/temperature corners at each supply are 0.2069–0.7722 V at 1.08 V
-(span 0.5653 V), 0.2151–0.8893 V at 1.20 V (0.6742 V) and 0.2231–1.0009 V
-at 1.32 V (0.7778 V). The lower endpoint rounds up and the upper endpoint
-rounds down. The EE key owns the range definition.
+### Gain and common-mode rejection
 
-The measured CMRR and gain fall below the TLV9001 datasheet minima and
-the unverified comparison figures in the revision 5 note. The three-sigma
-mismatch term exceeds systematic common-mode gain at 11 of 45 points.
-At the binding CMRR point, the mean accounts for 56.5%
-of the mean plus three sigma. At `mos_fs_125C_1.08V`, systematic gain alone
-exceeds the budget for 50 dB CMRR by a factor of 9.172 at the Av0 the
-mismatch record carries — which is *joined*, not re-measured, from the
-pre-#241 floating-`inn` open-loop record `20260910-221601-22feaba.csv`, so
-Av0 and Acm come from one consistent deck. On the corrected #241 record
-`20261015-103057-895d555.csv` the same ratio is 8.711 and the worst
-mismatch-inclusive CMRR is 26.9025 dB rather than the 26.6826 dB restated in
-r8 above. The joined figures are the basis of record and are not recomputed:
-[DR-0014](0014-psrr-cmrr-evidence-reconciliation.md) Finding 4 owns the
-re-join and places it out of scope pending separate authorization, and
+The [drawn DC gain](../../sim/open-loop-ac/records/20261224-224038-47ee3d29.csv)
+trails the lowest carried comparison (about 83.5 dB, unverified) by about
+41 dB. The [drawn systematic CMRR](../../sim/cmrr-psrr/records/20261224-224019-47ee3d29.csv)
+falls to **27.5859 dB** at `mos_ss_-40C_1.08V`. Systematic common-mode
+gain alone reaches **13.204×** the budget for 50 dB CMRR at that point.
+This comparison uses nominal devices. Under
 [DR-0015](0015-mc-rows-superseded-evidence-across-netlist-change.md)
-Decision 1 pins the mismatch record with nothing "recomputed against a new
-`Av0`". The conclusion holds on either basis.
-The grid covers one sizing. Predicting
-Av0 and systematic gain after a resize requires new evidence. Ruling r5-q96
-selected a replacement topology. [Issue #332](https://github.com/2AMLogic/sg13g2-opamp/issues/332)
+Decisions 1 and 2, the mismatch record stays pinned to the superseded
+lumped netlist and cannot grade the drawn netlist.
+
+**Lumped history only.** The [mismatch record](../../sim/cmrr-mismatch/records/20260921-172304-65f5fb4.csv)
+joined Av0 from the floating-`inn` record `20260910-221601-22feaba.csv`.
+Its mismatch-inclusive minimum was 26.6826 dB. Systematic gain alone
+reached 9.172× the 50 dB budget at `mos_fs_125C_1.08V`. For comparison
+only, the corrected #241 Av0 (`20261015-103057-895d555.csv`) gives
+26.9025 dB and 8.711× on that same lumped grid. [DR-0014](0014-psrr-cmrr-evidence-reconciliation.md)
+Finding 4 leaves a re-join out of scope. Predicting Av0 and systematic
+gain after a resize requires new measurements. Ruling r5-q96 on
+[#332](https://github.com/2AMLogic/sg13g2-opamp/issues/332) selected a
+replacement topology.
 
 ## PSRR+ evidence by circuit
 
 The floating-`inn` bench (`707b34c`, #241) produced the apparent 1.5 Hz
-supply zero. On the reviewed circuit at `mos_fs_125C_1.08V`, the corrected
+supply zero. On the lumped netlist at `mos_fs_125C_1.08V`, the corrected
 `sim/cmrr-psrr/klt/records/20261015-103521-0f41068.compare.json` gives
 26.90102966011 dB worst case using rounded open-loop gain. The direct bench
 `20261027-011449-f8ef0ba.direct.compare.json` gives 26.9010753234 dB
 directly and 26.9010753681 dB by joining the gains at that same corner.
 Both methods clear the proposal by about 0.001 dB.
 
-The later 45-point batch at main commit `9098f428` used a changed circuit.
-Its worst case was **43.2641753 dB** in
-`sim/cmrr-psrr/records/20261224-224019-47ee3d29.csv`
-at `mos_ss_-40C_1.08V` at the 10 mHz shelf. The bench
+The [selected drawn-netlist batch](../../sim/cmrr-psrr/records/20261224-224019-47ee3d29.csv)
+gives **43.2641753 dB** worst case at `mos_ss_-40C_1.08V` on the
+10 mHz shelf across 45 points. The bench
 checks the plateau at 0.1 Hz. It supplies neither the 100 Hz to 10 kHz
 response nor evidence for the replacement topology in #332.
 
@@ -178,37 +193,23 @@ the market finding unresolved.
 
 ## Disclosed failures (raw values against the literal limits)
 
-The three failures below come from the reviewed circuit’s characterization report,
-`signoff/characterization/reports/20261020-052800-9a4a35d.{md,json}` (PR
-#292), which grades raw values against the literal bounds with no rounding
-or tolerance. As recorded there:
+The drawn report grades **FAIL** overall. Of 12 binding bounds, nine
+pass, two fail and one is unverified. Headroom from VDD falls below
+251 mV at 30 of 45 points and headroom from VSS falls below 141 mV at
+15 of 45. The report's third FAIL compares systematic CMRR with the
+superseded 30.75 dB floor, retained for context only. The binding
+mismatch-inclusive CMRR row and both statistical offset rows are
+`UNVERIFIED` under DR-0015.
 
-| Row | Literal limit | Raw worst case | Binding point | Grade |
-|---|---|---|---|---|
-| Input-referred noise | <= 108.9 uVrms | 108.949 uVrms | `mos_fs_125C_1.08V` | **FAIL** |
-| Input offset, systematic | <= 21.9 mV | 21.9273527 mV | `mos_fs_125C_1.08V` | **FAIL** |
-| Output swing, tracking span | >= 0.571 V | 0.570957773 V | `mos_ss_125C_1.08V` | **FAIL** |
-
-The report's overall verdict is **FAIL** (3 FAIL, 5 MEASURED, 10 PASS,
-1 PENDING; 9 of 12 ratified bounds PASS).
-
-**Change since DR-0009.** DR-0009 listed four failing rows. The open-loop DC
-gain row now grades PASS (minimum 38.2293 dB against >= 37.8 dB at
-`mos_fs_125C_1.08V`) only because the report was re-minted from
-`sim/open-loop-ac/records/20261015-103057-895d555.csv`, the grounded-`inn`
-record that explicitly supersedes the AC-floating-`inn` record
-`20260910-221601-22feaba` (bench defect fixed under #241). The threshold did
-not move and no rounding was applied; the prior report with the 37.7812 dB
-FAIL remains in `signoff/characterization/reports/` unedited. The same
-re-selection also moves the GBW, phase-margin and quiescent-current readings
-(now 8.06239 MHz, 61.9872 deg, 119.655 uA), all of which still clear their
-bounds. This is a change of evidence, not of requirement.
-
-The three remaining FAILs stay FAIL and, per the section above, are not
-submitted as bounds (nor are the PASSing gain, CMRR and headroom rows). No display-rounding convention is
-proposed here; the raw worst cases round onto the bounds, but that is not a
-pass under the literal comparison rule, and choosing a convention would be a
-spec change that needs its own review.
+**Change since DR-0009.** On the superseded lumped netlist, correcting
+the floating-`inn` bench (#241) moved gain from 37.7812 dB to 38.2293 dB.
+The [October report](../../signoff/characterization/reports/20261020-052800-9a4a35d.md)
+then passed gain and still failed noise, systematic offset and tracking
+span. All four pass on the December drawn netlist. Neither the limits
+nor the grading rule changed. The drawn grid also gives 8.22819 MHz
+minimum GBW, 60.4569° minimum phase margin, 7.51319133 V/µs worst-edge
+slew and 84.8524 µA maximum quiescent current. All four clear their
+existing limits.
 
 ## Unresolved evidence and authority gaps
 
@@ -229,14 +230,15 @@ These are stated so the reviewers do not mistake this request for closure:
    subject of the DR-0010 proposal, which is itself unratified.
 4. **Other DR-0002 residuals**: Area (`[TBD-12]`, needs layout), loaded
    output swing, and the HV stretch row remain un-ratified and out of scope.
-5. **Design margin.** The three FAIL rows have no design fix. The
-   coordinated plan is [`design/margin-plan.md`](../../design/margin-plan.md);
-   it selects no circuit change.
+5. **Design margin.** Both drawn headroom minima miss their literal
+   limits. The [margin plan](../../design/margin-plan.md) covers the
+   earlier lumped failures. The replacement design needs fresh measurements
+   of both rails and the tracking windows.
 6. **PSRR carry-through (#342).** Once the new design has a defensible
    bound, reconcile `spec/target-spec.md`, `spec/integrator.json`,
    `signoff/characterization/selection.json` and a newly generated report
-   with the same circuit and limit. The October report grades the original
-   circuit against 1.87 dB using the superseded bench.
+   with the same circuit and limit. The December report grades the drawn
+   circuit against 1.87 dB. The 26.9 dB proposal remains on hold.
 7. **No new simulation.** Everything above is offline reading of committed
    records. No bench was re-run for this request.
 
@@ -260,8 +262,8 @@ verdicts through `ratification/ee-key/` and `ratification/market-key/`.
   competitive; per DR-0002 and #372, any bound weaker than a previously
   ratified one is found competitive or escalated.
 - Each reviewer must be independent of the other, the author of #303 and the design's author.
-- If either key concludes that the submitted requirements or the three
-  disclosed FAILs need an operator tradeoff (for example a restated bound or
+- If either key concludes that the submitted requirements or the
+  disclosed failures need an operator tradeoff (for example a restated bound or
   a rounding convention), it follows the protocol's escalation path to the
   operator. A requirement change is a new proposal reviewed on its own, not
   an edit to this record.
