@@ -48,7 +48,6 @@ from __future__ import annotations
 
 import argparse
 import csv
-import hashlib
 import io
 import json
 import math
@@ -60,17 +59,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import env_identity as ei  # noqa: E402
 
+sha256_file = ei.sha256_file
+sha256_bytes = ei.sha256_bytes
+
 SCHEMA = "sg13g2-opamp/ac-join/1"
 PROVENANCE_SUFFIX = ".ac-join.json"
 _CLOAD_RE = re.compile(r"^\s*Cload\s+\S+\s+\S+\s+(\S+)", re.IGNORECASE | re.MULTILINE)
-
-
-def sha256_file(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
-def sha256_bytes(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest()
 
 
 def write_snapshot(dest: Path, data: bytes) -> None:

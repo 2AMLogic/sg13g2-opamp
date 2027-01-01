@@ -99,6 +99,10 @@ def sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+def sha256_file(path: Path) -> str:
+    return sha256_bytes(path.read_bytes())
+
+
 def canonical_json(obj) -> str:
     return json.dumps(obj, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
 
@@ -551,10 +555,6 @@ def compare_staged(before: dict, after: dict) -> list[str]:
     return errs
 
 
-def _file_sha256(path: Path) -> str:
-    return sha256_bytes(path.read_bytes())
-
-
 def finalize_batch(before: dict, env: dict, pdk_root: Path, pdk: str, pin: dict, repo_root: Path, record_id: str,
                    retained: dict[str, Path] | None = None) -> dict:
     """Build the schema-2 sidecar of a finished BATCH run, or refuse (issue #428).
@@ -640,7 +640,7 @@ def finalize_batch(before: dict, env: dict, pdk_root: Path, pdk: str, pin: dict,
                 raise IdentityError(f"netlist_closure entry sha256 {entry.get('sha256')!r} names no path and no retained file carries it")
             rel = str(kept)
             try:
-                live = _file_sha256(Path(kept))
+                live = sha256_file(Path(kept))
             except OSError as exc:
                 errs.append(f"retained netlist_closure {rel}: not readable ({exc.strerror or exc})")
                 continue
@@ -654,7 +654,7 @@ def finalize_batch(before: dict, env: dict, pdk_root: Path, pdk: str, pin: dict,
             if not isinstance(rel, str) or not rel or Path(rel).is_absolute() or ".." in Path(rel).parts:
                 raise IdentityError(f"netlist_closure entry has an unusable path {rel!r}")
             try:
-                live = _file_sha256(Path(repo_root) / rel)
+                live = sha256_file(Path(repo_root) / rel)
             except OSError as exc:
                 errs.append(f"netlist_closure {rel}: not readable in this checkout ({exc.strerror or exc})")
                 continue
