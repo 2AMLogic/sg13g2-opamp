@@ -1,54 +1,31 @@
 # 0011: Fresh ratification request for the DR-0002 requirements, as revised (issue #101)
 
-- **Status**: `submitted for ratification` — this record's requirements
-  (the rows of the "What is submitted for review" table only: GBW, phase
-  margin, slew rate, PSRR+ restated to >= 26.9 dB, quiescent power and
-  supply / temperature; every row listed under "Rows not submitted as
-  bounds", including open-loop gain, CMRR, swing headroom, noise, offset and
-  tracking span, is a measured value with status only and is **not**
-  ratified) are
-  ratified when, and only when, the PR
-  that carries this status line has been ratified by **both keys** of the
-  two-key mechanism ([2AMLogic/2am#372](https://github.com/2AMLogic/2am/issues/372)):
-  an EE key (`RATIFY-KEY: ee`) and a market key (`RATIFY-KEY: market`), each
-  posted as a PR review verdict, **neither key held by this PR's author or
-  the design's author**. The merge commit of that PR is then the ratification
-  record. This record supplies neither key. It changes **no** limit other
-  than the Revision 3 PSRR+ restatement below (>= 26.9 dB, superseding the
-  DR-0002 1.87 dB floor) and the Revision 4 withdrawal of six rows from
-  submission, and changes no comparison rule, rounding
-  convention, grade, `spec/target-spec.md` row, `spec/integrator.json` value
-  or `sim/` / `signoff/` record. **Superseded pending gap 6:** the PSRR+
-  1.87 dB floor still recorded in `spec/target-spec.md` (line 127),
-  `spec/integrator.json` (`psrr_db_worst_min_dc_shelf: 1.87`),
-  `signoff/characterization/selection.json` (pins `707b34c`) and the minted
-  report `20261020-052800-9a4a35d` (1.8709 dB) is **superseded by the
-  >= 26.9 dB bound in this record once ratified**; those files are not edited
-  here and keep grading the withdrawn floor until gap 6 carries them to
-  26.9 dB, repoints `selection.json` to `f8ef0ba` and re-mints. Until both
-  keys are present and approving, the PR must not be merged and the limits
-  remain only the conservative working limits. (Previous status:
-  `submitted for fresh ratification`, preparation only, PR #293.)
+- **Status**: **Held for redesign. Ratification pending.** On PR #303 at
+  `c569844c` the EE key approved the six submitted rows and the market key
+  found PSRR+ uncompetitive. The operator sent the design back on 2026-11-08
+  (r9-q17) and retained the hold on 2026-12-03 and 2027-01-01. Keep #303
+  open until the replacement topology (#332) and its measurements (#342)
+  support a fresh submission. The proposed 26.9 dB floor remains unratified.
+  This request changes no working limit, comparison rule, grade or evidence.
+- **Review history**:
   **Revision 2** (operator send-back after the two-key review of head
   `44d9e7ec`, round 20261031-r5): the three rows whose own records fail their
   working limit (noise, systematic offset, tracking span) are no longer
   submitted as bounds, only as measured values with status; the PSRR+ row
   cites the current record; and the record states what the block is for at
-  these numbers. Both keys re-run on the revised head.
+  these numbers. Both keys reviewed that revision.
   **Revision 3** (operator ruling r5-q75 option 3 on the market-key
   escalation at head `e14ccdc2`: restate the bounds): the PSRR+ row is
   restated to >= 26.9 dB and the two documentation fixes land. The CMRR,
   gain and swing rows are **not yet restated**; they need re-derivation or a
-  design change and are tracked separately. Both keys must re-review the
-  revised head.
+  design change and are tracked separately. Both keys reviewed that revision.
   **Revision 4** (operator send-back r5-q89 option 2, items A-C): open-loop
   DC gain (>= 37.8 dB), mismatch-inclusive CMRR (>= 26.68 dB) and the swing
   headroom rows (>= 251 / >= 141 mV) are moved out of the submitted table
   into "Rows not submitted as bounds", as Revision 2 did for noise, offset
   and span; their restatement (#332, #333) is not landed on this branch.
-  The PSRR+ supersession is stated in this Status clause (above), and the
-  remaining "unchanged" wording is corrected. Both keys re-review, because
-  the submitted rows changed.
+  **Revision 5** records the market rejection and the evidence needed for
+  resubmission. The six candidate bounds below stay on hold together.
 - **Date**: 2026-10-20
 - **Decided by**: operator direction (attended fleet-decide 2026-10-19,
   option 1: prepare a focused documentation-only fresh-ratification PR,
@@ -82,17 +59,17 @@ as revised here.
 
 ## What is submitted for review
 
-The requirements are the rows of DR-0002's table below, **minus the six rows
-listed under "Rows not submitted as bounds" below**. The PSRR+ row is
-restated (Revision 3); no other submitted number is added, relaxed or
-re-rounded.
+The table preserves the six proposals reviewed at Revision 4. The other
+six rows remain measured values only. The 1.87 dB DR-0002 floor continues
+to govern existing checks. Neither passing that floor nor clearing the
+26.9 dB proposal establishes catalog competitiveness.
 
 | Row | Requirement | Source |
 |---|---|---|
 | GBW (CL = 2 pF) | >= 4.74 MHz worst case | DR-0002 |
 | Phase margin | >= 60 deg | DR-0002 |
 | Slew rate (CL = 2 pF) | >= 7.51 V/us worst edge | DR-0002 |
-| PSRR+ (DC shelf) | >= 26.9 dB worst case (restated by operator ruling r5-q75 option 3; supersedes the DR-0002 1.87 dB floor; evidence is the current record, see below) | Operator ruling, revision 3 |
+| PSRR+ (DC shelf) | >= 26.9 dB worst case (held after market review) | Revision 3, r5-q75 option 3 |
 | Quiescent power | <= 119.7 uA total VDD current | DR-0002 |
 | Supply / temperature | 1.2 V +/-10 %, -40...+125 C | DR-0002 |
 
@@ -128,47 +105,47 @@ untouched.
 
 All of these remain unratified working limits (`[P]`) with no ratified bound.
 
-## PSRR+ evidence: current record
+## PSRR+ evidence by circuit
 
-The PSRR+ record previously cited,
-`sim/cmrr-psrr/records/20260921-151815-707b34c`, is **superseded for the
-PSRR measurement itself** (not merely stale in its Av0 join): it measured
-with `inn` AC-floating, which produced the "~1.5 Hz supply-path zero" and
-the ~1.30 dB worst in-band figure (issue #241). The current record is
-`sim/cmrr-psrr/klt/records/20261015-103521-0f41068.*`, joined to
-`sim/open-loop-ac/records/20261015-103057-895d555`: PSRR+ (DC shelf) is
-**26.90 dB worst** (`mos_fs_125C_1.08V`) to 36.33 dB best, all 45 corners
-above 1.87 dB, with the zero gone. This record submits the restated >= 26.9 dB
-bound (operator ruling r5-q75 option 3, replacing the 1.87 dB floor). The
-current records `20261015-103521-0f41068` and `20261027-011449-f8ef0ba`
-agree on a raw worst case of 26.9010753 dB at `mos_fs_125C_1.08V`, so the
-bound clears by about 0.001 dB under the literal comparison rule. That is
-essentially no margin; whether to require more is for the EE key.
-The 1.87 dB floor was measured on the superseded record and is withdrawn; the zero and in-band-degradation
-text of DR-0002 / `spec/target-spec.md` is **withdrawn from what is
-submitted** as a bench artifact. Re-pointing `selection.json` (still on
-707b34c) and correcting the `spec/target-spec.md` context strings is a
-separate change through `spec/` (gap 6).
+The floating-`inn` bench (`707b34c`, #241) produced the apparent 1.5 Hz
+supply zero. On the reviewed circuit at `mos_fs_125C_1.08V`, the corrected
+`sim/cmrr-psrr/klt/records/20261015-103521-0f41068.compare.json` gives
+26.90102966011 dB worst case using rounded open-loop gain. The direct bench
+`20261027-011449-f8ef0ba.direct.compare.json` gives 26.9010753234 dB
+directly and 26.9010753681 dB by joining the gains at that same corner.
+Both methods clear the proposal by about 0.001 dB.
+
+The later 45-point batch at main commit `9098f428` used a changed circuit.
+Its worst case was **43.2641753 dB** in
+`sim/cmrr-psrr/records/20261224-224019-47ee3d29.csv`
+at `mos_ss_-40C_1.08V` at the 10 mHz shelf. The bench
+checks the plateau at 0.1 Hz. It supplies neither the 100 Hz to 10 kHz
+response nor evidence for the replacement topology in #332.
 
 ## What the block is for at these numbers
 
-The market key (head `44d9e7ec`) found the CMRR (26.68 dB), PSRR+ floor and
-other rows uncompetitive against catalog parts (e.g. LMV321 / NCS2001 /
-TLV9001 CMRR minima of 50-63 dB) and escalated. This record does not claim
-catalog competitiveness. The block is an **open-source canary and
-cross-foundry comparison vehicle**: a two-stage Miller op-amp whose purpose is
-to exercise the open SG13G2 flow and `klt` end to end and to give the
-sg13g2 / gf180 / sky130 twin a like-for-like result set, with every number
-derived from this PDK's models. It is a low-power (<= 119.7 uA), 1.2 V core,
-2 pF-load embedded-style amplifier, not a precision or general catalog
-part, and its CMRR, PSRR+, noise, offset and swing figures should be read
-that way. Whether to accept the gaps as a canary, declare a non-precision
-class, or restate bounds is the operator tradeoff the market key asked for;
-this record does not pre-empt it.
+The amplifier targets embedded loads of 2 pF on a shared 1.2 V core rail.
+At 26.9 dB, a 10 mV supply disturbance on the DC shelf produces about
+452 uV of input-referred error. The [market review](https://github.com/2AMLogic/sg13g2-opamp/pull/303)
+compared the proposal with these guaranteed minima at 25 C. The parts use higher
+supplies and different loads, so the comparison concerns supply rejection
+and does not establish operation at 1.08 V.
+
+| Part | DC PSRR minimum | Gap to 26.9 dB proposal | Gap to December worst case |
+|---|---:|---:|---:|
+| TI LMV321A (SBOS923I) | 78 dB | 51.1 dB | 34.7 dB |
+| TI TLV9001 (SBOS833R) | 80 dB | 53.1 dB | 36.7 dB |
+| TI TLV9061 (SBOS839N) | 81.9 dB (80 uV/V maximum) | 55.0 dB | 38.6 dB |
+
+Under r5-q75 the amplifier must earn catalog standing on its own performance.
+Even the December result falls short of all three minima. The operator
+requires a circuit improvement before resubmission. The comparison values
+are benchmarks. Setting a new limit from the measured minimum would leave
+the market finding unresolved.
 
 ## Disclosed failures (raw values against the literal limits)
 
-These are the three rows above, kept for the audit trail. Current evidence is the newest characterization report,
+The three failures below come from the reviewed circuit’s characterization report,
 `signoff/characterization/reports/20261020-052800-9a4a35d.{md,json}` (PR
 #292), which grades raw values against the literal bounds with no rounding
 or tolerance. As recorded there:
@@ -222,18 +199,25 @@ These are stated so the reviewers do not mistake this request for closure:
 5. **Design margin.** The three FAIL rows have no design fix. The
    coordinated plan is [`design/margin-plan.md`](../../design/margin-plan.md);
    it selects no circuit change.
-6. **PSRR selection and stale context.** `signoff/characterization/selection.json`
-   still pins the superseded PSRR record, and `spec/target-spec.md` context
-   strings (Av0 envelope, GBW envelope, 76.4 deg phase margin, the 1.5 Hz
-   zero) predate the corrected bench. Not edited here (spec changes go
-   through `spec/` with their own record).
+6. **PSRR carry-through (#342).** Once the new design has a defensible
+   bound, reconcile `spec/target-spec.md`, `spec/integrator.json`,
+   `signoff/characterization/selection.json` and a newly generated report
+   with the same circuit and limit. The October report grades the original
+   circuit against 1.87 dB using the superseded bench.
 7. **No new simulation.** Everything above is offline reading of committed
    records. No bench was re-run for this request.
 
 ## What the reviewers are asked to do
 
-Through the existing ratification protocol (`ratification/ee-key/` and
-`ratification/market-key/`), on this PR:
+Before requesting both keys again, re-run every row on the #332 design
+across all 45 points. Report the binding PSRR+ corner, the DC shelf and
+100 Hz to 10 kHz rejection (#342), and any trade in GBW, phase margin,
+slew or supply current at the specified loads and rails. If the design
+cannot close the gap, document the evidence and seek an operator ruling.
+Keep the hold through Judge review.
+
+On the head carrying that evidence, request fresh independent verdicts
+through `ratification/ee-key/` and `ratification/market-key/`:
 
 - The **EE key** assesses whether the submitted requirements are supported
   by the cited evidence, including the corrected open-loop record and the
@@ -250,20 +234,17 @@ Through the existing ratification protocol (`ratification/ee-key/` and
 
 ## Decision
 
-None. This record decides no number beyond the Revision 3 PSRR+ restatement
-(operator ruling r5-q75 option 3) and the Revision 4 withdrawal of six rows
-from submission (operator send-back r5-q89 option 2). The ratification event
-is a pair of real, non-author, approving key verdicts on the PR that carries
-the `submitted for ratification` status above (or on a successor the keys
-name); the operator then ratifies. Until those verdicts exist, status and
-provenance citations elsewhere must say "ratification pending" and must not
-mark the PR #27 gap closed.
+Ratification pending. Both independent keys must approve the same revised
+head on the carrying PR under [#372](https://github.com/2AMLogic/2am/issues/372).
+The operator then ratifies and the merge commit records the decision.
+The prior EE approval applies only to its reviewed head. The PR #27
+provenance gap stays open until ratification.
 
 ## Out of scope
 
 - Supplying either key, or treating the operator direction, the Judge, the
   Champion or the fleet bot as a key.
-- Changing any limit other than the PSRR+ restatement above, the comparison
+- Changing any limit, the comparison
   rule, rounding, or any grade.
 - Editing or regenerating any historical report, record or FAIL.
 - Any simulation, EDA campaign, spending, provisioning, circuit change,
