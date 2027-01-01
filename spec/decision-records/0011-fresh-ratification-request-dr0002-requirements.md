@@ -117,9 +117,10 @@ At CL = 2 pF with no resistive load, the DR-0001 output ranges common to all
 at 1.32 V (0.7778 V). The lower endpoint rounds up and the upper endpoint
 rounds down. The EE key owns the range definition.
 
-The measured CMRR and gain fall below the carried, unverified catalog
-minima. The three-sigma mismatch term exceeds systematic common-mode gain
-at 11 of 45 points. At the binding CMRR point, the mean accounts for 56.5%
+The measured CMRR and gain fall below the TLV9001 datasheet minima and
+the unverified comparison figures in the revision 5 note. The three-sigma
+mismatch term exceeds systematic common-mode gain at 11 of 45 points.
+At the binding CMRR point, the mean accounts for 56.5%
 of the mean plus three sigma. At `mos_fs_125C_1.08V`, systematic gain alone
 exceeds the budget for 50 dB CMRR by a factor of 9.172 at the Av0 the
 mismatch record carries — which is *joined*, not re-measured, from the
