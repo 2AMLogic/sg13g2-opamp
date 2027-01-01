@@ -1,12 +1,12 @@
 """Regression control for the CMRR-budget figures in the DR-0011 revision 5
-characterization report (PR #333 review finding).
+characterization note (PR #333 review finding).
 
 The mismatch record `sim/cmrr-mismatch/records/20260921-172304-65f5fb4.csv`
 does NOT measure `av0_db`: it *joins* that column from the pre-#241
 floating-`inn` open-loop record `20260910-221601-22feaba.csv`. The corrected
 AC-grounded-`inn` record `20261015-103057-895d555.csv` (#241) reads a higher
 Av0 at every one of the 45 points, so any "ratio to the 50 dB common-mode
-gain budget" has two possible values. The report once published the joined
+gain budget" has two possible values. The note once published the joined
 ones while calling both bases "the recorded Av0", with no statement of which
 record each came from.
 
@@ -18,8 +18,8 @@ recomputed against the corrected Av0". So the defect is never a wrong number;
 it is an undisclosed join. This test therefore pins both halves:
 
   1. every published ratio re-derives from the committed CSVs on the basis
-     the report labels it with (joined vs corrected #241), and
-  2. the report and DR-0011 name the join source and the records that own it,
+     the note labels it with (joined vs corrected #241), and
+  2. the note and DR-0011 name the join source and the records that own it,
      so the disclosure cannot be dropped while the figures stay.
 
 Stdlib only; pure functions of committed files. No PDK, simulator or network:
@@ -39,7 +39,7 @@ MISMATCH_CSV = REPO / "sim/cmrr-mismatch/records/20260921-172304-65f5fb4.csv"
 JOINED_AC_CSV = REPO / "sim/open-loop-ac/records/20260910-221601-22feaba.csv"
 CORRECTED_AC_CSV = REPO / "sim/open-loop-ac/records/20261015-103057-895d555.csv"
 SYSTEMATIC_CSV = REPO / "sim/cmrr-psrr/records/20261125-103814-7fb5ff0.csv"
-REPORT = REPO / "signoff/characterization/reports/20261122-215711-d825300.md"
+NOTE = REPO / "signoff/characterization/notes/2026-11-22-dr-0011-revision-5.md"
 DR0011 = REPO / (
     "spec/decision-records/"
     "0011-fresh-ratification-request-dr0002-requirements.md"
@@ -142,11 +142,11 @@ class CmrrBudgetProvenanceDisclosure(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.report = REPORT.read_text()
+        cls.note = NOTE.read_text()
         cls.dr0011 = DR0011.read_text()
 
-    def test_report_names_both_open_loop_records_and_the_owning_records(self):
-        section = self.report.split("## CMRR at the recorded sizing", 1)[1]
+    def test_note_names_both_open_loop_records_and_the_owning_records(self):
+        section = self.note.split("## CMRR at the recorded sizing", 1)[1]
         section = section.split("\n## ", 1)[0]
         for needle in (
             "20260910-221601-22feaba",  # the join source
@@ -158,23 +158,23 @@ class CmrrBudgetProvenanceDisclosure(unittest.TestCase):
         ):
             self.assertIn(needle, section, msg=f"CMRR section must cite {needle}")
 
-    def test_report_no_longer_calls_the_budget_basis_unqualified_recorded_av0(self):
-        self.assertNotIn("At each point's recorded Av0", self.report)
+    def test_note_no_longer_calls_the_budget_basis_unqualified_recorded_av0(self):
+        self.assertNotIn("At each point's recorded Av0", self.note)
 
-    def test_report_states_both_bases_for_every_published_ratio(self):
+    def test_note_states_both_bases_for_every_published_ratio(self):
         for joined_fig, corrected_fig in (
             ("14.651", "14.285"),
             ("6.374", "6.214"),
             ("9.172", "8.711"),
         ):
-            self.assertIn(joined_fig, self.report)
+            self.assertIn(joined_fig, self.note)
             self.assertIn(
                 corrected_fig,
-                self.report,
+                self.note,
                 msg=f"{joined_fig} is published without its corrected-basis value",
             )
 
-    def test_dr0011_carries_the_same_disclosure_as_the_report(self):
+    def test_dr0011_carries_the_same_disclosure_as_the_note(self):
         self.assertIn("9.172", self.dr0011)
         for needle in (
             "20260910-221601-22feaba",

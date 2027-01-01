@@ -1,5 +1,10 @@
 # CMRR / gain / swing re-derivation against the market comps (issue #332)
 
+**Superseded.** The swing table below rounds endpoints outside the measured
+tracking windows at 1.08 V and 1.20 V. Use the
+[November 22 revision 5 note](2026-11-22-dr-0011-revision-5.md) for the
+corrected intervals and for the CMRR conclusions supported by the measured sizing.
+
 Offline re-derivation from committed records at base `1907585`
 (`feature/issue-101`, DR-0011 revision 3). **No simulation was run and no
 netlist, limit, spec row or `sim/` record changed.** Every figure below is

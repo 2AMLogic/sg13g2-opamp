@@ -689,6 +689,12 @@ class CommittedEvidence(unittest.TestCase):
         strip = lambda md: md.split("## Reproduce", 1)[1]  # noqa: E731
         self.assertEqual(strip(generate.render_markdown(a)), strip(generate.render_markdown(b)))
 
+    def test_minted_json_and_markdown_have_matching_record_ids(self):
+        reports = REPO / generate.REPORTS_REL
+        json_ids = {p.stem for p in reports.glob("*.json") if p.is_file()}
+        markdown_ids = {p.stem for p in reports.glob("*.md") if p.is_file()}
+        self.assertSetEqual(json_ids, markdown_ids)
+
     def test_committed_report_reproduces(self):
         if generate.latest_report(REPO / generate.REPORTS_REL) is None:
             self.skipTest("no report minted yet")

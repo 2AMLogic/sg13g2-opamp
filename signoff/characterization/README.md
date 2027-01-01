@@ -11,6 +11,7 @@ hand-written, from committed evidence only:
 | [`generate.py`](generate.py) and its sibling modules | The CLI audits the selected records, aggregates the results, and renders the report. See the [module map](#module-map). |
 | [`test_generate.py`](test_generate.py) | Negative controls (removed corner, injected failing point, failed simulation point, duplicate point, non-finite value, missing record, unpinned change, mixed ngspice, different netlist, dB-domain CMRR, fabricated MC statistic, broken draws population, spec/inventory drift, append-only minting, historical-evidence declaration) plus reproduction tests. |
 | [`reports/`](reports/) | Minted records, **append-only**: `<UTC yyyymmdd-HHMMSS>-<short sha of HEAD>.json` (machine-readable) and its `.md` rendering. |
+| [`notes/`](notes/) | Handwritten analyses derived from cited records, including the [DR-0011 revision 5 note](notes/2026-11-22-dr-0011-revision-5.md). |
 
 ## Regenerate from a cold checkout (no ngspice, no PDK, no network)
 

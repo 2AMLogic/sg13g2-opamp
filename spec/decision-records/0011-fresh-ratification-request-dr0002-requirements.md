@@ -27,7 +27,7 @@
   **Revision 5** records the market rejection and the evidence needed for
   resubmission. The six candidate bounds below stay on hold together.
   Under r5-q99, #333 can record the DR-0001 output ranges independently
-  of ratification. [Revision 5 swing, CMRR and gain report](../../signoff/characterization/reports/20261122-215711-d825300.md)
+  of ratification. [Revision 5 note on swing, CMRR and gain](../../signoff/characterization/notes/2026-11-22-dr-0011-revision-5.md)
 - **Date**: 2026-10-20
 - **Decided by**: operator direction (attended fleet-decide 2026-10-19,
   option 1: prepare a focused documentation-only fresh-ratification PR,
